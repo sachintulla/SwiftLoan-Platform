@@ -1,21 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import {
   rupeeCompact, istDay, istMinuteOfDay, snapshotDue, snapshotLines, snapshotText, snapshotBlocks,
+  conversionLine, retryDue, RETRY_AFTER_MS, yubiDecisionsSince,
   type SnapshotMetrics,
 } from './slackSnapshotFormat.js';
+import { peopleMetrics } from './peopleMetrics.js';
 
 const metrics: SnapshotMetrics = {
   downloads: { total: 1240, today: 12 },
-  users: { total: 806, today: 5 },
+  customers: { total: 806, today: 5 },
   leads: { total: 430, today: 0 },
   applications: { total: 806, today: 7 },
-  applicationWorth: { total: 2_45_00_000, today: 3_50_000 },
+  amountRequested: { total: 2_45_00_000, today: 3_50_000 },
   offers: { total: 560, today: 4 },
   approvals: { total: 10, today: 1 },
   disbursals: { total: 3, today: 0 },
-  disbursedAmount: { total: 12_00_000, today: 0 },
+  disbursedAmount: { total: 12_00_000, today: 0, reported: true },
   metaSpend: { total: 0, today: 0, available: false },
-  appToDisbursalPct: 0,
+  people: peopleMetrics({ no_offers: 240, offers_ready: 547, approved: 10, disbursed: 3, otp_verified: 6 }),
+  checked: 800,
+  checkedToDisbursedPct: 0.4,
 };
 
 describe('rupeeCompact', () => {
@@ -70,8 +74,8 @@ describe('snapshotLines', () => {
     const lines = snapshotLines(metrics);
     expect(lines).toHaveLength(10);
     expect(lines.map((l) => l.label)).toEqual([
-      'App downloads', 'Users onboarded', 'Leads captured', 'Applications',
-      'Application worth', 'People who got offers', 'Approvals', 'Disbursements',
+      'App downloads', 'Customers', 'Leads captured', 'Applications',
+      'Amount requested', 'People who got offers', 'Approved by a lender', 'Loans disbursed',
       'Disbursed amount', 'Meta ad spend',
     ]);
   });
@@ -93,7 +97,7 @@ describe('snapshotText / snapshotBlocks', () => {
     const t = snapshotText(metrics, 'Fri, 13 Nov 2026');
     expect(t).toContain('SwiftLoan daily snapshot — Fri, 13 Nov 2026');
     expect(t).toContain('App downloads: 1,240');
-    expect(t).toContain('Application → disbursal: 0%');
+    expect(t).toContain('Checked eligibility → disbursed: 0.4% (3 of 800 people)');
   });
   it('blocks carry a header, a body section and the fallback text', () => {
     const p = snapshotBlocks(metrics, 'Fri, 13 Nov 2026');
@@ -102,5 +106,51 @@ describe('snapshotText / snapshotBlocks', () => {
     expect(types).toContain('header');
     expect(types).toContain('section');
     expect(types).toContain('divider');
+  });
+});
+
+describe('disbursed amount', () => {
+  it('says the lender did not report it when a loan is disbursed with no amount (Yubi)', () => {
+    const line = snapshotLines({ ...metrics, disbursedAmount: { total: 0, today: 0, reported: false } })[8];
+    expect(line.value).toContain('not reported');
+    expect(line.value).not.toContain('₹0');
+  });
+  it('shows rupees when a lender reported them', () => {
+    expect(snapshotLines(metrics)[8].value).toBe('₹12L');
+  });
+});
+
+describe('conversionLine', () => {
+  it('is people disbursed out of people who checked eligibility', () => {
+    expect(conversionLine({ ...metrics, disbursals: { total: 1, today: 0 }, checked: 2126, checkedToDisbursedPct: 0 }))
+      .toBe('🔁 Checked eligibility → disbursed: 0% (1 of 2,126 people)');
+  });
+});
+
+describe('retryDue', () => {
+  const t = Date.parse('2026-11-29T02:00:00Z');
+  it('allows a try when nothing has failed', () => { expect(retryDue(t, null)).toBe(true); });
+  it('holds back for 15 minutes after a failed post, then allows one', () => {
+    expect(retryDue(t + 60_000, t)).toBe(false);
+    expect(retryDue(t + RETRY_AFTER_MS - 1, t)).toBe(false);
+    expect(retryDue(t + RETRY_AFTER_MS, t)).toBe(true);
+  });
+});
+
+describe('yubiDecisionsSince', () => {
+  const since = Date.parse('2026-11-25T18:30:00Z'); // 26 Nov 00:00 IST
+  const h = (status: string, at: string) => ({ status, at, source: 'webhook' });
+  it('counts a referral approved and paid out today in both', () => {
+    const today = [h('NEW_APPLICATION', '2026-11-26T10:00:00Z'), h('APPLICATION_SANCTIONED', '2026-11-26T11:00:00Z'), h('DISBURSED', '2026-11-26T13:00:00Z')];
+    expect(yubiDecisionsSince([today], since)).toEqual({ approved: 1, disbursed: 1 });
+  });
+  it('ignores steps from before today and referrals with no decision', () => {
+    const old = [h('APPLICATION_SANCTIONED', '2026-11-24T11:00:00Z'), h('DISBURSED', '2026-11-25T10:00:00Z')];
+    const lead = [h('NEW_LEAD', '2026-11-26T10:00:00Z')];
+    expect(yubiDecisionsSince([old, lead, null, 'junk'], since)).toEqual({ approved: 0, disbursed: 0 });
+  });
+  it('counts each referral once however many approval steps it passed', () => {
+    const steps = [h('APPLICATION_SANCTIONED', '2026-11-26T11:00:00Z'), h('AGREEMENT_SIGNED', '2026-11-26T12:00:00Z')];
+    expect(yubiDecisionsSince([steps], since)).toEqual({ approved: 1, disbursed: 0 });
   });
 });

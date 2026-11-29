@@ -23,30 +23,32 @@ export function slackWebhookConfigured(): boolean {
 
 /* ── The admin dashboards (for "what dashboards do we have?") ─────────────── */
 
-const DASHBOARDS: Array<[label: string, path: string, about: string]> = [
-  ['Overview', 'overview', 'Headline KPIs across the whole funnel'],
-  ['Onboarding', 'onboarding', 'Sign-up / onboarding funnel'],
-  ['Applications', 'loans', 'Applications and loans by stage'],
-  ['Leads', 'leads', 'Website & contact-us leads'],
-  ['Customers', 'customers', 'All users / customer profiles'],
-  ['App Downloads', 'downloads', 'Installs + attribution'],
-  ['Messages', 'messages', 'WhatsApp / SMS delivery'],
-  ['Calls', 'calls', 'Voice-agent calls + outcomes'],
+/** Only pages that exist in admin/src/app/(dash). slackBot.test.ts fails if one is removed or renamed. */
+export const DASHBOARDS: Array<[label: string, path: string, about: string]> = [
+  ['Dashboard', 'overview', 'Headline numbers: customers, applications, offers, lender outcomes'],
+  ['Customers', 'customers', 'Every customer with their real status'],
+  ['Applications', 'loans', 'Applications by lender: Aurix, Yubi, Revasure'],
+  ['Applications · Yubi', 'loans?tab=yubi', 'Customers who went to Yubi and how far they got'],
+  ['Applications · Revasure', 'loans?tab=revasure', 'Revasure leads and their status sheet'],
+  ['App Downloads', 'downloads', 'Installs and where they came from'],
+  ['Alerts', 'alerts', 'Every WhatsApp, SMS, push and call sent to customers'],
   ['Support', 'support', 'Support tickets'],
-  ['Prequalifying', 'prequalifying', 'Prequalify lookups'],
-  ['Applications · Revasure tab', 'loans?tab=revasure', 'Revasure MIS + leads'],
-  ['Applications · Yubi tab', 'loans?tab=yubi', 'Yubi partner offers'],
-  ['Notifications', 'notifications', 'Notification log + rules'],
-  ['Configs / Integrations', 'integrations', 'Provider settings'],
-  ['Timings', 'timings', 'Timings, windows & limits'],
+  ['Pre-Qualifying Offers', 'prequalifying', 'Featured offers shown on the app Home'],
+  ['Notifications', 'notifications', 'Alerts for the admin team'],
+  ['Configs', 'integrations', 'Provider settings and Stage outreach'],
+  ['Timings', 'timings', 'Timings, windows and limits'],
   ['Test numbers', 'test-numbers', 'QA sign-in numbers'],
   ['Audit log', 'audit', 'Admin audit trail'],
-  ['API errors', 'api-errors', 'API error log'],
+  ['API & Webhook Errors', 'api-errors', 'Failed API and webhook calls'],
 ];
 
-function dashboardsPayload() {
-  const base = (process.env.ADMIN_DASHBOARD_URL ?? 'http://localhost:4001').replace(/\/+$/, '');
-  return DASHBOARDS.map(([label, path, about]) => ({ name: label, url: `${base}/${path}`, about }));
+/**
+ * The dashboard list for the assistant. A link is given only when ADMIN_DASHBOARD_URL is set: a localhost link in
+ * Slack helps nobody.
+ */
+export function dashboardsPayload(baseUrl: string | undefined = process.env.ADMIN_DASHBOARD_URL) {
+  const base = (baseUrl ?? '').trim().replace(/\/+$/, '');
+  return DASHBOARDS.map(([label, path, about]) => (base ? { name: label, url: `${base}/${path}`, about } : { name: label, about }));
 }
 
 /* ── Read-only data tools Claude can call ────────────────────────────────── */
@@ -55,11 +57,13 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: 'get_metrics',
     description:
-      'Current SwiftLoan business metrics. Each figure has a lifetime `total` and a `today` count ' +
-      '(today = since midnight IST). Covers: app downloads, users signed up, leads, loan applications ' +
-      'and their worth (₹), offers generated, approvals, disbursals and disbursed amount (₹), the ' +
-      'application→disbursal conversion %, and Meta ad spend (not wired yet, reported as 0). ' +
-      'Amounts are whole rupees.',
+      'Current SwiftLoan business metrics, the same numbers as the admin Dashboard. Figures with `total` and `today` ' +
+      '(today = since midnight IST): app downloads, customers, leads, loan applications, amount requested (₹, each ' +
+      'person\'s latest request), people who got offers, people approved by a lender, loans disbursed and disbursed ' +
+      'amount (₹; may be "not reported" when the lender gave no amount). `people` counts each person once: checked ' +
+      'eligibility, got offers, no offers, tapped Apply (not confirmed), applied with a lender (confirmed), rejected ' +
+      'by a lender, approved, disbursed; percentages are of the people who checked. "Rejected" means a lender ' +
+      'rejection only; "no offers" is separate. Meta ad spend is not wired yet. Amounts are whole rupees.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -77,15 +81,18 @@ async function runTool(name: string): Promise<string> {
     return JSON.stringify({
       as_of: new Date().toISOString(),
       downloads: m.downloads,
-      users: m.users,
+      customers: m.customers,
       leads: m.leads,
       applications: m.applications,
-      application_worth: { total: money(m.applicationWorth.total), today: money(m.applicationWorth.today) },
-      offers: m.offers,
-      approvals: m.approvals,
-      disbursals: m.disbursals,
-      disbursed_amount: { total: money(m.disbursedAmount.total), today: money(m.disbursedAmount.today) },
-      application_to_disbursal_pct: m.appToDisbursalPct,
+      amount_requested: { total: money(m.amountRequested.total), today: money(m.amountRequested.today) },
+      people_who_got_offers: m.offers,
+      approved_by_a_lender: m.approvals,
+      loans_disbursed: m.disbursals,
+      disbursed_amount: m.disbursedAmount.reported
+        ? { total: money(m.disbursedAmount.total), today: money(m.disbursedAmount.today) }
+        : { note: 'The lender reported the disbursal but not its amount.' },
+      people: m.people,
+      checked_eligibility_to_disbursed_pct: m.checkedToDisbursedPct,
       meta_ad_spend: m.metaSpend.available ? m.metaSpend : { note: 'Meta ad spend is not wired yet (reported as 0).' },
     });
   }
@@ -98,8 +105,9 @@ const SYSTEM = [
   'the tools provided — never invent numbers.',
   '',
   'Rules:',
-  '- Call get_metrics for any count/amount question (users, downloads, applications, disbursals, conversion, etc.).',
-  '- Call list_dashboards for "what dashboards do we have" and when a link would help.',
+  '- Call get_metrics for any count/amount question (customers, downloads, applications, offers, disbursals, etc.).',
+  '- Use the words in the data: "no offers" is not "rejected"; "checked eligibility" is not "applied".',
+  '- Call list_dashboards for "what dashboards do we have" and when a link would help. Give a link only if the tool returned one.',
   '- Amounts are WHOLE RUPEES. Format Indian-style (₹1.2 Cr, ₹3.5 L, ₹5,000); use the provided `formatted` value.',
   '- "today" means since midnight IST. Be explicit about total vs today.',
   '- Be concise and Slack-friendly (short sentences, a couple of bullet points max). Bold the key number.',

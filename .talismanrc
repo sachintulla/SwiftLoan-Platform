@@ -339,4 +339,6 @@ fileignoreconfig:
   checksum: 204cb706b3570678861b60d5a28b8994d0120801af798ec671d2f64b583fe4ec
 - filename: prompts/ello-ruby-inbound-outbound-prompt.md
   checksum: 56151b69de30f7d437c711008092792351bc11a78c632706aa63c67c63311c00
+- filename: server/src/lib/slackSnapshotFormat.test.ts
+  checksum: ec2f105622589f292018429023a5ca389e73449ac7051a39ee4d5eb4aa14753f
 version: "1.0"
