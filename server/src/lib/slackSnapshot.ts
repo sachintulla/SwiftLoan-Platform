@@ -1,8 +1,12 @@
 /**
- * Daily Slack snapshot: at 07:00 IST, post the headline numbers (downloads, users
- * onboarded, applications + their worth, offers, approvals, disbursements, Meta
- * spend, conversion) to a Slack channel so the team sees the business at a glance
- * each morning.
+ * Daily Slack snapshot: at 07:00 IST, post the headline numbers (downloads, customers,
+ * applications, amount requested, offers, approvals, disbursements, Meta spend,
+ * conversion) to a Slack channel so the team sees the business at a glance each morning.
+ *
+ * Every count of PEOPLE comes from lib/peopleMetrics.ts, the same rules and the same slice
+ * as the admin Dashboard and Customers page, so this message shows the Dashboard's numbers:
+ * customers = "Total customers", amount requested = each person's latest request,
+ * approvals / disbursements = people a lender approved / paid out (Yubi included).
  *
  * Wiring:
  *   • SLACK_SNAPSHOT_WEBHOOK  — the channel's Incoming-Webhook URL. UNSET = log-only
@@ -15,17 +19,20 @@
  * predicate live in slackSnapshotFormat.ts (unit-tested); this file is the DB reads
  * and the webhook POST.
  */
+import { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
 import { scoped } from './log.js';
 import { customerIdsByStatus } from './customerStatusDb.js';
 import { customerOtpWhere } from './listFilters.js';
-import { peopleMetrics } from './peopleMetrics.js';
+import { peopleMetrics, share } from './peopleMetrics.js';
 import {
-  SnapshotMetrics, snapshotBlocks, snapshotText, snapshotDue, istDay,
+  SnapshotMetrics, snapshotBlocks, snapshotText, snapshotDue, istDay, yubiDecisionsSince, retryDue,
 } from './slackSnapshotFormat.js';
 
 const log = scoped('slack-snapshot');
 const LAST_SENT_KEY = 'slack.snapshot.lastSentDay';
+/** When the last webhook post failed (this process only); null = no failure waiting for a retry. */
+let lastFailedAt: number | null = null;
 
 const IST_OFFSET_MS = 5.5 * 3_600_000;
 const DAY_MS = 86_400_000;
@@ -40,59 +47,75 @@ export async function gatherSnapshot(now: Date = new Date()): Promise<SnapshotMe
   const createdToday = { createdAt: { gte: since } };
   const disbursedToday = { disbursedAt: { gte: since } };
 
-  const sumStatuses = (groups: Array<{ status: string; _count: { _all: number } }>, statuses: string[]) =>
-    groups.filter((g) => statuses.includes(g.status)).reduce((n, g) => n + g._count._all, 0);
+  // Same slice as the Dashboard and the Customers page: numbers that asked for an OTP and never entered it are left out.
+  const slice = { AND: [customerOtpWhere(undefined)] };
+  const liveApp = Prisma.sql`a."status"::text NOT IN ('draft', 'pan_pending')`;
 
   const [
-    dl, dlT, users, usersT, leads, leadsT, apps, appsT,
-    worth, worthT, statusAll,
-    loans, loansT, disbAmt, disbAmtT, people, peopleToday,
+    dl, dlT, customersT, leads, leadsT, apps, appsT,
+    latestAmount, latestAmountT,
+    disbAmt, disbAmtT, people, offersToday, aurixToday, yubiToday,
   ] = await Promise.all([
     prisma.appDownload.count(),
     prisma.appDownload.count({ where: { installedAt: { gte: since } } }),
-    prisma.user.count(),
-    prisma.user.count({ where: createdToday }),
+    prisma.customer.count({ where: { ...slice, createdAt: { gte: since } } }),
     prisma.lead.count(),
     prisma.lead.count({ where: createdToday }),
     prisma.loanApplication.count(),
     prisma.loanApplication.count({ where: createdToday }),
-    prisma.loanApplication.aggregate({ _sum: { amount: true } }),
-    prisma.loanApplication.aggregate({ _sum: { amount: true }, where: createdToday }),
-    prisma.loanApplication.groupBy({ by: ['status'], _count: { _all: true } }),
-    prisma.loan.count(),
-    prisma.loan.count({ where: disbursedToday }),
+    // Amount requested, each person once: the amount on their LATEST application (the Dashboard's "Amount requested").
+    prisma.$queryRaw<{ total: bigint | null }[]>`
+      SELECT sum(x."amount") AS "total" FROM (
+        SELECT DISTINCT ON (a."userId") a."amount" FROM "LoanApplication" a
+        WHERE ${liveApp} ORDER BY a."userId", a."createdAt" DESC) x`,
+    prisma.$queryRaw<{ total: bigint | null }[]>`
+      SELECT sum(x."amount") AS "total" FROM (
+        SELECT DISTINCT ON (a."userId") a."amount" FROM "LoanApplication" a
+        WHERE ${liveApp} AND a."createdAt" >= ${since} ORDER BY a."userId", a."createdAt" DESC) x`,
+    // Rupees are known only when a lender reported an amount (a Loan row). Yubi reports a disbursal without one.
     prisma.loan.aggregate({ _sum: { principal: true } }),
     prisma.loan.aggregate({ _sum: { principal: true }, where: disbursedToday }),
     // PEOPLE, once each, by their real status: the same read and rules as the Dashboard and the Customers page
     // (lib/peopleMetrics.ts), so this message cannot disagree with the admin.
-    customerIdsByStatus({ AND: [customerOtpWhere(undefined)] }, null),
-    // Today, in people: who got at least one offer / an approval on an application they sent today.
-    prisma.$queryRaw<{ offers: bigint; approvals: bigint }[]>`
-      SELECT count(DISTINCT a."userId") FILTER (WHERE EXISTS (SELECT 1 FROM "Offer" o WHERE o."applicationId" = a."id")) AS "offers",
-             count(DISTINCT a."userId") FILTER (WHERE a."status"::text IN ('approved', 'disbursed', 'closed')) AS "approvals"
-      FROM "LoanApplication" a WHERE a."createdAt" >= ${since}`,
+    customerIdsByStatus(slice, null),
+    // Today, in people: who got at least one offer on an application they sent today.
+    prisma.$queryRaw<{ offers: bigint }[]>`
+      SELECT count(DISTINCT a."userId") AS "offers" FROM "LoanApplication" a
+      WHERE a."createdAt" >= ${since} AND EXISTS (SELECT 1 FROM "Offer" o WHERE o."applicationId" = a."id")`,
+    // Today's lender decisions: an Aurix lender application approved / paid out today…
+    prisma.$queryRaw<{ approved: bigint; disbursed: bigint }[]>`
+      SELECT count(DISTINCT a."userId") FILTER (WHERE l."approvedAt" >= ${since}) AS "approved",
+             count(DISTINCT a."userId") FILTER (WHERE l."disbursedAt" >= ${since}) AS "disbursed"
+      FROM "LenderApplication" l JOIN "LoanApplication" a ON a."id" = l."applicationId"
+      WHERE l."approvedAt" >= ${since} OR l."disbursedAt" >= ${since}`,
+    // …and a Yubi referral the customer went to that reached approval / payout today (from its status history).
+    prisma.partnerReferral.findMany({
+      where: { appliedAt: { not: null }, updatedAt: { gte: since } },
+      select: { statusHistory: true },
+    }),
   ]);
   const m = peopleMetrics(people.counts);
-  const approvedPeople = (people.counts.approved ?? 0) + (people.counts.disbursed ?? 0);
-
-  const apps10 = apps; // base for the conversion %
-  const disbursedCount = sumStatuses(statusAll, ['disbursed', 'closed']);
+  const yubi = yubiDecisionsSince(yubiToday.map((r) => r.statusHistory), since.getTime());
+  const loanRupees = disbAmt._sum.principal ?? 0;
 
   return {
     downloads: { total: dl, today: dlT },
-    users: { total: users, today: usersT },
+    customers: { total: m.total, today: customersT },
     leads: { total: leads, today: leadsT },
     applications: { total: apps, today: appsT },
-    applicationWorth: { total: worth._sum.amount ?? 0, today: worthT._sum.amount ?? 0 },
+    amountRequested: { total: Number(latestAmount[0]?.total ?? 0), today: Number(latestAmountT[0]?.total ?? 0) },
     // People, not applications (one person with five tries is one).
-    offers: { total: m.gotOffers, today: Number(peopleToday[0]?.offers ?? 0) },
-    approvals: { total: approvedPeople, today: Number(peopleToday[0]?.approvals ?? 0) },
-    disbursals: { total: loans, today: loansT },
-    disbursedAmount: { total: disbAmt._sum.principal ?? 0, today: disbAmtT._sum.principal ?? 0 },
+    offers: { total: m.gotOffers, today: Number(offersToday[0]?.offers ?? 0) },
+    // Approved and not paid out yet; a paid-out loan is counted under disbursements only (as on the Dashboard).
+    approvals: { total: m.approved, today: Number(aurixToday[0]?.approved ?? 0) + yubi.approved },
+    disbursals: { total: m.disbursed, today: Number(aurixToday[0]?.disbursed ?? 0) + yubi.disbursed },
+    disbursedAmount: { total: loanRupees, today: disbAmtT._sum.principal ?? 0, reported: loanRupees > 0 || m.disbursed === 0 },
     // Meta spend is not yet pulled from the Meta API (we only SEND events to Meta,
     // we don't read ad-account cost). Report 0 and mark it unavailable until wired.
     metaSpend: { total: 0, today: 0, available: false },
-    appToDisbursalPct: apps10 > 0 ? Math.round((disbursedCount / apps10) * 100) : 0,
+    people: m,
+    checked: m.checked,
+    checkedToDisbursedPct: share(m.disbursed, m.checked),
   };
 }
 
@@ -156,9 +179,12 @@ export async function slackSnapshotTick(now: Date = new Date()): Promise<void> {
     const row = await prisma.platformSetting.findUnique({ where: { key: LAST_SENT_KEY } });
     const lastSentDay = typeof row?.value === 'string' ? row.value : null;
     if (!snapshotDue(now.getTime(), lastSentDay, targetMinute)) return;
+    // After a failed post, wait before trying again: every try recomputes all the numbers.
+    if (!retryDue(now.getTime(), lastFailedAt)) return;
 
     const result = await sendSnapshotNow(now);
-    // A failed webhook post is NOT stamped, so the next tick retries it today.
+    // A failed webhook post is NOT stamped, so it is retried today (every RETRY_AFTER_MS, not every minute).
+    lastFailedAt = result.sent || result.logOnly ? null : now.getTime();
     if (result.sent || result.logOnly) {
       const day = istDay(now.getTime());
       await prisma.platformSetting.upsert({
