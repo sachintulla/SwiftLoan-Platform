@@ -15,6 +15,7 @@ This is separate from the one-way **daily 7 AM snapshot** (`SLACK_SNAPSHOT_WEBHO
 ## What it can answer today
 - Downloads, users, leads, applications (+ worth ₹), offers, approvals, disbursals (+ amount ₹), application→disbursal conversion %, Meta ad spend (₹0 until wired) — each as **total** and **today** (since midnight IST).
 - "What dashboards do we have?" → the admin dashboard list with links.
+  Links are given only when `ADMIN_DASHBOARD_URL` is set on the server (the admin site's https address); without it the assistant lists the pages by name.
 
 More lookups (per-stage, by lender, message/call stats, find-by-phone, date ranges) are easy to add as new tools in `server/src/lib/slackBot.ts`.
 

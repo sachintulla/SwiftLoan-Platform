@@ -7,26 +7,37 @@
  * Money is whole rupees everywhere (no paise, no ×100) — see CLAUDE.md.
  */
 
+import { readYubiHistory, yubiOutcome } from './yubiStatus.js';
+import type { PeopleMetrics } from './peopleMetrics.js';
+
 const IST_OFFSET_MS = 5.5 * 3_600_000;
 const DAY_MS = 86_400_000;
 
 /** Every metric the snapshot reports. `total` = all-time; `today` = since 00:00 IST. */
 export interface SnapshotMetrics {
   downloads: { total: number; today: number };
-  users: { total: number; today: number };
+  /** Customers, the Dashboard's "Total customers" (numbers that never entered their OTP are left out). */
+  customers: { total: number; today: number };
   leads: { total: number; today: number };
   applications: { total: number; today: number };
-  applicationWorth: { total: number; today: number };
+  /** Each person once: the amount on their latest application (the Dashboard's "Amount requested"). */
+  amountRequested: { total: number; today: number };
   /** PEOPLE who got at least one offer (lib/peopleMetrics.ts gotOffers), not applications. */
   offers: { total: number; today: number };
-  /** PEOPLE with an approved or disbursed application. */
+  /** PEOPLE a lender approved whose loan is not paid out yet (Aurix lenders or through Yubi). */
   approvals: { total: number; today: number };
+  /** PEOPLE whose loan a lender paid out (the Dashboard's "Loans disbursed"; Yubi included). */
   disbursals: { total: number; today: number };
-  disbursedAmount: { total: number; today: number };
+  /** Rupees paid out. `reported` is false when a loan is disbursed but the lender gave no amount (Yubi). */
+  disbursedAmount: { total: number; today: number; reported: boolean };
   /** Meta (Facebook) ad spend. Not yet wired to the Meta API, so `available` is false and the figures are 0. */
   metaSpend: { total: number; today: number; available: boolean };
-  /** Whole-number % of applications that reached disbursal. */
-  appToDisbursalPct: number;
+  /** The admin's people numbers, each person once (lib/peopleMetrics.ts). */
+  people: PeopleMetrics;
+  /** People who checked eligibility (the base of the conversion line). */
+  checked: number;
+  /** % of the people who checked eligibility whose loan was disbursed (one decimal). */
+  checkedToDisbursedPct: number;
 }
 
 /** `YYYY-MM-DD` of the India day a timestamp falls in (idempotency key for the once-a-day send). */
@@ -52,6 +63,28 @@ export function snapshotDue(nowMs: number, lastSentDay: string | null, targetMin
   return istDay(nowMs) !== lastSentDay;
 }
 
+/** After a failed post, how long to wait before trying again. */
+export const RETRY_AFTER_MS = 15 * 60_000;
+
+/** May a post be tried now? Always when nothing failed; after a failure, only once RETRY_AFTER_MS has passed. */
+export function retryDue(nowMs: number, lastFailedAtMs: number | null): boolean {
+  return lastFailedAtMs == null || nowMs - lastFailedAtMs >= RETRY_AFTER_MS;
+}
+
+/**
+ * How many Yubi referrals reached approval / payout at or after `sinceMs`, read from each referral's stored status
+ * history (`PartnerReferral.statusHistory`). A referral that was approved and paid out in the window counts in both.
+ */
+export function yubiDecisionsSince(histories: unknown[], sinceMs: number): { approved: number; disbursed: number } {
+  let approved = 0; let disbursed = 0;
+  for (const raw of histories) {
+    const recent = readYubiHistory(raw).filter((h) => Date.parse(h.at) >= sinceMs).map((h) => yubiOutcome(h.status));
+    if (recent.includes('approved')) approved += 1;
+    if (recent.includes('disbursed')) disbursed += 1;
+  }
+  return { approved, disbursed };
+}
+
 /** Whole rupees in Indian compact form: ₹1.2Cr, ₹3.45L, ₹5,000, ₹0. */
 export function rupeeCompact(n: number): string {
   const v = Math.round(n || 0);
@@ -72,23 +105,29 @@ function count(n: number): string {
 export interface SnapshotLine { emoji: string; label: string; value: string; today: string }
 
 /**
- * The top-10 headline metrics, in the order the owner asked for them. This is the
+ * The top-10 headline metrics, in the order the owner asked for them. People are counted once, by the admin's rules
+ * (lib/peopleMetrics.ts), so each line equals the Dashboard card of the same name. This is the
  * single source of truth for both the Slack blocks and the plain-text fallback.
  */
 export function snapshotLines(m: SnapshotMetrics): SnapshotLine[] {
   const row = (emoji: string, label: string, value: string, today = ''): SnapshotLine => ({ emoji, label, value, today });
   return [
     row('📲', 'App downloads', count(m.downloads.total), m.downloads.today ? `+${count(m.downloads.today)}` : ''),
-    row('🙋', 'Users onboarded', count(m.users.total), m.users.today ? `+${count(m.users.today)}` : ''),
+    row('🙋', 'Customers', count(m.customers.total), m.customers.today ? `+${count(m.customers.today)}` : ''),
     row('📞', 'Leads captured', count(m.leads.total), m.leads.today ? `+${count(m.leads.today)}` : ''),
     row('📝', 'Applications', count(m.applications.total), m.applications.today ? `+${count(m.applications.today)}` : ''),
-    row('💰', 'Application worth', rupeeCompact(m.applicationWorth.total), m.applicationWorth.today ? `+${rupeeCompact(m.applicationWorth.today)}` : ''),
+    row('💰', 'Amount requested', rupeeCompact(m.amountRequested.total), m.amountRequested.today ? `+${rupeeCompact(m.amountRequested.today)}` : ''),
     row('🎯', 'People who got offers', count(m.offers.total), m.offers.today ? `+${count(m.offers.today)}` : ''),
-    row('✅', 'Approvals', count(m.approvals.total), m.approvals.today ? `+${count(m.approvals.today)}` : ''),
-    row('🏦', 'Disbursements', count(m.disbursals.total), m.disbursals.today ? `+${count(m.disbursals.today)}` : ''),
-    row('💸', 'Disbursed amount', rupeeCompact(m.disbursedAmount.total), m.disbursedAmount.today ? `+${rupeeCompact(m.disbursedAmount.today)}` : ''),
+    row('✅', 'Approved by a lender', count(m.approvals.total), m.approvals.today ? `+${count(m.approvals.today)}` : ''),
+    row('🏦', 'Loans disbursed', count(m.disbursals.total), m.disbursals.today ? `+${count(m.disbursals.today)}` : ''),
+    row('💸', 'Disbursed amount', m.disbursedAmount.reported ? rupeeCompact(m.disbursedAmount.total) : '_not reported by the lender_', m.disbursedAmount.today ? `+${rupeeCompact(m.disbursedAmount.today)}` : ''),
     row('📣', 'Meta ad spend', m.metaSpend.available ? rupeeCompact(m.metaSpend.total) : '₹0 _(not wired yet)_', m.metaSpend.available && m.metaSpend.today ? `+${rupeeCompact(m.metaSpend.today)}` : ''),
   ];
+}
+
+/** The conversion line: of the people who checked eligibility, how many had a loan paid out. */
+export function conversionLine(m: SnapshotMetrics): string {
+  return `🔁 Checked eligibility → disbursed: ${m.checkedToDisbursedPct}% (${count(m.disbursals.total)} of ${count(m.checked)} people)`;
 }
 
 /** One-line plain-text summary used as the Slack notification fallback and in logs. */
@@ -97,7 +136,7 @@ export function snapshotText(m: SnapshotMetrics, dayLabel: string): string {
   return [
     `🌅 SwiftLoan daily snapshot — ${dayLabel}`,
     ...lines,
-    `🔁 Application → disbursal: ${m.appToDisbursalPct}%`,
+    conversionLine(m),
   ].join('\n');
 }
 
@@ -118,7 +157,7 @@ export function snapshotBlocks(m: SnapshotMetrics, dayLabel: string): { text: st
       {
         type: 'context',
         elements: [
-          { type: 'mrkdwn', text: `🔁 Application → disbursal conversion: *${m.appToDisbursalPct}%*` },
+          { type: 'mrkdwn', text: conversionLine(m) },
         ],
       },
     ],

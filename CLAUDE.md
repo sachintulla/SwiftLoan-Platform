@@ -1336,3 +1336,25 @@ DISBURSED in one evening (Aurix had said "not eligible"; the customer came throu
 - **Admin:** customer page → Applications shows a "Through Yubi" block with the timeline; Yubi statuses in plain words and colours
   (`admin/src/lib/lists.ts`, same words as the server). The customer page's application table says "No offers", not "Rejected".
 - **App:** My Loans shows "Disbursed" for a paid-out Yubi loan (`statusDisbursed`; it said "Approved"). Needs an app release.
+
+---
+
+## Slack: daily snapshot and assistant use the admin's numbers (2026-11-29)
+
+Two Slack features (`server/src/lib/slackSnapshot.ts` + `slackSnapshotFormat.ts`; `slackBot.ts` + `modules/slackBot.routes.ts`,
+setup in `docs/SLACK_ASSISTANT_SETUP.md`). **Both are OFF on prod** (checked 2026-11-29): `SLACK_SNAPSHOT_WEBHOOK` is unset, so the
+7 AM message is only written to the server log; `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` / `ANTHROPIC_API_KEY` are unset, so
+`/api/slack/events` answers 503. They go in the prod box's `~/secrets/server.env`.
+- **The message shows the Dashboard's numbers** (`lib/peopleMetrics.ts`, same slice). Lines: App downloads, **Customers** (was "Users
+  onboarded" = every `User` row, including numbers that never entered their OTP), Leads captured, Applications, **Amount requested**
+  (each person's latest request; was the sum of every application), People who got offers, **Approved by a lender** (approved and not
+  paid out; a disbursed loan is no longer counted here too), **Loans disbursed** (people, Yubi included; was the empty `Loan` table),
+  Disbursed amount ("not reported by the lender" when a loan is disbursed with no amount), Meta ad spend (not wired). Last line:
+  "Checked eligibility → disbursed: X% (n of m people)".
+- "Today" for approvals / disbursals = an Aurix `LenderApplication.approvedAt|disbursedAt` today plus a Yubi referral whose stored
+  status history reached that step today (`yubiDecisionsSince`, pure, tested).
+- A failed webhook post is retried every 15 minutes (`retryDue`), not every minute: each try recomputes every number.
+- **Assistant:** `get_metrics` returns the same figures plus `people` (checked, got offers, no offers, tapped Apply, applied with a
+  lender, rejected, approved, disbursed). Its dashboard list (`DASHBOARDS`) holds only pages that exist; `slackBot.test.ts` fails if a
+  listed admin page is removed. Links are given only when `ADMIN_DASHBOARD_URL` is set (never localhost).
+- Tests: `server/src/lib/slackSnapshotFormat.test.ts`, `slackBot.test.ts`, `slackVerify.test.ts`.
