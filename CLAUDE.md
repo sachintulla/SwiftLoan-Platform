@@ -1342,9 +1342,11 @@ DISBURSED in one evening (Aurix had said "not eligible"; the customer came throu
 ## Slack: daily snapshot and assistant use the admin's numbers (2026-11-29)
 
 Two Slack features (`server/src/lib/slackSnapshot.ts` + `slackSnapshotFormat.ts`; `slackBot.ts` + `modules/slackBot.routes.ts`,
-setup in `docs/SLACK_ASSISTANT_SETUP.md`). **Both are OFF on prod** (checked 2026-11-29): `SLACK_SNAPSHOT_WEBHOOK` is unset, so the
-7 AM message is only written to the server log; `SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` / `ANTHROPIC_API_KEY` are unset, so
-`/api/slack/events` answers 503. They go in the prod box's `~/secrets/server.env`.
+setup in `docs/SLACK_ASSISTANT_SETUP.md`). **The daily snapshot posts from PROD since 2026-11-30** (`SLACK_SNAPSHOT_WEBHOOK` in the prod box's `~/secrets/server.env`,
+channel `swiftloandailyupdates`). Until 27 Nov it was posted by the DEV server with dev test data (674 downloads, 257 users), which
+is why its numbers never matched the admin; it stopped when the dev deploy broke. **Remove the webhook from the dev box's env when
+dev is repaired, or both servers will post.** The assistant is still OFF on prod (`SLACK_BOT_TOKEN` / `SLACK_SIGNING_SECRET` /
+`ANTHROPIC_API_KEY` unset; `/api/slack/events` answers 503).
 - **The message shows the Dashboard's numbers** (`lib/peopleMetrics.ts`, same slice). Lines: App downloads, **Customers** (was "Users
   onboarded" = every `User` row, including numbers that never entered their OTP), Leads captured, Applications, **Amount requested**
   (each person's latest request; was the sum of every application), People who got offers, **Approved by a lender** (approved and not
@@ -1358,3 +1360,26 @@ setup in `docs/SLACK_ASSISTANT_SETUP.md`). **Both are OFF on prod** (checked 202
   lender, rejected, approved, disbursed). Its dashboard list (`DASHBOARDS`) holds only pages that exist; `slackBot.test.ts` fails if a
   listed admin page is removed. Links are given only when `ADMIN_DASHBOARD_URL` is set (never localhost).
 - Tests: `server/src/lib/slackSnapshotFormat.test.ts`, `slackBot.test.ts`, `slackVerify.test.ts`.
+
+## Slack snapshot: three posts a day (owner, 2026-11-30; built locally, NOT deployed yet)
+
+The single 7 AM post counted "today" from midnight India time, so it showed only midnight to 7 AM (+8 downloads on a day that had 277).
+Now three posts (`slackSnapshotFormat.ts slotDue`, `SLOT_WINDOW`, pure and tested; `slackSnapshot.ts`):
+- **Morning, 7:00 AM:** all-time totals + **yesterday's full India day** ("+277 yesterday"; the heading names that date).
+- **Afternoon, 1:00 PM** and **evening, 6:00 PM:** all-time totals + **today's count so far** ("+66 today", "till 1:00 PM").
+- Times are Admin → Timings → Tracking: `slack.morningAt` (420; env `SLACK_SNAPSHOT_AT_IST` is only its starting value), `slack.middayAt` (780),
+  `slack.eveningAt` (1080). Keep them in order.
+- Each post goes once per India day, with its own marker in `PlatformSetting` (`slack.snapshot.lastSentDay` = morning, the old key, so a
+  deploy never re-posts it; `.midday`, `.evening`). A post's turn lasts until the next post's time: a missed one is sent late inside its turn
+  and skipped after it, so a server that was down never posts two in a row. On the day of the deploy, the post whose turn is open goes at once.
+- `gatherSnapshot(now, window)`: `'today'` (default; the Slack assistant always uses it) or `'yesterday'`. The metric field is `period`
+  (was `today`); the assistant's JSON still says `today`.
+- Admin endpoints take `?slot=morning|midday|evening` (default midday): `GET /api/admin/slack-snapshot/preview`, `POST …/test`.
+- **Lines, in the owner's order (13; do not reorder without the owner):** Customers, Applications, **Checked eligibility**, Leads captured,
+  People who got offers, Amount requested, **No offers found**, **Tapped Apply, not confirmed**, **Applied with a lender**, Approved by a lender,
+  Loans disbursed, App downloads, Disbursed amount, then the conversion line. The four in bold were added on 2026-11-30 and **Meta ad spend was
+  dropped** (always ₹0 until it is wired; `metaSpend` stays in the metrics for the
+  assistant). Totals are `peopleMetrics` (`checked`, `noOffers`, `tappedApply`, `appliedLender`). Window counts, each person once: checked / got
+  offers / no offers = people who sent an application in the window (offers on any of them; else told "no offers"); tapped Apply / applied with a
+  lender = people who tapped Apply in the window, split by whether the lender has confirmed since (`lenderStepsInWindow`, Yubi included).
+- Tests: `server/src/lib/slackSnapshotFormat.test.ts`. Dry run on live prod numbers (read-only, nothing posted) matched a direct count of 29 Nov.

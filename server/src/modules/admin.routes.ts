@@ -16,7 +16,8 @@ import {
 } from '../lib/listFilters.js';
 import { scoped } from '../lib/log.js';
 import { attachLenderNotes } from '../lib/lenderNote.js';
-import { gatherSnapshot, sendSnapshotNow } from '../lib/slackSnapshot.js';
+import { gatherSnapshot, sendSnapshotNow, slotTimes } from '../lib/slackSnapshot.js';
+import { isSnapshotSlot, SLOT_WINDOW } from '../lib/slackSnapshotFormat.js';
 import { amountRows, clampDays, dailyWindow, funnelRows, outcomeRows, peopleRangeTotals, aurixPeopleSlices, revasureSlices, yubiSlices, lenderStatusRows, overallOutcomes } from '../lib/dashboardGraphs.js';
 import type { ApplicationStatus } from '@prisma/client';
 
@@ -170,17 +171,20 @@ adminRouter.get('/dashboard/overview', ah(async (req, res) => {
   }, 'Overview');
 }));
 
-// GET /api/admin/slack-snapshot/preview — the numbers that would be posted today.
-adminRouter.get('/slack-snapshot/preview', ah(async (_req, res) => {
-  const metrics = await gatherSnapshot();
+// GET /api/admin/slack-snapshot/preview?slot=morning|midday|evening — the numbers that post would carry now.
+// morning = totals + yesterday's full day; midday / evening (default midday) = totals + today so far.
+adminRouter.get('/slack-snapshot/preview', ah(async (req, res) => {
+  const slot = isSnapshotSlot(req.query.slot) ? req.query.slot : 'midday';
+  const metrics = await gatherSnapshot(new Date(), SLOT_WINDOW[slot]);
   const configured = Boolean((process.env.SLACK_SNAPSHOT_WEBHOOK ?? '').trim());
-  return ok(res, { metrics, webhookConfigured: configured }, 'Snapshot preview');
+  return ok(res, { slot, metrics, times: slotTimes(), webhookConfigured: configured }, 'Snapshot preview');
 }));
 
-// POST /api/admin/slack-snapshot/test — post the snapshot to Slack now (super admin).
-// Log-only if no webhook is configured. Does not touch the once-a-day schedule.
-adminRouter.post('/slack-snapshot/test', requireRole(...CAN_ADMINISTER), ah(async (_req, res) => {
-  const result = await sendSnapshotNow();
+// POST /api/admin/slack-snapshot/test?slot=morning|midday|evening — post that snapshot to Slack now (super admin).
+// Log-only if no webhook is configured. Does not touch the schedule's once-a-day markers.
+adminRouter.post('/slack-snapshot/test', requireRole(...CAN_ADMINISTER), ah(async (req, res) => {
+  const asked = req.query.slot ?? (req.body as { slot?: unknown } | undefined)?.slot;
+  const result = await sendSnapshotNow(new Date(), isSnapshotSlot(asked) ? asked : 'midday');
   return ok(res, result, result.logOnly ? 'Computed (log-only — no webhook configured)' : result.sent ? 'Posted to Slack' : 'Webhook post failed');
 }));
 

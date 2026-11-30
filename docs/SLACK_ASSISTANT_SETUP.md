@@ -8,7 +8,7 @@ A two-way Slack bot you can **@mention** to ask about the business in plain Engl
 
 It answers from live metrics via Claude. **Read-only** — it only looks up aggregate numbers and dashboard links; it never changes anything and never exposes anyone's personal data.
 
-This is separate from the one-way **daily 7 AM snapshot** (`SLACK_SNAPSHOT_WEBHOOK`), which stays as-is.
+This is separate from the one-way **daily snapshots** (`SLACK_SNAPSHOT_WEBHOOK`: 7 AM with yesterday's count, 1 PM and 6 PM with today's count so far), which stay as they are.
 
 ---
 
