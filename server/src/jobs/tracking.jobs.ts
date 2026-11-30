@@ -184,9 +184,9 @@ const JOBS: Array<{ name: string; fn: () => Promise<void>; everyMs: number }> = 
   // and (while testing) calls.allowedNumbers restricts who rings.
   { name: 'status-call', fn: async () => { await runDailyStatusCalls(); }, everyMs: 60_000 },
 
-  // Daily Slack snapshot: once per IST day at 07:00 (SLACK_SNAPSHOT_AT_IST), post
-  // the headline business numbers to a channel. The minute tick only checks if the
-  // day is due; log-only until SLACK_SNAPSHOT_WEBHOOK is set (see lib/slackSnapshot.ts).
+  // Slack snapshots: three posts per IST day (07:00 with yesterday's full-day count, 13:00 and 18:00
+  // with today's count so far; times in Admin → Timings). The minute tick only checks whether a post
+  // is due; log-only until SLACK_SNAPSHOT_WEBHOOK is set (see lib/slackSnapshot.ts).
   { name: 'slack-snapshot', fn: async () => { await slackSnapshotTick(); }, everyMs: 60_000 },
 ];
 

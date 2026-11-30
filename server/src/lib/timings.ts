@@ -585,6 +585,21 @@ const BASE_TIMINGS: readonly TimingDef[] = [
     help: 'Right after someone verifies their mobile number, their details (name, date of birth, PAN, address) are fetched once in the background, so the application can skip the PAN step and open with the details filled in. Needs the Digitap address, client ID and secret in the server environment. Off = the application starts at the PAN step, as before.',
     warn: 'Each successful lookup is a paid call to Digitap, made for every new sign-in.',
   },
+  {
+    key: 'slack.morningAt', group: 'tracking', kind: 'minuteOfDay', unit: 'minuteOfDay', def: 420, min: 0, max: 1439, env: 'SLACK_SNAPSHOT_AT_IST',
+    label: 'Slack morning message at (India time)',
+    help: 'The first of the three daily Slack messages: all-time totals with YESTERDAY\'s full-day count. Default 7:00am. Keep the three times in order (morning, afternoon, evening).',
+  },
+  {
+    key: 'slack.middayAt', group: 'tracking', kind: 'minuteOfDay', unit: 'minuteOfDay', def: 780, min: 0, max: 1439,
+    label: 'Slack afternoon message at (India time)',
+    help: 'All-time totals with TODAY\'s count so far. Default 1:00pm.',
+  },
+  {
+    key: 'slack.eveningAt', group: 'tracking', kind: 'minuteOfDay', unit: 'minuteOfDay', def: 1080, min: 0, max: 1439,
+    label: 'Slack evening message at (India time)',
+    help: 'All-time totals with TODAY\'s count so far. Default 6:00pm.',
+  },
 ];
 
 /**
