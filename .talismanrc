@@ -130,13 +130,13 @@ fileignoreconfig:
 - filename: src/voice/transports/webrtc/WebRTCAgent.ts
   checksum: deee7d6c7fb19d25319c2876b14445aa649520efb1737cdf389d131be12a373c
 - filename: server/.env.example
-  checksum: 0ff2197c7f7b916e86de891f01764f93744571e2265c02c4dfbc05b624fbefbf
+  checksum: 0ae39fc46bcb6e6cefabed355f4ad9f0ab15634316328848e6059f2308a9c9fa
 - filename: server/prisma/migrations/20261118120000_mobile_prefill/migration.sql
   checksum: ec4393672e106058572c002208002d49df0682eacb995ae09e377b496cb9f225
 - filename: server/scripts/journey/run-mobile-prefill.sh
   checksum: 1c839138c451364694799d2bb02f3885da93d95631354e7d4dd661f0fc80100d
 - filename: server/src/lib/timings.ts
-  checksum: 624cab50ce2a22b6773c784d8f7c9466fe67e716e7b75489a7bd344f05992928
+  checksum: aef1ef92a2262624c5e011f3579723cdb04f0696e64f3507cda4b29f795bea67
 - filename: server/src/lib/digitap.test.ts
   checksum: 53d22cdd56180aabff48048c08c00035ae4c222747199b343d908155f59fc030
 - filename: server/scripts/journey/mobile-prefill-check.mts
@@ -340,5 +340,9 @@ fileignoreconfig:
 - filename: prompts/ello-ruby-inbound-outbound-prompt.md
   checksum: 56151b69de30f7d437c711008092792351bc11a78c632706aa63c67c63311c00
 - filename: server/src/lib/slackSnapshotFormat.test.ts
-  checksum: ec2f105622589f292018429023a5ca389e73449ac7051a39ee4d5eb4aa14753f
+  checksum: 1dbf35161e060b20493e8a392ef2f39c364254311fc90ce9f345e983ff1fb509
+- filename: server/src/lib/slackSnapshot.ts
+  checksum: 50a4d8889b6e511778da09af30f8ecfce7d054cd79b3d952ed78696031eac40a
+- filename: server/src/lib/slackSnapshotFormat.ts
+  checksum: d7a21ed349a14b3af3b40b665bea3bb07e5a3337b074e7ab321d83529d8ed713
 version: "1.0"

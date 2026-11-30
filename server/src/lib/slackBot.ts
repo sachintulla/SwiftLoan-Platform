@@ -76,24 +76,26 @@ const TOOLS: Anthropic.Tool[] = [
 async function runTool(name: string): Promise<string> {
   if (name === 'list_dashboards') return JSON.stringify({ dashboards: dashboardsPayload() });
   if (name === 'get_metrics') {
-    const m = await gatherSnapshot();
+    // The assistant always answers about today so far (since midnight IST), whatever the scheduled posts report.
+    const m = await gatherSnapshot(new Date(), 'today');
     const money = (n: number) => ({ rupees: n, formatted: rupeeCompact(n) });
+    const day = (v: { total: number; period: number }) => ({ total: v.total, today: v.period });
     return JSON.stringify({
       as_of: new Date().toISOString(),
-      downloads: m.downloads,
-      customers: m.customers,
-      leads: m.leads,
-      applications: m.applications,
-      amount_requested: { total: money(m.amountRequested.total), today: money(m.amountRequested.today) },
-      people_who_got_offers: m.offers,
-      approved_by_a_lender: m.approvals,
-      loans_disbursed: m.disbursals,
+      downloads: day(m.downloads),
+      customers: day(m.customers),
+      leads: day(m.leads),
+      applications: day(m.applications),
+      amount_requested: { total: money(m.amountRequested.total), today: money(m.amountRequested.period) },
+      people_who_got_offers: day(m.offers),
+      approved_by_a_lender: day(m.approvals),
+      loans_disbursed: day(m.disbursals),
       disbursed_amount: m.disbursedAmount.reported
-        ? { total: money(m.disbursedAmount.total), today: money(m.disbursedAmount.today) }
+        ? { total: money(m.disbursedAmount.total), today: money(m.disbursedAmount.period) }
         : { note: 'The lender reported the disbursal but not its amount.' },
       people: m.people,
       checked_eligibility_to_disbursed_pct: m.checkedToDisbursedPct,
-      meta_ad_spend: m.metaSpend.available ? m.metaSpend : { note: 'Meta ad spend is not wired yet (reported as 0).' },
+      meta_ad_spend: m.metaSpend.available ? { total: m.metaSpend.total, today: m.metaSpend.period } : { note: 'Meta ad spend is not wired yet (reported as 0).' },
     });
   }
   return JSON.stringify({ error: `unknown tool ${name}` });
