@@ -1242,6 +1242,48 @@ utm_source for another network) by `adCampaignFromReferrer`; App Downloads shows
 AD_CAMPAIGN_LABELS`). The app retries a refused claim on each launch until sign-in, so people who had not signed in yet are recorded after
 the deploy; the rest are lost.
 
+**Missing installs added back as estimates (owner, 2026-11-30).** The refusals ran from 18 Nov (ads start) to 26 Nov 10:44 AM India time
+(fix live). In that window prod had 383 Android downloads against 1,661 first Android sign-ins; when counting works about 83 of 100
+installers sign in (900 / 1,088 over 9-17 Nov and 27-30 Nov). 1,619 `AppDownload` rows were inserted by hand (per India day:
+sign-ins / 0.83 minus the rows already there; 260, 268, 239, 246, 161, 112, 36, 230, 67), all `platform: android`, `source: campaign`,
+`campaignId: meta_ads_estimated` (shown as "Meta ads (estimated)"), no user, no link. Total went 2,110 → 3,729. They are estimates, not
+install reports: never match them to a person. To undo: `DELETE FROM "AppDownload" WHERE "campaignId" = 'meta_ads_estimated'`.
+**App Downloads page rebuilt (2026-11-30).** `admin/src/app/(dash)/downloads/page.tsx` is now an analysis page with ONE set of filters
+for everything on it: period (Today / Yesterday / Last 7 days / Last 30 days / All time / Custom dates, all **India days**), phone
+(All / Android / iPhone) and source. It shows four numbers (Installs with "compared with the stretch before", From ads, Direct installs (source key `organic`: no ad and no link was named),
+Signed in Users), a graph of installs per day split by source (per hour for one day, per week past 92 days) with signed in
+users as a dashed line, a clickable source list, and two lists: **All installs** (time, phone, source, how we know; paged in the
+database, no 2,000 limit) and **Installs from our links** (the old table with follow-up buttons, only installs that carry our link or an
+account). Removed as meaningless (only 2 of 3,807 installs are tied to an account): the "With / Without customer details", "Reached
+the next step", "Not linked" tiles and the whole "Download journey" card.
+- **Rules: `server/src/lib/installAnalytics.ts`** (pure, tested): `installSourceOf` (our link > ad named by Play > organic; sources
+  `instagram | facebook | whatsapp | google | other_ads | estimated | organic | links`), `sourceWhere` (the same rule as a database
+  filter; a test runs both over the same rows), `installWindow` (India days; "before" = the same length cut at the same time of day),
+  `buildInstallOverview`. Reads: `installAnalyticsDb.ts`. Endpoints: `GET /api/admin/installs/overview` and `/list`
+  (`period`, `from`, `to`, `platform`, `source`); `GET /api/admin/installs` takes the same `period` and `linked=1` for the people list.
+- Everything is COUNTED in the database, so no period is cut short. A sign-in cannot be tied to an install: "Signed in Users"
+  (people whose first signed-in app session falls in the period) is shown beside installs, never per source.
+- Admin wording and graph helpers: `admin/src/lib/downloads.ts` (tested); graph `components/installs/DownloadsChart.tsx`; styles
+  `downloads.css`. `lib/installs.ts` now holds only the people table's wording.
+**Installs by Meta campaign (2026-12-01; needs the migration and Meta's key).** An install an ad is named on now keeps Google Play's
+text in `AppDownload.playReferrer` (NOT `referrer`, which is one of OUR link references and marks an install as "Our links"), and the
+ad it names in `adCampaignId/Name`, `adSetId/Name`, `adId/Name`, `adAccountId`, `adDecodedAt` (migration
+`20261130120000_app_download_ad_details`, additive and idempotent; **deploy it with the code**: the install claim writes these columns,
+so code without the migration would fail every claim). The text is Meta's AES-256-GCM encrypted ad details
+(`lib/metaInstallReferrer.ts`, pure, tested; Meta's `campaign_group_*` = Campaign, `campaign_*` = Ad set, `adgroup_*` = Ad). It opens
+only with **`META_INSTALL_REFERRER_KEY`** (env-only, 64 hex characters: Meta App Dashboard → App settings → Basic → Android → Install
+Referrer Decryption Key). No key = the text is stored and waits; the hourly job `ad-install-decode` (`lib/adInstallDecode.ts`, or
+`npm run ads:decode`) fills waiting installs once the key is set, and a wrong key writes nothing. The page shows **Meta ad installs by
+campaign** (Campaign / Ad set / Ad) from `overview.ads` (`buildAdBreakdown`), with a line for installs that are waiting for the key
+or were recorded before the text was kept (every install before this ships, and the estimated rows). The mapping of Meta's field
+names to Ads Manager levels has NOT been checked against a real referrer yet (no key so far): confirm that the Campaign column shows
+`SL_PAN_IN_CPI_051126_C2` / `SL_IN_HSM_CPI_041126_C1` once the key is in. The 310 refused referrers still in `ApiLog` (25-26 Nov) can
+be opened with the same key for a look at those two days.
+**Checked against Meta (2026-11-30):** Meta's SDK install events (Events Manager) and our Android rows agree per 6-hour block (795 against
+845 after the fix), and Meta's SDK saw about 1,610 more installs than we recorded in the bug window (the 1,619 estimates). Ads Manager
+credits fewer installs to its campaigns than Google Play's referrer labels as Meta (429 against 518 on 27-29 Nov; the click window is not
+the reason: 1,792 at 1 day, 1,814 at 7 days). Why is not known: the raw Play referrer is not stored on a successful claim.
+
 ## Application references never fail on a clash (2026-11-23)
 
 `SL-123456` references are six random digits (`utils/ref.ts makeRef`), so as rows grow a new one can hit a number already used; on 22 Nov
@@ -1336,6 +1378,18 @@ DISBURSED in one evening (Aurix had said "not eligible"; the customer came throu
 - **Admin:** customer page → Applications shows a "Through Yubi" block with the timeline; Yubi statuses in plain words and colours
   (`admin/src/lib/lists.ts`, same words as the server). The customer page's application table says "No offers", not "Rejected".
 - **App:** My Loans shows "Disbursed" for a paid-out Yubi loan (`statusDisbursed`; it said "Approved"). Needs an app release.
+
+---
+
+## No percentage is ever shown above 100% (owner, 2026-12-01)
+
+A percentage on any screen is a share of a whole, so it is never above 100% (or below 0%). Use the shared helpers, never an inline
+`(a / b) * 100`: server `share()` (one decimal) and `wholeShare()` in `lib/peopleMetrics.ts`; admin `pct()` in `lib/format.ts` and
+`shareText()` in `lib/downloads.ts`. All four cap at 100. A comparison that can pass 100 is said in words, not as a percentage:
+"2.5 times the 7 days before" (`changeFromPrevious`), "More sign-ins than installs in this period" (`signInRateText`). The app's
+repayment ring reads `progressPct` from `GET /loans/:id`, which is capped on the server. Interest rates (APR) are rates, not shares,
+and are untouched. Tests: `peopleMetrics.test.ts` (every people number is divided by a group it belongs to), `downloads.test.ts`,
+`format.test.ts`.
 
 ---
 

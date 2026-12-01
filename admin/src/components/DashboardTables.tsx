@@ -79,7 +79,7 @@ function WhereUsersAre() {
           <table className="dt-stages">
             <tbody>
               {rows.map((r) => {
-                const pct = Math.round((r.count / total) * 1000) / 10;
+                const pct = Math.min(100, Math.round((r.count / total) * 1000) / 10); // a share of all customers: never above 100
                 return (
                   <tr key={r.key} title={`${r.label}: ${num(r.count)} of ${num(total)}`}>
                     <td className="dt-stage">

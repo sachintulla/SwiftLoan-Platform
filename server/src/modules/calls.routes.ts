@@ -4,6 +4,7 @@
  * runner and this ad-hoc trigger share one implementation.
  */
 import { Router } from 'express';
+import { wholeShare } from '../lib/peopleMetrics.js';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
@@ -314,7 +315,7 @@ callsRouter.get('/overview', ah(async (req, res) => {
   const summary = {
     placed,
     answered: answeredCount,
-    answerRate: placed ? Math.round((answeredCount / placed) * 100) : 0,
+    answerRate: wholeShare(answeredCount, placed),
     avgDurationSec: durationAgg._avg.durationSec == null ? null : Math.round(durationAgg._avg.durationSec),
     interested: outcomeCount('interested'),
     callbacksDue,
