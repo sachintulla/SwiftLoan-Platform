@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   normaliseRef, refLookupVariants, classifyConfidence, parseInstallLinkPayload, historyToSend, pickContext, productLabel,
   applyInstallFilters, computeInstallStats, reachedNextStep, needsFollowUp, hasCustomerDetails, effectiveSentBy, countBy,
-  computeInstallFunnel, gotOffers, noOfferOutcome,
+  computeInstallFunnel, gotOffers, noOfferOutcome, summariseInstalls, AD_CAMPAIGN_LABELS,
   type ContextSources, type InstallRow,
 } from './installContextRead.js';
 
@@ -320,5 +320,58 @@ describe('installs from an ad (no SwiftLoan link)', () => {
     expect(pickContext({ ...base, source: 'campaign', campaignId: 'meta_instagram' })!.sentBy).toEqual({ type: 'campaign', label: 'Instagram ads' });
     expect(pickContext({ ...base, source: 'campaign', campaignId: 'google_ads' })!.sentBy.label).toBe('Google Ads');
     expect(pickContext({ ...base, source: 'campaign', campaignId: 'diwali-push' })!.sentBy.label).toBe('Campaign diwali-push');
+  });
+});
+
+describe('whole-period numbers (summariseInstalls)', () => {
+  const app = (status: string, offerCount = 0): InstallRow['application'] => ({ status, offerCount });
+  // Installs tied to a link or an account: these are loaded and enriched.
+  const linked: InstallRow[] = [
+    row({ id: 'l1', customer: cust('kyc_started', 'A', '1'), context: ctx('admin', 'whatsapp', 'A'), signedIn: true, application: app('offers_ready', 2), lastContact: { at: '2026-11-02T00:00:00.000Z', channel: 'Call' } }),
+    row({ id: 'l2', customer: cust('app_installed', 'B', '2'), context: ctx('reminder', 'sms', 'B'), signedIn: true, platform: 'ios' }),
+    row({ id: 'l3', context: ctx('campaign', null) }),
+  ];
+  // Installs with no link and no account: only counted, per platform / source / campaign.
+  const plain = [
+    { platform: 'android', source: 'campaign', campaignId: 'meta_instagram', count: 390 },
+    { platform: 'android', source: 'campaign', campaignId: 'meta_ads_estimated', count: 1619 },
+    { platform: 'android', source: 'organic', campaignId: null, count: 1300 },
+    { platform: 'ios', source: 'organic', campaignId: null, count: 47 },
+    { platform: 'android', source: 'campaign', campaignId: null, count: 0 },
+  ];
+  // The same installs as ordinary rows, the way the page used to hold them.
+  const everyRow: InstallRow[] = [
+    ...linked,
+    ...plain.flatMap((g) => Array.from({ length: g.count }, (_, i) => row({
+      id: `${g.platform}-${g.campaignId}-${i}`, platform: g.platform, source: g.source, campaignId: g.campaignId, matchMethod: null, confidence: 'none',
+      context: pickContext({ ref: null, source: g.source, campaignId: g.campaignId }),
+    }))),
+  ];
+
+  it('gives the same numbers as working them out over every row', () => {
+    const s = summariseInstalls(linked, plain);
+    expect(s.stats).toEqual(computeInstallStats(everyRow));
+    expect(s.funnel).toEqual(computeInstallFunnel(everyRow));
+    expect(s.bySource).toEqual(countBy(everyRow, (r) => effectiveSentBy(r.context)).map((g) => ({ source: g.key, count: g.count })));
+    expect(s.byPlatform).toEqual(countBy(everyRow, (r) => r.platform).map((g) => ({ platform: g.key, count: g.count })));
+  });
+  it('counts every install in the period, far past the 2,000 the list shows', () => {
+    const s = summariseInstalls(linked, plain);
+    expect(s.stats.total).toBe(3359);
+    expect(s.funnel.installs).toBe(3359);
+    expect(s.stats.notSignedIn).toBe(3357);
+    expect(s.byPlatform).toEqual([{ platform: 'android', count: 3311 }, { platform: 'ios', count: 48 }]);
+    expect(s.bySource).toEqual([
+      { source: 'campaign', count: 2010 }, { source: 'organic', count: 1347 }, { source: 'admin', count: 1 }, { source: 'reminder', count: 1 },
+    ]);
+  });
+  it('is the plain numbers when nothing is linked, and zero for an empty period', () => {
+    expect(summariseInstalls([], [{ platform: 'android', source: 'organic', campaignId: null, count: 5 }]).stats)
+      .toEqual({ total: 5, withContext: 0, withoutContext: 5, reachedNextStep: 0, notSignedIn: 5 });
+    expect(summariseInstalls([], []).stats.total).toBe(0);
+  });
+  it('names the estimated Meta installs', () => {
+    expect(AD_CAMPAIGN_LABELS.meta_ads_estimated).toBe('Meta ads (estimated)');
+    expect(pickContext({ ref: null, source: 'campaign', campaignId: 'meta_ads_estimated' })!.sentBy.label).toBe('Meta ads (estimated)');
   });
 });

@@ -22,8 +22,10 @@ export function num(n: number | null | undefined): string {
   return (n ?? 0).toLocaleString('en-IN');
 }
 
+/** A share written as "42%". A share is a part of a whole, so it is never written above 100% or below 0%. */
 export function pct(n: number | null | undefined): string {
-  return `${Math.round(n ?? 0)}%`;
+  const v = Number.isFinite(n) ? Math.round(n as number) : 0;
+  return `${Math.max(0, Math.min(100, v))}%`;
 }
 
 export function timeAgo(iso: string | Date | null | undefined): string {

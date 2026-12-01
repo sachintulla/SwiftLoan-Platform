@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { wholeShare } from '../lib/peopleMetrics.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ah, HttpError } from '../middleware/error.js';
 import { scoped } from '../lib/log.js';
@@ -18,7 +19,8 @@ loansRouter.get('/:id', ah(async (req, res) => {
   const loan = await prisma.loan.findUnique({ where: { id: req.params.id }, include: { repayments: { orderBy: { dueDate: 'asc' } } } });
   if (!loan || loan.userId !== req.user!.sub) throw new HttpError(404, 'Loan not found');
   const repaid = loan.repayments.filter(r => r.status === 'paid').reduce((s, r) => s + r.amount, 0);
-  const progress = Math.round((repaid / (loan.emiAmount * loan.tenureMonths)) * 100);
+  // Repaid as a share of everything due: never above 100 (an extra payment) and 0 when the schedule is empty.
+  const progress = wholeShare(repaid, loan.emiAmount * loan.tenureMonths);
   res.json({ loan, summary: { repaid, outstanding: loan.outstanding, progressPct: progress } });
 }));
 

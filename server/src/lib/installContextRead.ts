@@ -207,6 +207,8 @@ function leadSentBy(source: string | null): { type: SentByType; label: string; v
 /** Installs from an ad with no SwiftLoan link: the campaign the Play referrer named (attribution.ts adCampaignFromReferrer). */
 export const AD_CAMPAIGN_LABELS: Record<string, string> = {
   meta_instagram: 'Instagram ads', meta_facebook: 'Facebook ads', meta_whatsapp: 'WhatsApp ads', meta_messenger: 'Messenger ads', google_ads: 'Google Ads',
+  // Not real install reports: 1,619 rows added by hand on 2026-11-30 for the Meta-ad installs the old 512-character limit refused (18-26 Nov). See CLAUDE.md.
+  meta_ads_estimated: 'Meta ads (estimated)',
 };
 
 export function pickContext(s: ContextSources): InstallContext | null {
@@ -451,4 +453,56 @@ export function countBy<T>(rows: T[], key: (r: T) => string): { key: string; cou
   const m = new Map<string, number>();
   for (const r of rows) m.set(key(r), (m.get(key(r)) ?? 0) + 1);
   return [...m.entries()].map(([k, count]) => ({ key: k, count })).sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+}
+
+/* ───────────────────────── whole-period summary ───────────────────────── */
+
+/**
+ * "Plain" installs: no link reference and no account, so nothing about a person can be looked up for them.
+ * Almost every install is one (ads and organic), so they are COUNTED in the database, never loaded.
+ */
+export interface PlainInstallGroup { platform: string; source: string; campaignId: string | null; count: number }
+
+export interface InstallSummary {
+  stats: InstallStats;
+  funnel: InstallFunnel;
+  bySource: { source: string; count: number }[];
+  byPlatform: { platform: string; count: number }[];
+}
+
+/**
+ * The tiles, the funnel and the two charts for a WHOLE period, however many installs it holds: the installs that can be
+ * tied to a link or an account (`linked`, loaded and enriched) plus the counts of the plain ones. The list on the page is
+ * capped, and the numbers used to be worked out from that capped list: "All time" read 2,000 when the table held 3,807.
+ * Gives exactly what computeInstallStats / computeInstallFunnel / countBy would give over every row (tested).
+ */
+export function summariseInstalls(linked: InstallRow[], plain: PlainInstallGroup[]): InstallSummary {
+  const stats = computeInstallStats(linked);
+  const funnel = computeInstallFunnel(linked);
+  const source = new Map(countBy(linked, (r) => effectiveSentBy(r.context)).map((g) => [g.key, g.count]));
+  const platform = new Map(countBy(linked, (r) => r.platform).map((g) => [g.key, g.count]));
+  let plainTotal = 0;
+  let plainWithContext = 0;
+  for (const g of plain) {
+    if (!(g.count > 0)) continue;
+    const context = pickContext({ ref: null, source: g.source, campaignId: g.campaignId });
+    const by = effectiveSentBy(context);
+    source.set(by, (source.get(by) ?? 0) + g.count);
+    platform.set(g.platform, (platform.get(g.platform) ?? 0) + g.count);
+    plainTotal += g.count;
+    if (hasCustomerDetails(context)) plainWithContext += g.count;
+  }
+  const sorted = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return {
+    stats: {
+      total: stats.total + plainTotal,
+      withContext: stats.withContext + plainWithContext,
+      withoutContext: stats.withoutContext + plainTotal - plainWithContext,
+      reachedNextStep: stats.reachedNextStep,
+      notSignedIn: stats.notSignedIn + plainTotal,
+    },
+    funnel: { ...funnel, installs: funnel.installs + plainTotal, notContacted: funnel.notContacted + plainTotal },
+    bySource: sorted(source).map(([k, count]) => ({ source: k, count })),
+    byPlatform: sorted(platform).map(([k, count]) => ({ platform: k, count })),
+  };
 }

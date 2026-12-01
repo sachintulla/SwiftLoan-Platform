@@ -840,6 +840,21 @@ model AppDownload {
   matchMethod   String? // play_referrer | clipboard | ip_window
   installedAt   DateTime @default(now())
 
+  // ── The ad that brought the install (lib/metaInstallReferrer.ts) ──
+  /// The Play Install Referrer text, kept only when it names an ad. No personal data: our Meta app ID, a timestamp
+  /// and Meta's encrypted ad details. NOT `referrer` above, which is the reference of one of OUR links.
+  playReferrer   String?
+  /// Filled once the encrypted part is opened with Meta's key (env META_INSTALL_REFERRER_KEY). Names are Ads Manager's:
+  /// Campaign > Ad set > Ad.
+  adAccountId    String?
+  adCampaignId   String?
+  adCampaignName String?
+  adSetId        String?
+  adSetName      String?
+  adId           String?
+  adName         String?
+  adDecodedAt    DateTime?
+
   @@index([source])
   @@index([platform])
   @@index([installedAt])

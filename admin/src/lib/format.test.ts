@@ -140,3 +140,16 @@ describe('guard: there is no paise anywhere in the admin app', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('pct: a share is never written above 100%', () => {
+  it('writes whole percentages between 0% and 100%', () => {
+    expect(pct(42.4)).toBe('42%');
+    expect(pct(100)).toBe('100%');
+    expect(pct(130)).toBe('100%');
+    expect(pct(-5)).toBe('0%');
+    expect(pct(null)).toBe('0%');
+    expect(pct(undefined)).toBe('0%');
+    expect(pct(Number.NaN)).toBe('0%');
+  });
+});
+

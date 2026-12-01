@@ -60,9 +60,19 @@ export interface PeopleMetrics {
   disbursed: number;
 }
 
-/** Share to one decimal place; 0 when there is nobody to divide by. */
+/**
+ * Share to one decimal place; 0 when there is nobody to divide by. A share is a part of a whole, so it is never shown
+ * above 100 or below 0: if a count ever came in bigger than its whole, the page says 100%, not 130%.
+ */
 export function share(n: number, of: number): number {
-  return of > 0 ? Math.round((n / of) * 1000) / 10 : 0;
+  if (!(of > 0) || !(n > 0)) return 0;
+  return Math.min(100, Math.round((n / of) * 1000) / 10);
+}
+
+/** The same, as a whole number. */
+export function wholeShare(n: number, of: number): number {
+  if (!(of > 0) || !(n > 0)) return 0;
+  return Math.min(100, Math.round((n / of) * 100));
 }
 
 /** The numbers, from how many people are in each customer status. */
