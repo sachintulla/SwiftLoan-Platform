@@ -70,6 +70,7 @@ attributionRouter.post(
       via: play.clickId ? 'play_referrer' : 'clipboard',
       osVersion: b.os_version ?? null,
       adCampaign: adCampaignFromReferrer(b.install_referrer),
+      playReferrer: b.install_referrer ?? null,
     });
     // A website visitor who followed their own link: hand the app what it needs to offer "continue where you
     // left off". Only for a DETERMINISTIC match (Play referrer / clipboard token): a same-IP guess could be a

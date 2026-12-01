@@ -50,7 +50,7 @@ fileignoreconfig:
 - filename: admin/src/components/charts.tsx
   checksum: b5dfe92f8fc3689f43471ce273e303d2b2940f8827b562c66afc356e4de1b459
 - filename: admin/src/app/(dash)/downloads/page.tsx
-  checksum: 5b8e5906dd8e88ee5129dcd9867157aaf17efaae236029298211f93b59e59876
+  checksum: 6f841ab245b3eb3bb3355ed56128510cc8ec8fe1f755fa767093e96ad5335624
 - filename: admin/src/app/(dash)/loans/\[id\]/page.tsx
   checksum: b9687ad2600d335fbc2adadc9fc5d84ed2aac1a436d14fdb31125e3e40a7405f
 - filename: admin/src/components/VoiceWidget.tsx
@@ -130,7 +130,7 @@ fileignoreconfig:
 - filename: src/voice/transports/webrtc/WebRTCAgent.ts
   checksum: deee7d6c7fb19d25319c2876b14445aa649520efb1737cdf389d131be12a373c
 - filename: server/.env.example
-  checksum: 0ae39fc46bcb6e6cefabed355f4ad9f0ab15634316328848e6059f2308a9c9fa
+  checksum: 51f68a32eb06f8f846f899c656c0ec65b744b32dad92cb0d90c71f53f6094241
 - filename: server/prisma/migrations/20261118120000_mobile_prefill/migration.sql
   checksum: ec4393672e106058572c002208002d49df0682eacb995ae09e377b496cb9f225
 - filename: server/scripts/journey/run-mobile-prefill.sh
@@ -174,7 +174,7 @@ fileignoreconfig:
 - filename: admin/src/components/alerts/AlertsTable.tsx
   checksum: af0ec95eb02e4c7ed57d37227dbd9b04807bf4ec7fbce8823348dc9d9809e066
 - filename: CLAUDE.md
-  checksum: bd091298e877bded0229f47c0cb63d2ea057d341269dc7517acb10d34940d054
+  checksum: 671b429d27adb328ad8648bba349a9390d03588da7187f81256c92f7984989ba
 - filename: server/src/modules/adminAlerts.routes.ts
   checksum: cb1ca6f0fd427f23991aa80401e524933975b9c551d179c2af1f2b1c6793f1fc
 - filename: server/src/lib/customerStatus.ts
@@ -332,7 +332,7 @@ fileignoreconfig:
 - filename: src/screens/basic.tsx
   checksum: 2b651341c8890bb4bb2349147278522f8340a82fd927dd2149bd9077fe92c487
 - filename: server/src/lib/peopleMetrics.test.ts
-  checksum: 8b6c0e00ebf5d4adcd59f32f69cf098a5dfdc89da172c82d2b02f0140a8c28fc
+  checksum: 504d051022713a2d7747d7409afb8d8cf3423215a564535671a8d3922e391a2c
 - filename: server/src/lib/offersNoticeSend.test.ts
   checksum: 978bc6894bb8f532e8866d2b6d8a02e0dc2076216fa5ab16beaf8ae65d11f325
 - filename: server/src/lib/peopleMetrics.ts
@@ -345,4 +345,34 @@ fileignoreconfig:
   checksum: 50a4d8889b6e511778da09af30f8ecfce7d054cd79b3d952ed78696031eac40a
 - filename: server/src/lib/slackSnapshotFormat.ts
   checksum: d7a21ed349a14b3af3b40b665bea3bb07e5a3337b074e7ab321d83529d8ed713
+- filename: server/prisma/migrations/20261130120000_app_download_ad_details/migration.sql
+  checksum: 631d78bd856bd67d77c844db8c2b10981f520e5d1e2a8309fe7578aa04b4a5b7
+- filename: server/scripts/decode-ad-installs.ts
+  checksum: ff1e5bae44f61c1be8c69053b18f5f70da948941a561476456b2e2686847a4de
+- filename: server/src/jobs/tracking.jobs.ts
+  checksum: 75eb2a2240ba7d59baa19c99b59ac217fac4828bcdffe04b5ad83021539dc5a4
+- filename: admin/src/components/installs/DownloadsChart.tsx
+  checksum: 8e15c58f1a16698cc0d49ca0724e62b398e8de6df1255959d0095a66b44ca05a
+- filename: server/src/lib/metaInstallReferrer.ts
+  checksum: 6e6d32bc6d1d5404973349b81e54b8a28f6bb6a1f93fadec98b6239dc803b1ee
+- filename: admin/src/components/installs/downloads.css
+  checksum: e7a12cad10a01103820a324723f3a7e1cba9cc51d29a81ebc8c177268ec2a16a
+- filename: server/src/lib/installContextRead.test.ts
+  checksum: 7f1bb8c8648806b0f8ac3bf7992852d5a5950aeff3901fa71778ba7202122920
+- filename: server/src/lib/installContextRead.ts
+  checksum: f37584cd67818677629fa9c83c8667f42f2070ba7cc73ff5a8ada9b8092d4171
+- filename: server/src/lib/installAnalyticsDb.ts
+  checksum: c5fb4bdca833f99ada939ab15bbe029bccabd177c590abe24041f1ed7a4fb980
+- filename: server/src/lib/installAnalytics.test.ts
+  checksum: 8e0279ca6308bf5d14d9a91cb9fa8066c6cef63a6a0a6341a60ab2d73ba7eb17
+- filename: admin/src/lib/downloads.test.ts
+  checksum: 94d6676ee6e0883fd72d560ec582ee9fcd6d4839a9bda56f5d6545ff6aa4247d
+- filename: server/src/lib/adInstallDecode.ts
+  checksum: e3179ea15ea09f118b04914476a1f0c085b2c06ba06ec4a2e6a9a427d4a3cb41
+- filename: server/src/lib/metaInstallReferrer.test.ts
+  checksum: 1ca8491467f239c469a38b3bc6a112524425e94f513f85bfb8363a3a67a018f5
+- filename: admin/src/lib/downloads.ts
+  checksum: 6e681e845bcbeaf18cae79a7fb9f27268b1a6ef1c544ee687d30a7a0466c0bae
+- filename: server/src/lib/installAnalytics.ts
+  checksum: 1df98a3918c408e5df56819c2fdfa92c4ddc14e45470fdb78e7f451fff801d88
 version: "1.0"

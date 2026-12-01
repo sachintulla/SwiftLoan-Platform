@@ -5,6 +5,7 @@ import type { Server } from 'node:http';
 
 const db = vi.hoisted(() => ({
   downloads: vi.fn(),
+  downloadCounts: vi.fn(),
   outbound: vi.fn(),
   reminders: vi.fn(),
   nudges: vi.fn(),
@@ -17,7 +18,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    appDownload: { findMany: db.downloads },
+    appDownload: { findMany: db.downloads, groupBy: db.downloadCounts },
     outboundRequest: { findMany: db.outbound },
     journeyReminder: { findMany: db.reminders },
     lenderNudge: { findMany: db.nudges },
@@ -66,13 +67,22 @@ beforeEach(() => {
   for (const fn of Object.values(db)) (fn as ReturnType<typeof vi.fn>).mockReset();
   for (const fn of [db.outbound, db.reminders, db.nudges, db.leads, db.customers, db.loans, db.users, db.admins]) fn.mockResolvedValue([]);
   db.downloads.mockResolvedValue([download(1), download(2), download(3), download(4), download(5)]);
+  db.downloadCounts.mockResolvedValue([]);
+});
+
+/** A plain install: no link reference, no account. */
+const plain = (i: number) => ({
+  id: `plain-${i}`, platform: 'android', source: 'campaign', campaignId: 'meta_instagram', referrer: null,
+  matchedUserId: null, matchMethod: null, installedAt: new Date(`2026-11-${10 + i}T10:00:00Z`),
 });
 
 describe('GET /api/admin/installs', () => {
   it('runs each lookup once, however many installs are returned', async () => {
     const res = await fetch(base);
     expect(res.status).toBe(200);
-    expect(db.downloads).toHaveBeenCalledTimes(1);
+    // Two reads of the installs (the list, and the ones tied to a link or an account) and one count of the rest.
+    expect(db.downloads).toHaveBeenCalledTimes(2);
+    expect(db.downloadCounts).toHaveBeenCalledTimes(1);
     expect(db.outbound).toHaveBeenCalledTimes(1);
     expect(db.customers).toHaveBeenCalledTimes(1);
     expect(db.loans).toHaveBeenCalledTimes(1);
@@ -95,5 +105,63 @@ describe('GET /api/admin/installs', () => {
     const res = await fetch(base);
     const body = await res.json();
     expect(JSON.stringify(body.data.rows)).not.toContain('WhatsApp by');
+  });
+
+  it('counts the whole period in the tiles and charts when the list is cut short', async () => {
+    // The period holds 3 linked installs + 3,800 plain ones; the list read returns only its newest rows.
+    db.downloads.mockImplementation(async (args: { where?: { OR?: unknown } }) =>
+      args.where?.OR ? [download(1), download(2), download(3)] : [plain(1), plain(2), download(1)]);
+    db.downloadCounts.mockResolvedValue([
+      { platform: 'android', source: 'campaign', campaignId: 'meta_instagram', _count: { _all: 2400 } },
+      { platform: 'android', source: 'organic', campaignId: null, _count: { _all: 1353 } },
+      { platform: 'ios', source: 'organic', campaignId: null, _count: { _all: 47 } },
+    ]);
+    const body = await (await fetch(base)).json();
+    expect(body.data.stats.total).toBe(3803);
+    expect(body.data.funnel.installs).toBe(3803);
+    expect(body.data.stats.notSignedIn).toBe(3800);
+    expect(body.data.byPlatform).toEqual([{ platform: 'android', count: 3756 }, { platform: 'ios', count: 47 }]);
+    expect(body.data.bySource).toEqual([{ source: 'campaign', count: 2403 }, { source: 'organic', count: 1400 }]);
+    // The list itself is only what was read, and the page is told it is cut short.
+    expect(body.data.rows).toHaveLength(3);
+    expect(body.pagination.total).toBe(3);
+    expect(body.data.truncated).toBe(true);
+    // A linked install outside the list is still looked up once with the others, never twice.
+    expect(db.customers).toHaveBeenCalledTimes(1);
+    expect(db.customers.mock.calls[0][0].where.userId.in).toHaveLength(3);
+  });
+
+  it('counts only installs with no link and no account in the database, inside the same dates', async () => {
+    await fetch(`${base}?from=2026-11-01T00:00:00.000Z`);
+    const counted = db.downloadCounts.mock.calls[0][0];
+    expect(counted.by).toEqual(['platform', 'source', 'campaignId']);
+    expect(counted.where).toMatchObject({ referrer: null, matchedUserId: null });
+    expect(counted.where.installedAt.gte).toEqual(new Date('2026-11-01T00:00:00.000Z'));
+    const linkedRead = db.downloads.mock.calls.map((c) => c[0]).find((a) => a.where.OR);
+    expect(linkedRead.where.installedAt.gte).toEqual(new Date('2026-11-01T00:00:00.000Z'));
+  });
+
+  it('is not marked as cut short when the list holds every install', async () => {
+    const body = await (await fetch(base)).json();
+    expect(body.data.stats.total).toBe(5);
+    expect(body.data.truncated).toBe(false);
+  });
+
+  it('lists only installs that can be tied to a person when asked (linked=1), and counts nothing else', async () => {
+    const res = await fetch(`${base}?linked=1`);
+    expect(res.status).toBe(200);
+    for (const call of db.downloads.mock.calls) expect(call[0].where.OR).toEqual([{ referrer: { not: null } }, { matchedUserId: { not: null } }]);
+    expect(db.downloadCounts).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body.data.rows).toHaveLength(5);
+    expect(body.data.truncated).toBe(false);
+  });
+
+  it('covers the page\'s India-day period when one is given, not the from/to instants', async () => {
+    await fetch(`${base}?period=custom&from=2026-11-18&to=2026-11-26&linked=1`);
+    const at = db.downloads.mock.calls[0][0].where.installedAt;
+    expect(at.gte).toEqual(new Date('2026-11-17T18:30:00.000Z')); // 18 Nov, 00:00 India time
+    expect(at.lt).toEqual(new Date('2026-11-26T18:30:00.000Z'));  // the end of 26 Nov, India time
+    expect(at.lte).toBeUndefined();
   });
 });

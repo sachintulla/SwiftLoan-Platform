@@ -4,7 +4,7 @@
  * Every figure counts PEOPLE once (not applications), and nothing claims an approval or a disbursal: lenders do not
  * report those back.
  */
-import { METRIC_STATUSES } from './peopleMetrics.js';
+import { METRIC_STATUSES, share, wholeShare } from './peopleMetrics.js';
 import { yubiOutcome, yubiStatusLabel } from './yubiStatus.js';
 
 /** The steps of "How far people get", in order. */
@@ -27,7 +27,8 @@ export interface FunnelRow {
   dropped: number | null;
 }
 
-const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
+/** A share of a whole, never above 100 (lib/peopleMetrics.ts). */
+const pct = wholeShare;
 
 /**
  * Funnel rows from raw counts. A later step can never show more people than the one before it: the counts come from
@@ -216,7 +217,7 @@ function toSlices(rows: { key: string; label: string; count: number }[]): { tota
   }
   const list = [...merged.values()].filter((s) => s.count > 0).sort((a, b) => b.count - a.count);
   const total = list.reduce((s, r) => s + r.count, 0);
-  return { total, slices: list.map((s) => ({ ...s, pct: total > 0 ? Math.round((s.count / total) * 1000) / 10 : 0 })) };
+  return { total, slices: list.map((s) => ({ ...s, pct: share(s.count, total) })) };
 }
 
 /** Aurix slices from how many people are in each customer status (the `counts` of customerIdsByStatus). */
@@ -342,5 +343,5 @@ export function overallOutcomes(parts: Record<LenderName, { total: number; slice
   }
   const rows = [...acc.values()];
   const total = rows.reduce((s, r) => s + r.count, 0);
-  return { total, slices: rows.map((r) => ({ ...r, pct: total > 0 ? Math.round((r.count / total) * 1000) / 10 : 0 })) };
+  return { total, slices: rows.map((r) => ({ ...r, pct: share(r.count, total) })) };
 }

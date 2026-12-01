@@ -1,5 +1,5 @@
-// Pure helpers for the App Downloads page: periods, query strings, plain-English
-// wording and the reasons a row's actions are switched off. No React and no
+// Pure helpers for the "Installs from our links" list on the App Downloads page: plain-English
+// wording and the reasons a row's actions are switched off. The page's filters and numbers are in downloads.ts. No React and no
 // network, so every rule here is covered by installs.test.ts.
 
 import { inr } from './format';
@@ -39,109 +39,6 @@ export interface InstallRow {
   lastContact: { at: string; channel: string } | null;
 }
 
-export interface InstallFunnel {
-  installs: number;
-  identified: number;
-  withApplication: number;
-  gotOffers: number;
-  noOffers: number;
-  applied: number;
-  disbursed: number;
-  stoppedBeforeOffers: number;
-  contacted: number;
-  notContacted: number;
-  byStatus: { status: string; count: number }[];
-}
-
-export interface InstallsPayload {
-  rows: InstallRow[];
-  stats: { total: number; withContext: number; withoutContext: number; reachedNextStep: number; notSignedIn: number };
-  funnel: InstallFunnel;
-  bySource: { source: string; count: number }[];
-  byPlatform: { platform: string; count: number }[];
-  truncated: boolean;
-}
-
-/* ───────────────────────────── periods ───────────────────────────── */
-
-export type InstallPeriod = 'today' | 'yesterday' | '7d' | '30d' | 'custom' | 'all';
-
-export const INSTALL_PERIODS: { key: InstallPeriod; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  { key: 'yesterday', label: 'Yesterday' },
-  { key: '7d', label: 'Last 7 days' },
-  { key: '30d', label: 'Last 30 days' },
-  { key: 'custom', label: 'Date range' },
-  { key: 'all', label: 'All time' },
-];
-
-/** Most installs happen after the first day, so "Today" left the page empty by morning. */
-export const DEFAULT_INSTALL_PERIOD: InstallPeriod = '7d';
-
-const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-
-/**
- * The from/to instants for a period, in the viewer's own timezone, so "Today"
- * is the admin's day. `now` is a parameter so the rules can be tested.
- */
-export function computeInstallRange(period: InstallPeriod, cFrom = '', cTo = '', now: Date = new Date()): { from?: string; to?: string } {
-  if (period === 'all') return {};
-  // Open-ended periods send no upper bound, so the query key stays the same while the page is open and a new install shows up on refresh.
-  if (period === 'today') return { from: startOfDay(now).toISOString() };
-  if (period === 'yesterday') {
-    const s = startOfDay(now);
-    const y = new Date(s); y.setDate(y.getDate() - 1);
-    return { from: y.toISOString(), to: s.toISOString() };
-  }
-  if (period === '7d' || period === '30d') {
-    const f = new Date(now); f.setDate(f.getDate() - (period === '7d' ? 7 : 30));
-    return { from: f.toISOString() };
-  }
-  const out: { from?: string; to?: string } = {};
-  if (cFrom) out.from = new Date(`${cFrom}T00:00:00`).toISOString();
-  if (cTo) out.to = new Date(`${cTo}T23:59:59.999`).toISOString();
-  return out;
-}
-
-/** Plain message when the custom range cannot work, otherwise null. Both dates are yyyy-mm-dd. */
-export function rangeError(cFrom: string, cTo: string): string | null {
-  if (cFrom && cTo && cFrom > cTo) return 'From must be on or before To.';
-  return null;
-}
-
-/* ───────────────────────────── filters and query ───────────────────────────── */
-
-export interface InstallFilters {
-  search: string;
-  stage: string;
-  sentBy: string;
-  channel: string;
-  platform: string;
-  followUp: boolean;
-}
-
-export const EMPTY_INSTALL_FILTERS: InstallFilters = { search: '', stage: '', sentBy: '', channel: '', platform: '', followUp: false };
-
-export function hasActiveFilters(f: InstallFilters): boolean {
-  return !!(f.search.trim() || f.stage || f.sentBy || f.channel || f.platform || f.followUp);
-}
-
-/** Query string for GET /api/admin/installs. Empty filters are left out. */
-export function buildInstallsQuery(
-  f: InstallFilters, range: { from?: string; to?: string }, page: number, pageSize = 20,
-): string {
-  const p = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-  if (range.from) p.set('from', range.from);
-  if (range.to) p.set('to', range.to);
-  if (f.search.trim()) p.set('search', f.search.trim());
-  if (f.stage) p.set('stage', f.stage);
-  if (f.sentBy) p.set('sentBy', f.sentBy);
-  if (f.channel) p.set('channel', f.channel);
-  if (f.platform) p.set('platform', f.platform);
-  if (f.followUp) p.set('followUp', '1');
-  return p.toString();
-}
-
 export const SENT_BY_LABELS: Record<SentByType, string> = {
   admin: 'An admin',
   reminder: 'Automatic reminder',
@@ -151,30 +48,6 @@ export const SENT_BY_LABELS: Record<SentByType, string> = {
   organic: 'No link details',
   unknown: 'Not recorded',
 };
-
-export const SENT_BY_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Anyone' },
-  { value: 'admin', label: SENT_BY_LABELS.admin },
-  { value: 'reminder', label: SENT_BY_LABELS.reminder },
-  { value: 'lender_reminder', label: SENT_BY_LABELS.lender_reminder },
-  { value: 'website', label: SENT_BY_LABELS.website },
-  { value: 'campaign', label: SENT_BY_LABELS.campaign },
-  { value: 'organic', label: SENT_BY_LABELS.organic },
-];
-
-export const CHANNEL_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Any channel' },
-  { value: 'call', label: 'Call' },
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'sms', label: 'SMS' },
-  { value: 'push', label: 'Push notification' },
-];
-
-export const PLATFORM_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Any platform' },
-  { value: 'android', label: 'Android' },
-  { value: 'ios', label: 'iPhone' },
-];
 
 export function sentByLabel(type: string): string {
   return SENT_BY_LABELS[type as SentByType] ?? 'Not recorded';
@@ -262,30 +135,4 @@ export function followUpDisabledReason(row: Pick<InstallRow, 'customer' | 'confi
   if (!row.customer.phone) return 'No phone number';
   if (FINISHED_STAGES.includes(row.customer.stage)) return 'Finished the journey';
   return null;
-}
-
-/* ───────────────────────────── page states and stats ───────────────────────────── */
-
-export type ListState = 'loading' | 'error' | 'empty_none' | 'empty_filtered' | 'loaded';
-
-/** One state for the list, so the page cannot show "No installs" for a failed request. */
-export function listState(args: { loading: boolean; error: unknown; total: number; filtersActive: boolean }): ListState {
-  if (args.error) return 'error';
-  if (args.loading) return 'loading';
-  if (args.total > 0) return 'loaded';
-  return args.filtersActive ? 'empty_filtered' : 'empty_none';
-}
-
-export function emptyNoneText(period: InstallPeriod): string {
-  return `No installs ${period === 'today' ? 'today' : 'in this period'} yet. Try Last 30 days.`;
-}
-
-export function percentOf(part: number, whole: number): number {
-  return whole > 0 ? Math.round((part / whole) * 100) : 0;
-}
-
-/** Width of a bar, 0 to 100, relative to the biggest row so the top bar fills the track. */
-export function barWidth(count: number, max: number): number {
-  if (max <= 0 || count <= 0) return 0;
-  return Math.max(4, Math.round((count / max) * 100));
 }

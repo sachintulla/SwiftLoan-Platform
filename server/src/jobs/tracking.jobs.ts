@@ -6,6 +6,7 @@ import { leadAutoCaller } from '../lib/leadCaller.js';
 import { stepStallDetector, seedStallRules } from '../lib/stallRules.js';
 import { reconcileStaleCalls } from '../lib/callReconcile.js';
 import { purgeExpiredClicks } from '../lib/referral.js';
+import { decodePendingAdInstalls } from '../lib/adInstallDecode.js';
 import { installReminderTickThrottled } from '../lib/installReminder.js';
 import { statusPoller } from '../lib/statusPoller.js';
 import { runDailyStatusCalls } from '../lib/statusCall.js';
@@ -172,6 +173,8 @@ const JOBS: Array<{ name: string; fn: () => Promise<void>; everyMs: number }> = 
   { name: 'inactive-call', fn: async () => { await inactiveCallTickThrottled(); }, everyMs: 60_000 },
   // Install attribution: drop click rows (hashed IP/UA) once they can no longer be claimed.
   { name: 'click-purge', fn: async () => { await purgeExpiredClicks(); }, everyMs: 60 * 60_000 },
+  // App Downloads: read the campaign of ad installs whose Play text is still waiting for Meta's key. No key = nothing to do.
+  { name: 'ad-install-decode', fn: async () => { await decodePendingAdInstalls(); }, everyMs: 60 * 60_000 },
   // Lender status poller: pulls each in-progress application's latest status
   // from the lender. The 10-min tick only checks which applications are DUE;
   // the actual cadence (default every 2h) and the 9am–7pm IST window are read

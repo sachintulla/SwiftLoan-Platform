@@ -65,3 +65,39 @@ describe('peopleMetrics', () => {
     expect(share(5, 0)).toBe(0);
   });
 });
+
+describe('a percentage is never above 100', () => {
+  it('caps a share at 100 and never goes below 0, whatever comes in', async () => {
+    const { share, wholeShare } = await import('./peopleMetrics.js');
+    expect(share(130, 100)).toBe(100);
+    expect(wholeShare(130, 100)).toBe(100);
+    expect(share(50, 100)).toBe(50);
+    expect(share(1, 3)).toBe(33.3);
+    expect(wholeShare(1, 3)).toBe(33);
+    expect(share(-5, 100)).toBe(0);
+    expect(share(5, 0)).toBe(0);
+    expect(wholeShare(5, -2)).toBe(0);
+    expect(share(Number.NaN, 100)).toBe(0);
+    expect(wholeShare(100, 100)).toBe(100);
+  });
+  it('divides every people number by a group it is part of, so no share can pass 100 by its rules', async () => {
+    const { METRIC_STATUSES } = await import('./peopleMetrics.js');
+    const checked = new Set<string>(METRIC_STATUSES.checked);
+    for (const key of ['gotOffers', 'noOffers', 'tappedApply', 'appliedLender', 'rejected', 'approved', 'disbursed'] as const) {
+      for (const status of METRIC_STATUSES[key]) expect(checked.has(status), `${key}: ${status} must be among the people who checked`).toBe(true);
+    }
+  });
+  it('keeps every percentage between 0 and 100 for any mix of customers', async () => {
+    const { peopleMetrics } = await import('./peopleMetrics.js');
+    const statuses = ['lead', 'otp_pending', 'verified', 'checking_offers', 'no_offers', 'offers_failed', 'offers_ready', 'applied', 'lender_failed', 'under_review', 'approved', 'lender_rejected', 'disbursed'];
+    for (let seed = 1; seed <= 40; seed++) {
+      const counts = Object.fromEntries(statuses.map((k, i) => [k, (seed * (i + 3) * 7919) % 500]));
+      const m = peopleMetrics(counts);
+      for (const v of [m.checkedPct, m.gotOffersPct, m.noOffersPct, m.tappedApplyPct, m.appliedLenderPct, m.rejectedPct]) {
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+});
+

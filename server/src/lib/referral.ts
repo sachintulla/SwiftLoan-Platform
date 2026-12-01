@@ -1,5 +1,6 @@
 import { prisma } from './prisma.js';
 import { scoped } from './log.js';
+import { decodeAdReferrer, referrerKey } from './metaInstallReferrer.js';
 import {
   clickTtlHours,
   ipWindowMinutes,
@@ -8,7 +9,7 @@ import {
   parseOsVersion,
   pickIpMatch,
   type MatchMethod,
-  type Platform,
+  type Platform, MAX_PLAY_REFERRER,
 } from './attribution.js';
 
 const log = scoped('referral');
@@ -50,6 +51,8 @@ export interface ClaimInput {
   osVersion?: string | null;
   /** The ad the Play referrer names (attribution.ts adCampaignFromReferrer), used when no SwiftLoan link claims the install. */
   adCampaign?: string | null;
+  /** The Play Install Referrer text itself. Kept only for an install an ad is named on, so the campaign can be read from it. */
+  playReferrer?: string | null;
 }
 
 export interface ClaimResult {
@@ -108,6 +111,10 @@ export async function claimInstall(input: ClaimInput): Promise<ClaimResult> {
   // No link of ours brought them, but the Play referrer names an ad (Instagram / Facebook / WhatsApp / Google Ads): a campaign install.
   const ad = !click && input.adCampaign ? input.adCampaign : null;
   const source = click ? (click.kind === 'direct' ? 'organic' : click.kind) : ad ? 'campaign' : 'organic';
+  // An ad install: keep Google Play's text, and the campaign / ad set / ad it names when Meta's key is set
+  // (lib/metaInstallReferrer.ts). Without the key the text waits and the hourly job reads it later.
+  const playReferrer = ad && input.playReferrer ? input.playReferrer.slice(0, MAX_PLAY_REFERRER) : null;
+  const adDetails = playReferrer ? decodeAdReferrer(playReferrer, referrerKey()) : null;
   const download = await prisma.appDownload.create({
     data: {
       platform: input.platform,
@@ -116,6 +123,8 @@ export async function claimInstall(input: ClaimInput): Promise<ClaimResult> {
       referrer: click?.ref ?? null,
       clickId: click?.id ?? null,
       matchMethod: method,
+      playReferrer,
+      ...(adDetails ? { ...adDetails, adDecodedAt: new Date() } : {}),
     },
   });
 

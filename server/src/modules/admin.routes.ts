@@ -5,7 +5,7 @@ import { ok, pageParams, paginate } from '../lib/http.js';
 import { requireAdmin, requireActiveAdmin, auditAdmin, requireRole, CAN_WRITE, CAN_ADMINISTER } from '../middleware/adminAuth.js';
 import { normalisePhone } from '../lib/dialer.js';
 import { loadCustomerStatuses, customerIdsByStatus } from '../lib/customerStatusDb.js';
-import { peopleMetrics } from '../lib/peopleMetrics.js';
+import { peopleMetrics, wholeShare } from '../lib/peopleMetrics.js';
 import { istDayStart } from '../lib/stallCallLimits.js';
 import { CHANNEL_LABELS } from '../lib/conversations.js';
 import { getNudgeConfig, setNudgeConfig } from '../lib/appConfig.js';
@@ -144,7 +144,7 @@ adminRouter.get('/dashboard/overview', ah(async (req, res) => {
   const totalDisbursed = disbursedAgg._sum.principal ?? 0;
   const approved = byStatus['approved'] + byStatus['disbursed'] + byStatus['closed'];
   const applied = apps;
-  const appToDisbursal = applied > 0 ? Math.round(((byStatus['disbursed'] + byStatus['closed']) / applied) * 100) : 0;
+  const appToDisbursal = wholeShare(byStatus['disbursed'] + byStatus['closed'], applied);
 
   return ok(res, {
     stats: {

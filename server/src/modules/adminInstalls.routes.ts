@@ -9,6 +9,10 @@
  * range (newest first, capped), enriches them with one batched query per table,
  * filters in memory and then paginates. The rules live in lib/installContextRead.ts.
  *
+ * The LIST is capped; the tiles, funnel and charts are not. They count every install in
+ * the period: the few that carry a link or an account are loaded in full, the rest are
+ * counted in the database.
+ *
  * Nothing sensitive is read: the selects below name their columns, so no PAN,
  * Aadhaar or OTP value can reach the response.
  */
@@ -18,10 +22,11 @@ import { ah } from '../middleware/error.js';
 import { ok, pageParams, paginate } from '../lib/http.js';
 import { requireAdmin, requireActiveAdmin } from '../middleware/adminAuth.js';
 import { STAGE_LABELS } from '../lib/journey.js';
+import { loadInstallOverview, loadInstallList, resolveInstallWindow } from '../lib/installAnalyticsDb.js';
 import {
-  classifyConfidence, computeInstallStats, computeInstallFunnel, countBy, effectiveSentBy, normaliseRef, parseInstallLinkPayload, pickContext,
+  classifyConfidence, summariseInstalls, normaliseRef, parseInstallLinkPayload, pickContext,
   refLookupVariants, applyInstallFilters, SENT_BY_TYPES, CHANNEL_FILTER_VALUES,
-  type ContextSources, type InstallRow,
+  type ContextSources, type InstallRow, type InstallSummary,
 } from '../lib/installContextRead.js';
 
 /** Bare 10-digit Indian mobile, the shared join key across User / Customer / CallAttempt / MessageDelivery. */
@@ -36,8 +41,13 @@ export const adminInstallsRouter = Router();
 adminInstallsRouter.use(requireAdmin);
 adminInstallsRouter.use(requireActiveAdmin);
 
-/** Most installs read per request. A window with more says so (`truncated`) instead of silently dropping rows. */
+/**
+ * Most installs LISTED per request (newest first). A period with more says so (`truncated`). The tiles, the funnel and the
+ * charts are not worked out from this capped list: they count the whole period (summariseInstalls).
+ */
 const MAX_ROWS = 2000;
+/** Most installs with a link reference or an account read for the whole-period numbers (there were 21 in all on 2026-11-30). */
+const MAX_LINKED = 20000;
 
 function parseDate(v: unknown): Date | null {
   if (typeof v !== 'string' || !v) return null;
@@ -50,24 +60,50 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T | null =>
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
-// GET /api/admin/installs?from=&to=&page=&pageSize=&search=&stage=&sentBy=&channel=&platform=&followUp=1
-adminInstallsRouter.get('/', ah(async (req, res) => {
-  const q = req.query as Record<string, unknown>;
-  const { page, pageSize, skip, take } = pageParams(q);
+export interface InstallsResult extends InstallSummary { rows: InstallRow[]; truncated: boolean }
 
-  const installedAt: { gte?: Date; lte?: Date } = {};
-  const from = parseDate(q.from);
-  const to = parseDate(q.to);
-  if (from) installedAt.gte = from;
-  if (to) installedAt.lte = to;
+/**
+ * Everything the App Downloads page shows for one request, before paging. Read-only. `maxRows` caps the LIST only
+ * (a parameter so a check can prove the numbers do not depend on it).
+ */
+export async function loadInstalls(q: Record<string, unknown>, maxRows: number = MAX_ROWS): Promise<InstallsResult> {
+  const installedAt: { gte?: Date; lte?: Date; lt?: Date } = {};
+  if (typeof q.period === 'string') {
+    // The App Downloads page: the same India-day window as its numbers and graph (lib/installAnalytics.ts).
+    const w = await resolveInstallWindow(q);
+    installedAt.gte = w.start;
+    installedAt.lt = w.end;
+  } else {
+    const from = parseDate(q.from);
+    const to = parseDate(q.to);
+    if (from) installedAt.gte = from;
+    if (to) installedAt.lte = to;
+  }
+  const where = Object.keys(installedAt).length ? { installedAt } : {};
+  // linked=1: only installs that can be tied to a person (they carry one of our links, or an account). The page's
+  // "From our links" list; every other install is anonymous and has nothing to show in these columns.
+  const linkedOnly = q.linked === '1' || q.linked === 'true';
+  const LINKED_ONLY = { OR: [{ referrer: { not: null } }, { matchedUserId: { not: null } }] };
+  const select = { id: true, platform: true, source: true, campaignId: true, referrer: true, matchedUserId: true, matchMethod: true, installedAt: true } as const;
 
-  const downloads = await prisma.appDownload.findMany({
-    where: Object.keys(installedAt).length ? { installedAt } : {},
-    orderBy: { installedAt: 'desc' },
-    take: MAX_ROWS,
-    select: { id: true, platform: true, source: true, campaignId: true, referrer: true, matchedUserId: true, matchMethod: true, installedAt: true },
-  });
-  const truncated = downloads.length >= MAX_ROWS;
+  // Three reads of the same period: the newest installs for the list; every install that can be tied to a link or an
+  // account (few), which is all the per-person numbers can ever come from; and plain counts of the rest.
+  const [listed, linked, plainGroups] = await Promise.all([
+    prisma.appDownload.findMany({ where: linkedOnly ? { ...where, ...LINKED_ONLY } : where, orderBy: { installedAt: 'desc' }, take: maxRows, select }),
+    prisma.appDownload.findMany({ where: { ...where, ...LINKED_ONLY }, orderBy: { installedAt: 'desc' }, take: MAX_LINKED, select }),
+    linkedOnly
+      ? Promise.resolve([])
+      : prisma.appDownload.groupBy({
+          by: ['platform', 'source', 'campaignId'],
+          where: { ...where, referrer: null, matchedUserId: null },
+          _count: { _all: true },
+        }),
+  ]);
+  const plain = plainGroups.map((g) => ({ platform: g.platform, source: g.source, campaignId: g.campaignId, count: g._count._all }));
+  const truncated = linked.length + plain.reduce((n, g) => n + g.count, 0) > listed.length;
+  // Enrich each install once, whichever read it came from.
+  const listedIds = new Set(listed.map((d) => d.id));
+  const downloads = [...listed, ...linked.filter((d) => !listedIds.has(d.id))];
 
   // ── batch keys ──
   const userIds = [...new Set(downloads.map((d) => d.matchedUserId).filter((v): v is string => !!v))];
@@ -202,7 +238,7 @@ adminInstallsRouter.get('/', ah(async (req, res) => {
   const custByUser = new Map(customers.map((c) => [c.userId!, c]));
   const loanByUser = new Map(loans.map((l) => [l.userId, l]));
 
-  const all: InstallRow[] = downloads.map((d) => {
+  const enriched: InstallRow[] = downloads.map((d) => {
     const key = normaliseRef(d.referrer);
     // The person, resolved live: the matched user, else whoever the link's phone belongs to.
     const uid = effUserId.get(d.id);
@@ -254,13 +290,13 @@ adminInstallsRouter.get('/', ah(async (req, res) => {
     };
   });
 
-  // Stats, the funnel and the source charts describe the whole date window; the filters narrow only the table.
-  const stats = computeInstallStats(all);
-  const funnel = computeInstallFunnel(all);
-  const bySource = countBy(all, (r) => effectiveSentBy(r.context)).map((g) => ({ source: g.key, count: g.count }));
-  const byPlatform = countBy(all, (r) => r.platform).map((g) => ({ platform: g.key, count: g.count }));
+  const byId = new Map(enriched.map((r) => [r.id, r]));
+  const rowsOf = (list: { id: string }[]) => list.map((d) => byId.get(d.id)).filter((r): r is InstallRow => !!r);
 
-  const filtered = applyInstallFilters(all, {
+  // Stats, the funnel and the source charts describe the whole date window; the filters narrow only the table.
+  const summary = summariseInstalls(rowsOf(linked), plain);
+
+  const rows = applyInstallFilters(rowsOf(listed), {
     search: typeof q.search === 'string' ? q.search.slice(0, 80) : null,
     stage: typeof q.stage === 'string' && q.stage in STAGE_LABELS ? q.stage : null,
     sentBy: oneOf(q.sentBy, SENT_BY_TYPES),
@@ -269,10 +305,36 @@ adminInstallsRouter.get('/', ah(async (req, res) => {
     followUp: q.followUp === '1' || q.followUp === 'true',
   });
 
+  return { rows, ...summary, truncated };
+}
+
+// GET /api/admin/installs/overview?period=today|yesterday|7d|30d|all|custom&from=YYYY-MM-DD&to=YYYY-MM-DD&platform=&source=
+// The numbers, the source list and the per-day graph of the App Downloads page. Counted in the database for the whole
+// period (India days), so nothing is cut short.
+adminInstallsRouter.get('/overview', ah(async (req, res) => {
+  return ok(res, await loadInstallOverview(req.query as Record<string, unknown>), 'Install overview');
+}));
+
+// GET /api/admin/installs/list?period=&from=&to=&platform=&source=&page=&pageSize=
+// Every install in the period, newest first, paged in the database.
+adminInstallsRouter.get('/list', ah(async (req, res) => {
+  const q = req.query as Record<string, unknown>;
+  const { page, pageSize, skip, take } = pageParams(q);
+  const r = await loadInstallList(q, { skip, take });
+  return ok(res, { rows: r.rows }, 'Installs', paginate(page, pageSize, r.total));
+}));
+
+// GET /api/admin/installs?from=&to=&page=&pageSize=&search=&stage=&sentBy=&channel=&platform=&followUp=1
+// With period= (and from/to as India days) it covers the same window as the two endpoints above; linked=1 lists only
+// the installs that can be tied to a person.
+adminInstallsRouter.get('/', ah(async (req, res) => {
+  const q = req.query as Record<string, unknown>;
+  const { page, pageSize, skip, take } = pageParams(q);
+  const r = await loadInstalls(q);
   return ok(
     res,
-    { rows: filtered.slice(skip, skip + take), stats, funnel, bySource, byPlatform, truncated },
+    { rows: r.rows.slice(skip, skip + take), stats: r.stats, funnel: r.funnel, bySource: r.bySource, byPlatform: r.byPlatform, truncated: r.truncated },
     'Installs',
-    paginate(page, pageSize, filtered.length),
+    paginate(page, pageSize, r.rows.length),
   );
 }));
