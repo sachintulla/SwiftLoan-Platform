@@ -1,5 +1,5 @@
 'use client';
-// The customer page's Alerts tab: everything we sent to this one customer, with the four send buttons beside the
+// The customer page's Alerts tab: everything we sent to this one customer, with the send buttons beside the
 // counts. It replaces the "Recent messages" list and the reach-out block that used to sit under Milestones.
 import React, { useState } from 'react';
 import useSWR from 'swr';
@@ -8,7 +8,7 @@ import { Card, Pagination, TableSkeleton } from '@/components/ui';
 import SendActions from '@/components/SendActions';
 import { AlertDetailModal, AlertsTable } from '@/components/alerts/AlertsTable';
 import {
-  ALERT_TYPES, DEFAULT_ALERT_FILTERS, alertListQuery, alertSummaryQuery, totalCounts,
+  ALERT_TYPES, DEFAULT_ALERT_FILTERS, alertListQuery, alertSummaryQuery, countsFor, totalCounts,
   type AlertCounts, type AlertFilters, type AlertRow, type AlertType,
 } from '@/lib/alerts';
 
@@ -47,7 +47,7 @@ export default function CustomerAlerts({ customerId, customerName, stage, onSent
           </button>
           {ALERT_TYPES.map((t) => (
             <button key={t.key} type="button" className={`chip-filter ${type === t.key ? 'active' : ''}`} aria-pressed={type === t.key} onClick={() => pick(t.key)}>
-              {t.plural} {counts ? counts[t.key]?.total ?? 0 : ''}
+              {t.plural} {countsFor(counts, t.key)?.total ?? ''}
             </button>
           ))}
         </div>

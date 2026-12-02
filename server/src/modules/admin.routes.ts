@@ -4,21 +4,24 @@ import { ah, HttpError } from '../middleware/error.js';
 import { ok, pageParams, paginate } from '../lib/http.js';
 import { requireAdmin, requireActiveAdmin, auditAdmin, requireRole, CAN_WRITE, CAN_ADMINISTER } from '../middleware/adminAuth.js';
 import { normalisePhone } from '../lib/dialer.js';
-import { loadCustomerStatuses, customerIdsByStatus } from '../lib/customerStatusDb.js';
+import { loadCustomerStatuses, customerIdsByStatus, NO_OFFERS_APP_SQL } from '../lib/customerStatusDb.js';
 import { peopleMetrics, wholeShare } from '../lib/peopleMetrics.js';
+import { countLeadPeople } from '../lib/leadCounts.js';
+import { sumRequestedAmount } from '../lib/amountRequested.js';
 import { istDayStart } from '../lib/stallCallLimits.js';
 import { CHANNEL_LABELS } from '../lib/conversations.js';
 import { getNudgeConfig, setNudgeConfig } from '../lib/appConfig.js';
 import { refreshApplicationStatus } from '../lib/statusRefresh.js';
 import { getReferralStatus, yubiEnabled } from '../lib/yubiReferral.js';
 import {
-  buildLoanWhere, buildRevasureWhere, buildYubiWhere, customerOtpWhere, findUserIdsBySearch, personsByUserId, redactRevasurePayload, searchTerm, FILLING_STATUSES,
+  buildLoanWhere, buildRevasureWhere, buildYubiWhere, customerOtpWhere, VERIFIED_CUSTOMER_SQL, VERIFIED_USER, findUserIdsBySearch, personsByUserId, redactRevasurePayload, searchTerm, AURIX_CHIP_KEYS,
 } from '../lib/listFilters.js';
 import { scoped } from '../lib/log.js';
 import { attachLenderNotes } from '../lib/lenderNote.js';
 import { gatherSnapshot, sendSnapshotNow, slotTimes } from '../lib/slackSnapshot.js';
 import { isSnapshotSlot, SLOT_WINDOW } from '../lib/slackSnapshotFormat.js';
-import { amountRows, clampDays, dailyWindow, funnelRows, outcomeRows, peopleRangeTotals, aurixPeopleSlices, revasureSlices, yubiSlices, lenderStatusRows, overallOutcomes } from '../lib/dashboardGraphs.js';
+import { amountRows, clampDays, dailyWindow, funnelRows, outcomeRows, peopleRangeTotals, aurixPeopleSlices, revasureSlices, yubiSlices, lenderStatusRows, overallFromPeople, newUserPlace, CHECK_FAILED_STATUSES, type NewUserPlace } from '../lib/dashboardGraphs.js';
+import { Prisma } from '@prisma/client';
 import type { ApplicationStatus } from '@prisma/client';
 
 const log = scoped('admin');
@@ -110,12 +113,13 @@ adminRouter.get('/dashboard/overview', ah(async (req, res) => {
   const pFrom = range?.gte ?? new Date(0);
   const pTo = range?.lte ?? new Date('9999-12-31T00:00:00Z');
   const [users, apps, appsAgg, loans, leads, downloads, disbursedAgg, funnel, statusGroups, lenderGroups, people, latestAmount] = await Promise.all([
-    prisma.user.count({ where: cr }),
+    prisma.user.count({ where: { ...cr, ...VERIFIED_USER } }),
     prisma.loanApplication.count({ where: cr }),
     // Total loan amount requested across applications in the range (whole rupees).
     prisma.loanApplication.aggregate({ _sum: { amount: true }, where: cr }),
     prisma.loan.count({ where: range ? { disbursedAt: range } : {} }),
-    prisma.lead.count({ where: cr }),
+    // People, once each (several form sends by one number are one lead).
+    countLeadPeople(range),
     prisma.appDownload.count({ where: range ? { installedAt: range } : {} }),
     prisma.loan.aggregate({ _sum: { principal: true, outstanding: true }, where: range ? { disbursedAt: range } : {} }),
     buildFunnel(range),
@@ -126,12 +130,8 @@ adminRouter.get('/dashboard/overview', ah(async (req, res) => {
     // PEOPLE, once each, by their real status: the same read and the same rules (lib/peopleMetrics.ts) as the Customers
     // page, so the two pages show the same numbers. With a date range it is the customers who joined in that range.
     customerIdsByStatus({ AND: [customerOtpWhere(undefined)], ...(range ? { createdAt: range } : {}) }, null),
-    // Amount requested, each person once: the amount on their LATEST application (repeat attempts are not added up).
-    prisma.$queryRaw<{ total: bigint | null }[]>`
-      SELECT sum(x."amount") AS "total" FROM (
-        SELECT DISTINCT ON (a."userId") a."amount" FROM "LoanApplication" a
-        WHERE a."createdAt" >= ${pFrom} AND a."createdAt" <= ${pTo} AND a."status"::text NOT IN ('draft', 'pan_pending')
-        ORDER BY a."userId", a."createdAt" DESC) x`,
+    // Amount requested: each person once, at their latest request (lib/amountRequested.ts).
+    sumRequestedAmount({ gte: pFrom, lte: pTo }),
   ]);
   const peopleStats = peopleMetrics(people.counts);
 
@@ -159,7 +159,7 @@ adminRouter.get('/dashboard/overview', ah(async (req, res) => {
       approvedCount: approved,
       applicationToDisbursalPct: appToDisbursal,
       /** Amount on each person's latest application, added up (people once). `requestedAmount` adds every application. */
-      requestedAmountPeople: Number(latestAmount[0]?.total ?? 0),
+      requestedAmountPeople: latestAmount,
       // People, once each, by the shared rules (lib/peopleMetrics.ts): checked eligibility, got offers, no offers,
       // tapped Apply, applied with a lender (confirmed), rejected by a lender. Percentages are of people who checked.
       people: peopleStats,
@@ -197,7 +197,7 @@ adminRouter.get('/dashboard/realtime', ah(async (_req, res) => {
   const istMidnight = istDayStart(new Date());
   const [activeSessions, activeToday, eventsLastHour, appsToday, disbursedToday, unreadNotifs] = await Promise.all([
     prisma.session.count({ where: { endedAt: null, startedAt: { gte: dayAgo } } }),
-    prisma.customer.count({ where: { lastActivityAt: { gte: istMidnight } } }),
+    prisma.customer.count({ where: { lastActivityAt: { gte: istMidnight }, AND: [customerOtpWhere()] } }),
     prisma.activityEvent.count({ where: { ts: { gte: hourAgo } } }),
     prisma.loanApplication.count({ where: { createdAt: { gte: dayAgo } } }),
     prisma.loan.count({ where: { disbursedAt: { gte: dayAgo } } }),
@@ -255,7 +255,7 @@ adminRouter.get('/dashboard/graphs', ah(async (req, res) => {
              count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "LoanApplication" a JOIN "Offer" o ON o."applicationId" = a."id" WHERE a."userId" = u."id")) AS "gotOffers",
              count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "LoanApplication" a JOIN "LenderApplication" l ON l."applicationId" = a."id" WHERE a."userId" = u."id")) AS "applied"
       FROM "User" u
-      WHERE u."createdAt" >= ${from} AND u."createdAt" <= ${to}`,
+      WHERE u."createdAt" >= ${from} AND u."createdAt" <= ${to} AND u."phoneVerified"`,
     // Each person's LATEST application in the range decides their outcome.
     prisma.$queryRaw<{ status: string; count: bigint }[]>`
       SELECT x."status", count(*) AS "count" FROM (
@@ -278,7 +278,7 @@ adminRouter.get('/dashboard/graphs', ah(async (req, res) => {
                                (now() AT TIME ZONE 'Asia/Kolkata')::date, interval '1 day')::date AS day
       )
       SELECT to_char(d.day, 'YYYY-MM-DD') AS "day",
-        (SELECT count(*) FROM "User" u WHERE (u."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = d.day) AS "signups",
+        (SELECT count(*) FROM "User" u WHERE u."phoneVerified" AND (u."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = d.day) AS "signups",
         (SELECT count(*) FROM "LoanApplication" a WHERE (a."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = d.day) AS "checks",
         (SELECT count(*) FROM "LenderApplication" l WHERE (l."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = d.day) AS "applies"
       FROM d ORDER BY d.day`,
@@ -297,7 +297,7 @@ adminRouter.get('/dashboard/graphs', ah(async (req, res) => {
 
 // GET /api/admin/dashboard/people-daily?days=7|30|90   or   ?from=YYYY-MM-DD&to=YYYY-MM-DD
 // The Dashboard's "People per day" graph. Days are India days. Each line counts PEOPLE, once per day:
-//   registered = accounts created that day
+//   registered = customers who first appeared that day (same rule as the Total customers card: no unverified numbers)
 //   applied    = people who sent an application for offers that day
 //   gotOffers  = of those, people whose application came back with at least one offer
 //   rejected   = of those, people whose application ended with no lender offering a loan (and none of that day's got offers)
@@ -305,44 +305,139 @@ adminRouter.get('/dashboard/graphs', ah(async (req, res) => {
 adminRouter.get('/dashboard/people-daily', ah(async (req, res) => {
   const [{ today }] = await prisma.$queryRaw<{ today: string }[]>`SELECT to_char((now() AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS "today"`;
   const w = dailyWindow(req.query as Record<string, unknown>, today);
-  const rows = await prisma.$queryRaw<{ day: string; registered: bigint; applied: bigint; gotOffers: bigint; rejected: bigint }[]>`
+  // One day (Today / Yesterday) is drawn per HOUR, India time (a per-day graph of one day is a single dot); today stops
+  // at the current hour. Each line still counts a person once per bucket. `day` is then "YYYY-MM-DDTHH:00".
+  const hourly = w.from === w.to;
+  const ist = (col: Prisma.Sql) => Prisma.sql`(${col} AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')`;
+  const bucket = (col: Prisma.Sql) => hourly ? Prisma.sql`date_trunc('hour', ${ist(col)})` : Prisma.sql`${ist(col)}::date`;
+  const series = hourly
+    ? Prisma.sql`SELECT generate_series(${w.from}::date::timestamp,
+        least(${w.from}::date::timestamp + interval '23 hours', date_trunc('hour', now() AT TIME ZONE 'Asia/Kolkata')),
+        interval '1 hour') AS day`
+    : Prisma.sql`SELECT generate_series(${w.from}::date, ${w.to}::date, interval '1 day')::date AS day`;
+  const label = hourly ? Prisma.sql`to_char(d.day, 'YYYY-MM-DD"T"HH24:00')` : Prisma.sql`to_char(d.day, 'YYYY-MM-DD')`;
+  const rows = await prisma.$queryRaw<{ day: string; registered: bigint; applied: bigint; gotOffers: bigint; rejected: bigint; appliedOffers: bigint; checkFailed: bigint }[]>`
     WITH d AS (
-      SELECT generate_series(${w.from}::date, ${w.to}::date, interval '1 day')::date AS day
+      ${series}
     ), u AS (
-      SELECT (u."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*) AS n
-      FROM "User" u
-      WHERE (u."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${w.from}::date AND ${w.to}::date
+      -- Customers (the "Total customers" card's rule), by when they first appeared. Numbers that asked for an
+      -- OTP and never entered it are left out (lib/listFilters.ts VERIFIED_CUSTOMER_SQL).
+      SELECT ${bucket(Prisma.sql`c."createdAt"`)} AS day, count(*) AS n
+      FROM "Customer" c
+      WHERE ${ist(Prisma.sql`c."createdAt"`)}::date BETWEEN ${w.from}::date AND ${w.to}::date
+        AND ${VERIFIED_CUSTOMER_SQL}
       GROUP BY 1
     ), p AS (
-      -- one row per person per day: did any of that day's applications get an offer, or end rejected
-      SELECT (a."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date AS day, a."userId",
+      -- one row per person per bucket: did any of its applications get an offer, or end with no offers
+      SELECT ${bucket(Prisma.sql`a."createdAt"`)} AS day, a."userId",
              bool_or(EXISTS (SELECT 1 FROM "Offer" o WHERE o."applicationId" = a."id")) AS offered,
-             bool_or(a."status"::text = 'rejected') AS rejected
+             bool_or(${NO_OFFERS_APP_SQL}) AS rejected,
+             -- the check failed for a technical reason, or has not answered yet
+             bool_or(a."status"::text IN ('failed', 'prequalifying', 'under_review', 'handoff') AND NOT ${NO_OFFERS_APP_SQL}) AS failed
       FROM "LoanApplication" a
-      WHERE (a."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${w.from}::date AND ${w.to}::date
+      WHERE ${ist(Prisma.sql`a."createdAt"`)}::date BETWEEN ${w.from}::date AND ${w.to}::date
         AND a."status"::text NOT IN ('draft', 'pan_pending')
       GROUP BY 1, 2
     ), a AS (
-      SELECT day, count(*) AS applied, count(*) FILTER (WHERE offered) AS offered, count(*) FILTER (WHERE rejected AND NOT offered) AS rejected
+      SELECT day, count(*) AS applied, count(*) FILTER (WHERE offered) AS offered, count(*) FILTER (WHERE rejected AND NOT offered) AS rejected,
+             count(*) FILTER (WHERE failed AND NOT offered AND NOT rejected) AS failed
       FROM p GROUP BY 1
+    ), ap AS (
+      -- people who applied to an offer: tapped Apply on an Aurix lender's offer, or went through to Yubi
+      SELECT ${bucket(Prisma.sql`z.at`)} AS day, count(DISTINCT z."userId") AS n FROM (
+        SELECT la."appliedAt" AS at, x."userId"
+        FROM "LenderApplication" la JOIN "LoanApplication" x ON x.id = la."applicationId"
+        UNION ALL
+        SELECT r."appliedAt", r."userId"
+        FROM "PartnerReferral" r WHERE r.provider = 'ympl' AND r."appliedAt" IS NOT NULL) z
+      WHERE ${ist(Prisma.sql`z.at`)}::date BETWEEN ${w.from}::date AND ${w.to}::date
+      GROUP BY 1
     )
-    SELECT to_char(d.day, 'YYYY-MM-DD') AS "day", coalesce(u.n, 0) AS "registered", coalesce(a.applied, 0) AS "applied",
-           coalesce(a.offered, 0) AS "gotOffers", coalesce(a.rejected, 0) AS "rejected"
-    FROM d LEFT JOIN u ON u.day = d.day LEFT JOIN a ON a.day = d.day
+    SELECT ${label} AS "day", coalesce(u.n, 0) AS "registered", coalesce(a.applied, 0) AS "applied",
+           coalesce(a.offered, 0) AS "gotOffers", coalesce(a.rejected, 0) AS "rejected", coalesce(ap.n, 0) AS "appliedOffers",
+           coalesce(a.failed, 0) AS "checkFailed"
+    FROM d LEFT JOIN u ON u.day = d.day LEFT JOIN a ON a.day = d.day LEFT JOIN ap ON ap.day = d.day
     ORDER BY d.day`;
-  const days = rows.map((r) => ({ day: r.day, registered: Number(r.registered), applied: Number(r.applied), gotOffers: Number(r.gotOffers), rejected: Number(r.rejected) }));
-  // The boxes above the graph are for the WHOLE range, so each person is counted once in it. Adding the days up counted
-  // someone who checked on three days three times (7 days on 27 Nov 2026: 913 added up, 841 people).
-  const [range] = await prisma.$queryRaw<{ applied: bigint; gotOffers: bigint; rejected: bigint }[]>`
-    SELECT count(*) AS "applied", count(*) FILTER (WHERE p.offered) AS "gotOffers", count(*) FILTER (WHERE p.rejected AND NOT p.offered) AS "rejected"
+  const days = rows.map((r) => ({ day: r.day, registered: Number(r.registered), applied: Number(r.applied), gotOffers: Number(r.gotOffers), rejected: Number(r.rejected), appliedOffers: Number(r.appliedOffers), checkFailed: Number(r.checkFailed), notChecked: 0 }));
+  // The boxes above the graph are for the WHOLE range: the people who checked eligibility in it, once each, by their
+  // CURRENT status (the Dashboard cards' rule, lib/peopleMetrics.ts), so "All dates" shows exactly the cards' numbers.
+  // The lines show what happened on each day; a box says where those people stand now.
+  const checkedUsers = await prisma.$queryRaw<{ userId: string; phone: string | null }[]>`
+    SELECT DISTINCT a."userId", u.phone
+    FROM "LoanApplication" a JOIN "User" u ON u.id = a."userId"
+    WHERE (a."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${w.from}::date AND ${w.to}::date
+      AND (a."status"::text NOT IN ('draft', 'pan_pending')
+           -- a stored state can lag: an application already sent to a lender is checked whatever it says
+           OR EXISTS (SELECT 1 FROM "LenderApplication" la WHERE la."applicationId" = a.id))`;
+  const rangeCustomers = checkedUsers.length
+    ? await prisma.customer.findMany({
+        where: { AND: [customerOtpWhere(), { OR: [
+          { userId: { in: checkedUsers.map((u) => u.userId) } },
+          { phone: { in: checkedUsers.map((u) => u.phone).filter((v): v is string => !!v) } },
+        ] }] },
+        select: { id: true, userId: true, phone: true, currentStage: true, createdAt: true },
+      })
+    : [];
+  // "Joined earlier" (the small tag on each box): the person was already a customer before the range started, so they
+  // are not in the Users box and came back in this range. Lets an admin see that Got offers / No offers are not only
+  // the range's new users (1 Dec 2026: 157 new users, 165 checked, of whom 39 had joined earlier).
+  const rangeStart = new Date(`${w.from}T00:00:00+05:30`);
+  const rangeCounts: Record<string, number> = {};
+  const earlierCounts: Record<string, number> = {};
+  const rangeStatuses = await loadCustomerStatuses(rangeCustomers);
+  for (const c of rangeCustomers) {
+    const st = rangeStatuses.get(c.id);
+    if (!st) continue;
+    rangeCounts[st.key] = (rangeCounts[st.key] ?? 0) + 1;
+    if (c.createdAt < rangeStart) earlierCounts[st.key] = (earlierCounts[st.key] ?? 0) + 1;
+  }
+  const pm = peopleMetrics(rangeCounts);
+  const pmEarlier = peopleMetrics(earlierCounts);
+  // Applied to offers in the range: each person once, however many lenders or days.
+  const [ap] = await prisma.$queryRaw<{ n: bigint; earlier: bigint }[]>`
+    SELECT count(DISTINCT z."userId") AS n,
+           count(DISTINCT z."userId") FILTER (WHERE EXISTS (
+             SELECT 1 FROM "User" u JOIN "Customer" c ON c."userId" = u.id OR c.phone = u.phone
+             WHERE u.id = z."userId" AND c."createdAt" < ${rangeStart})) AS earlier
     FROM (
-      SELECT a."userId", bool_or(EXISTS (SELECT 1 FROM "Offer" o WHERE o."applicationId" = a."id")) AS offered, bool_or(a."status"::text = 'rejected') AS rejected
-      FROM "LoanApplication" a
-      WHERE (a."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${w.from}::date AND ${w.to}::date
-        AND a."status"::text NOT IN ('draft', 'pan_pending')
-      GROUP BY 1) p`;
-  const totals = peopleRangeTotals(days.reduce((n, d) => n + d.registered, 0), { applied: Number(range?.applied ?? 0), gotOffers: Number(range?.gotOffers ?? 0), rejected: Number(range?.rejected ?? 0) });
-  return ok(res, { from: w.from, to: w.to, today, days, totals }, 'People per day');
+      SELECT x."userId", la."appliedAt" AS at FROM "LenderApplication" la JOIN "LoanApplication" x ON x.id = la."applicationId"
+      UNION ALL
+      SELECT r."userId", r."appliedAt" FROM "PartnerReferral" r WHERE r.provider = 'ympl' AND r."appliedAt" IS NOT NULL) z
+    WHERE (z.at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${w.from}::date AND ${w.to}::date`;
+  const totals = {
+    ...peopleRangeTotals(days.reduce((n, d) => n + d.registered, 0), { applied: pm.checked, gotOffers: pm.gotOffers, rejected: pm.noOffers }),
+    appliedOffers: Number(ap?.n ?? 0),
+    // Of each box, how many joined before the range (0 for "All dates").
+    // Checked in the range, but the check failed (technical) or has not answered: by current status, like the other boxes.
+    checkFailed: CHECK_FAILED_STATUSES.reduce((n, k) => n + (rangeCounts[k] ?? 0), 0),
+    notChecked: 0,
+    earlier: {
+      appliedOffers: Number(ap?.earlier ?? 0), applied: pmEarlier.checked, gotOffers: pmEarlier.gotOffers, rejected: pmEarlier.noOffers,
+      checkFailed: CHECK_FAILED_STATUSES.reduce((n, k) => n + (earlierCounts[k] ?? 0), 0),
+    },
+  };
+
+  // The range's NEW users (the Users box), each placed in exactly one box (lib/dashboardGraphs.ts newUserPlace), so the
+  // boxes can be reconciled with Users. "Not checked yet" comes from here, per day too (by the day they joined).
+  const rangeEnd = new Date(new Date(`${w.to}T00:00:00+05:30`).getTime() + 86_400_000);
+  const newCustomers = await prisma.customer.findMany({
+    where: { createdAt: { gte: rangeStart, lt: rangeEnd }, AND: [customerOtpWhere()] },
+    select: { id: true, userId: true, phone: true, currentStage: true, createdAt: true },
+  });
+  const newStatuses = await loadCustomerStatuses(newCustomers);
+  const checkedInRange = new Set(rangeCustomers.map((c) => c.id));
+  const newUsers: Record<NewUserPlace, number> = { gotOffers: 0, noOffers: 0, checkFailed: 0, notChecked: 0, later: 0, other: 0 };
+  const byBucket = new Map(days.map((d) => [d.day, d]));
+  for (const c of newCustomers) {
+    const place = newUserPlace(newStatuses.get(c.id)?.key, checkedInRange.has(c.id));
+    newUsers[place] += 1;
+    if (place !== 'notChecked') continue;
+    const istIso = new Date(c.createdAt.getTime() + 330 * 60_000).toISOString();
+    const row = byBucket.get(hourly ? `${istIso.slice(0, 13)}:00` : istIso.slice(0, 10));
+    if (row) row.notChecked += 1;
+  }
+  totals.notChecked = newUsers.notChecked;
+  return ok(res, { from: w.from, to: w.to, today, hourly, days, totals, newUsers }, 'People per day');
 }));
 
 // GET /api/admin/dashboard/partners
@@ -350,28 +445,43 @@ adminRouter.get('/dashboard/people-daily', ah(async (req, res) => {
 // the Dashboard cards and the Customers page: lib/peopleMetrics.ts); Yubi = customers who went to Yubi; Revasure =
 // what it answered to the leads we sent. All time.
 adminRouter.get('/dashboard/partners', ah(async (_req, res) => {
-  const [aurixPeople, rev, revPeople, yubi, yubiPeople] = await Promise.all([
-    // Aurix side only: Yubi has its own column in this chart, so its outcomes must not be counted in both.
-    customerIdsByStatus({ AND: [customerOtpWhere(undefined)] }, null, { yubi: false }),
-    prisma.revasureLead.groupBy({ by: ['status'], _count: { _all: true } }),
-    prisma.revasureLead.findMany({ distinct: ['userId'], select: { userId: true } }),
-    // Yubi = only customers who went to Yubi (same rule as the Applications page, buildYubiWhere). A referral is also
-    // created in the background on every eligibility check; those were counted as "sent" here until 2026-11-23.
-    prisma.partnerReferral.groupBy({ by: ['status', 'lastStatus'], where: buildYubiWhere({}), _count: { _all: true } }),
-    prisma.partnerReferral.findMany({ where: buildYubiWhere({}), distinct: ['userId'], select: { userId: true } }),
+  const customers = await prisma.customer.findMany({
+    where: { AND: [customerOtpWhere()] },
+    select: { id: true, userId: true, phone: true, currentStage: true },
+  });
+  const [full, aurixOnly, rev, yubi] = await Promise.all([
+    loadCustomerStatuses(customers),
+    // Aurix side only: Yubi has its own column in the chart, so its outcomes must not be counted in both.
+    loadCustomerStatuses(customers, { yubi: false }),
+    // Revasure and Yubi: PEOPLE too, each by their latest lead / referral (several leads for one person were counted
+    // once per lead until 2026-12-02). Yubi = only customers who went to Yubi (appliedAt set, buildYubiWhere).
+    prisma.$queryRaw<{ status: string; count: bigint }[]>`
+      SELECT status, count(*) AS count FROM (
+        SELECT DISTINCT ON ("userId") status FROM "RevasureLead" ORDER BY "userId", "createdAt" DESC) x
+      GROUP BY 1`,
+    prisma.$queryRaw<{ status: string | null; lastStatus: string | null; count: bigint }[]>`
+      SELECT status, "lastStatus", count(*) AS count FROM (
+        SELECT DISTINCT ON ("userId") status, "lastStatus" FROM "PartnerReferral"
+        WHERE provider = 'ympl' AND "appliedAt" IS NOT NULL
+        ORDER BY "userId", "appliedAt" DESC) x
+      GROUP BY 1, 2`,
   ]);
-  const aurix = aurixPeopleSlices(aurixPeople.counts);
+  const counts: Record<string, number> = {};
+  for (const s of aurixOnly.values()) counts[s.key] = (counts[s.key] ?? 0) + 1;
+  const aurix = aurixPeopleSlices(counts);
+  const yubiPart = yubiSlices(yubi.map((r) => ({ status: r.status, lastStatus: r.lastStatus, count: Number(r.count) })));
+  const revPart = revasureSlices(rev.map((r) => ({ status: String(r.status), count: Number(r.count) })));
   const parts = {
     aurix: { ...aurix, people: aurix.total },
-    yubi: { ...yubiSlices(yubi.map((r) => ({ status: r.status == null ? null : String(r.status), lastStatus: r.lastStatus, count: r._count._all }))), people: yubiPeople.length },
-    revasure: { ...revasureSlices(rev.map((r) => ({ status: String(r.status), count: r._count._all }))), people: revPeople.length },
+    yubi: { ...yubiPart, people: yubiPart.total },
+    revasure: { ...revPart, people: revPart.total },
   };
   return ok(res, {
     ...parts,
     // The same numbers shaped for ONE chart: a row per status, a count per lender.
     statusRows: lenderStatusRows(parts),
-    // The pie beside it: got offers / no offers / rejected, over the three lenders together.
-    overall: overallOutcomes(parts),
+    // The pie beside it: got offers / no offers / rejected, PEOPLE once each (the Dashboard cards' numbers).
+    overall: overallFromPeople(customers.map((c) => ({ full: full.get(c.id)?.key, aurixOnly: aurixOnly.get(c.id)?.key }))),
   }, 'Partners');
 }));
 
@@ -383,7 +493,7 @@ adminRouter.get('/dashboard/active-today', ah(async (req, res) => {
   const limit = Math.min(100, Math.max(5, parseInt(String(req.query.limit ?? '25'), 10) || 25));
   const dayStart = istDayStart(new Date());
   // lastActivityAt moves only on the customer's own actions (system events do not bump it).
-  const where = { lastActivityAt: { gte: dayStart } };
+  const where = { lastActivityAt: { gte: dayStart }, AND: [customerOtpWhere()] };
   const [rows, total] = await Promise.all([
     prisma.customer.findMany({
       where, orderBy: { lastActivityAt: 'desc' }, take: limit,
@@ -434,24 +544,23 @@ adminRouter.get('/dashboard/active-today', ah(async (req, res) => {
 // GET /api/admin/applications/summary?search=&from=&to=
 // The Applications page: for each lender, how many records there are and how many are in each status chip, following
 // the page's search and dates (never its status chip). The cards on top call it with no filters.
-//   aurix    = SwiftLoan applications (the offers check). Chips: offers_ready, handoff, under_review, filling, rejected (= no offers),
-//              lender_rejected (a lender turned the application down), failed.
+//   aurix    = SwiftLoan applications (the offers check). Chips: listFilters AURIX_CHIP_KEYS (an application with an applied
+//              offer by its lender's furthest progress, otherwise by its stored status); zero chips are left out.
 //   yubi     = customers who went to Yubi (same rule as the Yubi list: appliedAt set). Chips: Yubi's own latest status, or "waiting".
 //   revasure = leads sent to Revasure. Chips: success, ineligible, low_income (saved, not sent: income below 10,000), duplicate, failed, pending.
 adminRouter.get('/applications/summary', ah(async (req, res) => {
   const q = { ...(req.query as Record<string, unknown>), status: undefined, allStatuses: '1' };
   const matchedUserIds = await findUserIdsBySearch(searchTerm(q));
-  const [aurix, lenderRejected, yubi, revasure] = await Promise.all([
-    prisma.loanApplication.groupBy({ by: ['status'], where: buildLoanWhere(q), _count: { _all: true } }),
-    // Applications a lender rejected are stored as `rejected` too: counted apart, so "No offers" is only no offers.
-    prisma.loanApplication.count({ where: { AND: [buildLoanWhere(q), buildLoanWhere({ status: 'lender_rejected' })] } }),
+  const [aurix, yubi, revasure] = await Promise.all([
+    // One count per chip, with the SAME where the list uses for that chip (listFilters aurixChipWhere), so a chip's
+    // count is its list's total and the chips add up to All (each application is in exactly one chip).
+    Promise.all(AURIX_CHIP_KEYS.map(async (k) => [k, await prisma.loanApplication.count({ where: buildLoanWhere({ ...q, status: k }) })] as const)),
     prisma.partnerReferral.groupBy({ by: ['lastStatus'], where: buildYubiWhere(q, matchedUserIds), _count: { _all: true } }),
     prisma.revasureLead.groupBy({ by: ['status'], where: buildRevasureWhere(q, matchedUserIds), _count: { _all: true } }),
   ]);
   const add = (m: Record<string, number>, k: string, n: number) => { m[k] = (m[k] ?? 0) + n; };
   const a: Record<string, number> = {};
-  for (const g of aurix) add(a, (FILLING_STATUSES as readonly string[]).includes(g.status) ? 'filling' : g.status, g._count._all);
-  if (lenderRejected > 0) { a.rejected = Math.max(0, (a.rejected ?? 0) - lenderRejected); a.lender_rejected = lenderRejected; }
+  for (const [k, n] of aurix) if (n > 0) a[k] = n;
   const y: Record<string, number> = {};
   for (const g of yubi) add(y, g.lastStatus || 'waiting', g._count._all);
   const r: Record<string, number> = {};
@@ -987,7 +1096,8 @@ adminRouter.get('/yubi', ah(async (req, res) => {
 // GET /api/admin/users?search=&page=&pageSize=
 adminRouter.get('/users', ah(async (req, res) => {
   const { page, pageSize, skip, take } = pageParams(req.query as Record<string, unknown>);
-  const where: Record<string, unknown> = {};
+  // Only accounts whose number was proven with an OTP (lib/listFilters.ts VERIFIED_USER).
+  const where: Record<string, unknown> = { ...VERIFIED_USER };
   if (req.query.search) {
     const s = String(req.query.search).trim();
     where.OR = [{ fullName: { contains: s, mode: 'insensitive' } }, { phone: { contains: s } }, { email: { contains: s, mode: 'insensitive' } }];

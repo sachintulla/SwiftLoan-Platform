@@ -1,5 +1,5 @@
 /**
- * Admin "Alerts": everything we sent to a customer (WhatsApp, SMS, push, call) as ONE short list. Pure rules (no
+ * Admin "Alerts": everything we sent to a customer (WhatsApp, SMS, push, call, email) as ONE short list. Pure rules (no
  * database, no network); tested in alerts.test.ts. The database side is alertsDb.ts.
  *
  * One row = one thing sent: when, what kind, a plain name, how it ended, and the error if it failed. Nothing else.
@@ -13,13 +13,14 @@
  *   pending       a call still being placed
  */
 
-export const ALERT_TYPES = ['whatsapp', 'sms', 'push', 'call'] as const;
+/** `email` = an email our team wrote to the customer in the admin dashboard (lib/adminEmail.ts). */
+export const ALERT_TYPES = ['whatsapp', 'sms', 'push', 'call', 'email'] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 
 export const ALERT_OUTCOMES = ['success', 'sent', 'not_answered', 'failed', 'pending'] as const;
 export type AlertOutcome = (typeof ALERT_OUTCOMES)[number];
 
-export const ALERT_TYPE_LABEL: Record<AlertType, string> = { whatsapp: 'WhatsApp', sms: 'SMS', push: 'Push', call: 'Call' };
+export const ALERT_TYPE_LABEL: Record<AlertType, string> = { whatsapp: 'WhatsApp', sms: 'SMS', push: 'Push', call: 'Call', email: 'Email' };
 
 export function isAlertType(v: unknown): v is AlertType {
   return typeof v === 'string' && (ALERT_TYPES as readonly string[]).includes(v);
@@ -104,6 +105,8 @@ const PUSH_NAME: Record<string, string> = {
   swiftloan_eligibility_incomplete: 'Continue application',
 };
 
+const EMAIL_NAME_MAX = 80;
+
 /** `some_code-name` → "Some code name". */
 export function humanise(code: string): string {
   const s = code.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -111,7 +114,7 @@ export function humanise(code: string): string {
 }
 
 export interface AlertNameInput {
-  /** WhatsApp template name or DLT SMS template id (messages); the Upshot event name (push). */
+  /** WhatsApp template name or DLT SMS template id (messages); the Upshot event name (push); the subject (email). */
   template?: string | null;
   /** What sent it: MessageDelivery.kind. */
   kind?: string | null;
@@ -125,6 +128,8 @@ export function alertName(type: AlertType, i: AlertNameInput): string {
   const kind = (i.kind ?? '').trim();
   const reason = (i.reason ?? '').trim();
   if (type === 'call') return CALL_NAME[reason] ?? (reason ? humanise(reason) : 'Call');
+  // An email's name is its subject, as the admin typed it.
+  if (type === 'email') return template ? (template.length > EMAIL_NAME_MAX ? `${template.slice(0, EMAIL_NAME_MAX - 1).trimEnd()}…` : template) : 'Email';
   if (type === 'push') return PUSH_NAME[template] ?? (template ? humanise(template.replace(/^swiftloan_/, '')) : 'Push');
   // A message sent by hand or as a test says so first; otherwise the template is the best description.
   if (kind === 'admin' || kind === 'test') return TEMPLATE_NAME[template] ? `${TEMPLATE_NAME[template]} (${kind === 'admin' ? 'by admin' : 'test'})` : KIND_NAME[kind];
@@ -223,7 +228,7 @@ export type AlertCounts = Record<AlertType, Record<AlertOutcome, number> & { tot
 
 export function emptyCounts(): AlertCounts {
   const one = () => ({ total: 0, success: 0, sent: 0, not_answered: 0, failed: 0, pending: 0 });
-  return { whatsapp: one(), sms: one(), push: one(), call: one() };
+  return { whatsapp: one(), sms: one(), push: one(), call: one(), email: one() };
 }
 
 /** Fold `type × outcome → n` rows into the tiles' numbers. Unknown types or outcomes are ignored. */

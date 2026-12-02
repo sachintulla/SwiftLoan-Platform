@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SupportPhoneLine } from '@/components/site/SupportPhoneLine';
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/seo';
 import '@/app/theme.css'; // --sl-* tokens the legal-page stylesheet depends on
@@ -173,7 +174,7 @@ export default function CompliancePage() {
           <p className="sublead">We take complaints seriously. Reach our Nodal Grievance Redressal Officer:</p>
           <div className="contact-row"><span className="msi">person</span> <div><b>Nodal Grievance Redressal Officer</b>, SwiftLoan.ai</div></div>
           <div className="contact-row"><span className="msi">mail</span> <a href="mailto:grievance@swiftloan.ai">grievance@swiftloan.ai</a></div>
-          <div className="contact-row"><span className="msi">call</span> 1800-000-0000 (toll-free) · Mon–Sat, 10:00 AM – 6:00 PM</div>
+          <SupportPhoneLine className="contact-row" icon={<span className="msi">call</span>} after="· Mon–Sat, 10:00 AM – 6:00 PM" />
           <h3>Escalation path</h3>
           <ol className="steps">
             <li>We <b>acknowledge within 48 hours</b> and work to resolve your complaint within the RBI-prescribed timeline.</li>

@@ -1,5 +1,5 @@
 'use client';
-// Alerts: everything sent to customers (WhatsApp, SMS, push, calls) as one short list. It replaces the separate
+// Alerts: everything sent to customers (WhatsApp, SMS, push, email, calls) as one short list. It replaces the separate
 // Messages and Calls pages. A row says when (exact time), what, how it ended and, if it failed, why; clicking it
 // opens the message text or the call's recording and transcript.
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
@@ -11,7 +11,7 @@ import { num } from '@/lib/format';
 import { PERIODS, computeRange } from '@/lib/period';
 import { AlertDetailModal, AlertsTable } from '@/components/alerts/AlertsTable';
 import {
-  ALERT_STATUSES, ALERT_TYPES, DEFAULT_ALERT_FILTERS, alertListQuery, alertSummaryQuery, countsLine,
+  ALERT_STATUSES, ALERT_TYPES, DEFAULT_ALERT_FILTERS, alertListQuery, alertSummaryQuery, countsFor, countsLine,
   parseAlertFilters, serialiseAlertFilters, type AlertCounts, type AlertFilters, type AlertRow, type AlertType,
 } from '@/lib/alerts';
 
@@ -56,7 +56,7 @@ function Alerts() {
       {/* One tile per type. The numbers follow the dates and the search; clicking a tile filters the list to that type. */}
       <div className="row wrap" style={{ gap: 12, margin: '14px 0 16px' }}>
         {ALERT_TYPES.map((t) => {
-          const c = counts?.[t.key];
+          const c = countsFor(counts, t.key); // a type the server does not report yet shows 0
           const off = t.key === 'push' && pushEnabled === false && !c?.total;
           const active = filters.type === t.key;
           return (
@@ -67,7 +67,7 @@ function Alerts() {
               aria-pressed={active}
               onClick={() => change({ type: active ? '' : (t.key as AlertType) })}
               style={{
-                flex: '1 1 190px', minWidth: 0, padding: '14px 16px', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit',
+                flex: '1 1 160px', minWidth: 0, padding: '14px 16px', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit',
                 borderColor: active ? 'var(--brand)' : undefined, boxShadow: active ? '0 0 0 1px var(--brand)' : undefined,
               }}
             >

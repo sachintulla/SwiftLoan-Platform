@@ -23,6 +23,7 @@ describe('userPatchFromDetails', () => {
       alternateMobile: '9649112345', employment: 'salaried', monthlyIncome: 600000, creditScore: 800,
     });
     expect((p.dob as Date).toISOString()).toBe('2001-09-19T00:00:00.000Z');
+    expect(p.emailVerified).toBe(false); // an address from a provider is not one the customer proved
     expect(p.panEnc).not.toContain('CXXPD1234H');
     expect(decryptPan(p.panEnc)).toBe('CXXPD1234H');
     expect(p).not.toHaveProperty('panOnFile');

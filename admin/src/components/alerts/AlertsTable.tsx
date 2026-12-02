@@ -9,7 +9,7 @@ import { swrFetcher } from '@/lib/api';
 import { Modal } from '@/components/ui';
 import { Transcript } from '@/components/callDetail';
 import { dateTimeStr } from '@/lib/format';
-import { callLength, outcomeTone, type AlertDetail, type AlertRow } from '@/lib/alerts';
+import { callLength, emailFacts, outcomeTone, type AlertDetail, type AlertRow } from '@/lib/alerts';
 
 const linkButton: React.CSSProperties = {
   background: 'none', border: 0, padding: 0, font: 'inherit', fontWeight: 600, color: 'inherit', cursor: 'pointer', textAlign: 'left',
@@ -69,11 +69,12 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/** Everything about one alert: who, the exact times, the message text or the call's recording and transcript. */
+/** Everything about one alert: who, the exact times, the message text (an email's subject and text) or the call's recording and transcript. */
 export function AlertDetailModal({ row, onClose }: { row: Pick<AlertRow, 'id' | 'type' | 'typeLabel' | 'name'>; onClose: () => void }) {
   const { data, error, isLoading } = useSWR(`/api/admin/alerts/${row.type}/${row.id}`, swrFetcher, { revalidateOnFocus: false });
   const d = data?.data as AlertDetail | undefined;
   const length = callLength(d?.call?.durationSec);
+  const email = d ? emailFacts(d) : null;
 
   return (
     <Modal
@@ -98,13 +99,16 @@ export function AlertDetailModal({ row, onClose }: { row: Pick<AlertRow, 'id' | 
                 ? <Link href={`/customers/${d.customer.id}`} style={{ fontWeight: 600 }}>{d.customer.name || d.customer.phone || 'Unknown'}</Link>
                 : <b>{d.customer.name || d.customer.phone || 'Unknown'}</b>}
               {d.customer.name && d.customer.phone && <span className="mono muted"> · {d.customer.phone}</span>}
+              {email?.to && <div className="mono" style={{ marginTop: 2 }}>{email.to}</div>}
             </Fact>
+            {email && <Fact label="Subject"><b>{email.subject}</b></Fact>}
             {d.times.map((t) => (
               <Fact key={t.label} label={t.label}><span className="mono">{dateTimeStr(t.at)}</span></Fact>
             ))}
             {length && <Fact label="Length">{length}</Fact>}
             {d.call?.result && <Fact label="Result">{d.call.result}</Fact>}
             {d.sentBecause && <Fact label="Sent because">{d.sentBecause}</Fact>}
+            {email && <Fact label="Status"><span className={`badge tone-${outcomeTone(d.outcome)}`}>{d.status}</span></Fact>}
             <Fact label="Error">{d.error ? <span style={{ color: 'var(--red)' }}>{d.error}</span> : DASH}</Fact>
           </div>
 
@@ -128,7 +132,7 @@ export function AlertDetailModal({ row, onClose }: { row: Pick<AlertRow, 'id' | 
 
           {d.call && <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}><Transcript transcript={d.call.transcript} /></div>}
 
-          {d.template && d.type !== 'call' && (
+          {d.template && d.type !== 'call' && d.type !== 'email' && (
             <div className="muted mono" style={{ fontSize: 11.5 }}>{d.type === 'push' ? 'Event' : 'Template'}: {d.template}</div>
           )}
         </div>

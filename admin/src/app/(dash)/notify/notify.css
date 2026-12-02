@@ -1,0 +1,69 @@
+/* Send Notification page (app/(dash)/notify/page.tsx). Everything is prefixed nt-. */
+
+.nt-page { max-width: 1080px; }
+
+/* Who is it for? */
+.nt-who { margin-top: 16px; }
+.nt-picked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.nt-picked-name { font-weight: 700; font-size: 15px; }
+.nt-picked-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 4px; font-size: 13px; color: var(--text-dim); }
+.nt-picked-facts > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.nt-results { margin-top: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.nt-result-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-top: 1px solid var(--border);
+  background: #fff; font: inherit; font-size: 13px; color: var(--text); text-align: left; cursor: pointer; }
+.nt-result-row:first-child { border-top: 0; }
+.nt-result-row:hover, .nt-result-row:focus-visible { background: var(--surface-2); }
+.nt-small { font-size: 12.5px; color: var(--text-dim); }
+.nt-or { margin-top: 14px; max-width: 280px; }
+.nt-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+.nt-label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 5px; }
+.nt-label-row .nt-label { margin-bottom: 0; }
+.nt-count { font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.nt-help { margin: 5px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+
+/* The switch between kinds of message: a grey track; the chosen kind is a raised white button (as on Applications). */
+.nt-tabs { display: inline-flex; gap: 4px; margin-top: 20px; padding: 4px; background: var(--grey-bg); border-radius: 12px; max-width: 100%; }
+.nt-tab { appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; font-size: 14px; color: var(--text-dim); padding: 9px 18px;
+  cursor: pointer; border-radius: 9px; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+.nt-tab:hover { color: var(--text); background: rgba(255,255,255,.55); }
+.nt-tab.on { background: #fff; color: var(--brand-ink); box-shadow: 0 0 0 1px var(--border); }
+.nt-hint { margin: 10px 0 0; font-size: 13px; color: var(--text-dim); }
+
+/* Fields on the left, the preview on the right. */
+.nt-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; align-items: start; }
+.nt-fields { display: grid; gap: 14px; }
+.nt-text { resize: vertical; line-height: 1.55; min-height: 140px; }
+.nt-send { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.nt-send .btn { min-height: 40px; min-width: 120px; }
+.nt-why { font-size: 12.5px; color: var(--text-dim); }
+
+/* The result of a send: green when it went, red when it did not. */
+.nt-done { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13px; line-height: 1.55; margin-top: 14px; }
+.nt-done.ok { background: var(--green-bg); color: var(--green); }
+.nt-done.err { background: var(--red-bg); color: #8f271d; }
+
+/* WhatsApp / SMS preview: one message bubble on a phone-grey sheet. */
+.nt-phone { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 16px; min-height: 150px; }
+.nt-phone-to { font-size: 12px; color: var(--text-dim); margin-bottom: 10px; }
+.nt-bubble { max-width: 92%; padding: 10px 13px; border-radius: 4px 14px 14px 14px; background: #fff; border: 1px solid var(--border); font-size: 13.5px; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.nt-bubble.whatsapp { background: #e3f6ee; border-color: #c9ebdb; }
+.nt-bubble.empty { color: var(--text-faint); font-style: italic; }
+.nt-template { margin-top: 10px; font-size: 12.5px; color: var(--text-dim); }
+
+@media (max-width: 900px) {
+  .nt-grid { grid-template-columns: minmax(0, 1fr); }
+  .nt-tabs { display: flex; overflow-x: auto; }
+  .nt-tab { flex: 1; padding: 9px 10px; }
+}
+
+/* Email tab: who it goes to (picked customer, or a typed address) */
+.nt-to { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.nt-seg { display: inline-flex; gap: 4px; padding: 3px; background: var(--bg, #f3f6f6); border: 1px solid var(--border); border-radius: 10px; flex-wrap: wrap; }
+.nt-seg-btn { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted, #5b6c6c); cursor: pointer; }
+.nt-seg-btn.on { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(15, 42, 43, 0.12); }
+.nt-seg-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.nt-to-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+@media (max-width: 700px) { .nt-to-fields { grid-template-columns: 1fr; } }
+.nt-link { border: 0; background: none; padding: 0; margin-top: 6px; color: var(--teal); font-weight: 700; font-size: 12.5px; text-decoration: underline; cursor: pointer; }
+

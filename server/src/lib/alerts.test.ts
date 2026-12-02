@@ -1,10 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
   alertError, alertName, callSummaryText, emptyCounts, foldCounts, humanise, isAlertOutcome, isAlertType, outcomeLabel, parseAlertFilters,
-  ALERT_OUTCOMES, ALERT_STATUS_OPTIONS, ALERT_TYPES,
+  ALERT_OUTCOMES, ALERT_STATUS_OPTIONS, ALERT_TYPES, ALERT_TYPE_LABEL,
 } from './alerts.js';
 
 describe('alertName', () => {
+  it('names an email by the subject the admin typed', () => {
+    expect(alertName('email', { template: 'About your application', kind: 'admin_email' })).toBe('About your application');
+    expect(alertName('email', { template: '  ', kind: 'admin_email' })).toBe('Email');
+    expect(alertName('email', { template: 'x'.repeat(200), kind: 'admin_email' })).toHaveLength(80);
+    expect(outcomeLabel('email', 'sent')).toBe('Sent');
+    expect(alertError('failed', 'connect ECONNREFUSED')).toBe('connect ECONNREFUSED');
+  });
   it('names a WhatsApp message by its template', () => {
     expect(alertName('whatsapp', { template: 'continue_application_app', kind: 'app_dropoff' })).toBe('Continue application');
     expect(alertName('whatsapp', { template: 'no_offers_call', kind: 'offers_notice_no_offers' })).toBe('No offers');
@@ -118,7 +125,9 @@ describe('counts', () => {
       { type: 'whatsapp', outcome: 'sent', n: 5n }, { type: 'whatsapp', outcome: 'failed', n: 2 },
       { type: 'call', outcome: 'success', n: 3 }, { type: 'call', outcome: 'not_answered', n: 4 },
       { type: 'fax', outcome: 'sent', n: 9 }, { type: 'sms', outcome: 'delivered', n: 9 },
+      { type: 'email', outcome: 'sent', n: 2 }, { type: 'email', outcome: 'failed', n: 1n },
     ]);
+    expect(c.email).toMatchObject({ total: 3, sent: 2, failed: 1, success: 0 });
     expect(c.whatsapp).toMatchObject({ total: 7, sent: 5, failed: 2 });
     expect(c.call).toMatchObject({ total: 7, success: 3, not_answered: 4 });
     expect(c.sms.total).toBe(0);
@@ -129,7 +138,9 @@ describe('counts', () => {
 describe('lists', () => {
   it('knows its own types and outcomes', () => {
     for (const t of ALERT_TYPES) expect(isAlertType(t)).toBe(true);
-    expect(isAlertType('email')).toBe(false);
+    expect(isAlertType('email')).toBe(true);
+    expect(isAlertType('fax')).toBe(false);
+    expect(ALERT_TYPE_LABEL.email).toBe('Email');
     expect(isAlertOutcome('sent')).toBe(true);
     expect(isAlertOutcome('queued')).toBe(false);
     expect(humanise('swift_loan-thing')).toBe('Swift loan thing');

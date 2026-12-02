@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  ALERT_STATUSES, ALERT_TYPES, DEFAULT_ALERT_FILTERS, alertListQuery, alertSummaryQuery, callLength, countsLine,
+  ALERT_STATUSES, ALERT_TYPES, DEFAULT_ALERT_FILTERS, alertListQuery, alertSummaryQuery, callLength, countsFor, countsLine, emailFacts,
   outcomeTone, parseAlertFilters, serialiseAlertFilters, totalCounts, type AlertCounts, type AlertFilters,
 } from './alerts';
 
@@ -88,8 +88,31 @@ describe('words', () => {
     expect(outcomeTone('failed')).toBe('red');
     expect(outcomeTone('pending')).toBe('grey');
   });
-  it('offers the four types and five statuses once each', () => {
-    expect(ALERT_TYPES.map((t) => t.key)).toEqual(['whatsapp', 'sms', 'push', 'call']);
+  it('offers the five types and five statuses once each', () => {
+    expect(ALERT_TYPES.map((t) => t.key)).toEqual(['whatsapp', 'sms', 'push', 'email', 'call']);
+    expect(ALERT_TYPES.find((t) => t.key === 'email')).toEqual({ key: 'email', label: 'Email', plural: 'Email' });
+    expect(parseAlertFilters('?type=email').type).toBe('email');
     expect(new Set(ALERT_STATUSES.map((s) => s.key)).size).toBe(5);
+  });
+});
+
+describe('email alerts', () => {
+  const one = { total: 3, success: 1, sent: 1, not_answered: 0, failed: 1, pending: 0 };
+  it('shows 0 for a type the summary does not have yet', () => {
+    expect(countsFor(undefined, 'email')).toBeUndefined();
+    expect(countsFor({ sms: one }, 'email')).toEqual({ total: 0, success: 0, sent: 0, not_answered: 0, failed: 0, pending: 0 });
+    expect(countsFor({ sms: one, email: one }, 'email')).toEqual(one);
+  });
+  it('adds emails into the total', () => {
+    expect(totalCounts({ sms: one, email: one }).total).toBe(6);
+    expect(totalCounts({ sms: one }).total).toBe(3);
+  });
+  it('words an email tile like a message', () => {
+    expect(countsLine('email', one)).toBe('1 success · 1 sent · 1 failed');
+  });
+  it('gives the detail its To and Subject', () => {
+    expect(emailFacts({ type: 'email', name: 'Your offer', to: ' a@b.in ', subject: null })).toEqual({ to: 'a@b.in', subject: 'Your offer' });
+    expect(emailFacts({ type: 'email', name: 'Email', subject: 'Your offer' })).toEqual({ to: null, subject: 'Your offer' });
+    expect(emailFacts({ type: 'sms', name: 'Continue application' })).toBeNull();
   });
 });

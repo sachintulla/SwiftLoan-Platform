@@ -74,7 +74,8 @@ export interface DispatchRunSummary {
  */
 export async function runDispatchQueue(limit = 50): Promise<DispatchRunSummary> {
   const rows = await prisma.outboundRequest.findMany({
-    where: { status: 'pending' },
+    // The call-link WhatsApp waits in this table for its own job (agentLink.ts sendDueAgentLinkWhatsapps), not this worker.
+    where: { status: 'pending', kind: { not: 'agent_link_whatsapp' } },
     orderBy: { createdAt: 'asc' },
     take: limit,
   });

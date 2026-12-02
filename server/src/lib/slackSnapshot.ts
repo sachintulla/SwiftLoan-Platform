@@ -25,9 +25,11 @@
  * and the webhook POST.
  */
 import { Prisma } from '@prisma/client';
+import { countLeadPeople } from './leadCounts.js';
+import { sumRequestedAmount } from './amountRequested.js';
 import { prisma } from './prisma.js';
 import { scoped } from './log.js';
-import { customerIdsByStatus } from './customerStatusDb.js';
+import { customerIdsByStatus, NO_OFFERS_APP_SQL } from './customerStatusDb.js';
 import { customerOtpWhere } from './listFilters.js';
 import { peopleMetrics, share } from './peopleMetrics.js';
 import { timing } from './timings.js';
@@ -79,19 +81,14 @@ export async function gatherSnapshot(now: Date = new Date(), window: SnapshotWin
     prisma.appDownload.count(),
     prisma.appDownload.count({ where: { installedAt: inWindow } }),
     prisma.customer.count({ where: { ...slice, createdAt: inWindow } }),
-    prisma.lead.count(),
-    prisma.lead.count({ where: createdToday }),
+    // People, once each (several form sends by one number are one lead).
+    countLeadPeople(),
+    countLeadPeople(inWindow),
     prisma.loanApplication.count(),
     prisma.loanApplication.count({ where: createdToday }),
-    // Amount requested, each person once: the amount on their LATEST application (the Dashboard's "Amount requested").
-    prisma.$queryRaw<{ total: bigint | null }[]>`
-      SELECT sum(x."amount") AS "total" FROM (
-        SELECT DISTINCT ON (a."userId") a."amount" FROM "LoanApplication" a
-        WHERE ${liveApp} ORDER BY a."userId", a."createdAt" DESC) x`,
-    prisma.$queryRaw<{ total: bigint | null }[]>`
-      SELECT sum(x."amount") AS "total" FROM (
-        SELECT DISTINCT ON (a."userId") a."amount" FROM "LoanApplication" a
-        WHERE ${liveApp} AND a."createdAt" >= ${since} AND a."createdAt" < ${until} ORDER BY a."userId", a."createdAt" DESC) x`,
+    // Amount requested: each person once, at their latest request (lib/amountRequested.ts, the Dashboard's rule).
+    sumRequestedAmount(),
+    sumRequestedAmount({ gte: since, lt: until }),
     // Rupees are known only when a lender reported an amount (a Loan row). Yubi reports a disbursal without one.
     prisma.loan.aggregate({ _sum: { principal: true } }),
     prisma.loan.aggregate({ _sum: { principal: true }, where: disbursedToday }),
@@ -107,10 +104,7 @@ export async function gatherSnapshot(now: Date = new Date(), window: SnapshotWin
       FROM (
         SELECT a."userId",
                bool_or(EXISTS (SELECT 1 FROM "Offer" o WHERE o."applicationId" = a."id")) AS "anyOffers",
-               bool_or(a."status"::text = 'rejected'
-                    OR (a."status"::text = 'failed' AND lower(coalesce(a."prequalifyReason", '')) = 'duplicate')
-                    OR (a."status"::text IN ('prequalifying', 'under_review', 'handoff')
-                        AND lower(coalesce(a."prequalifyReason", '')) IN ('not_eligible', 'duplicate'))) AS "anyNo"
+               bool_or(${NO_OFFERS_APP_SQL}) AS "anyNo"
         FROM "LoanApplication" a
         WHERE ${liveApp} AND a."createdAt" >= ${since} AND a."createdAt" < ${until}
         GROUP BY a."userId") x`,
@@ -153,7 +147,7 @@ export async function gatherSnapshot(now: Date = new Date(), window: SnapshotWin
     customers: { total: m.total, period: customersT },
     leads: { total: leads, period: leadsT },
     applications: { total: apps, period: appsT },
-    amountRequested: { total: Number(latestAmount[0]?.total ?? 0), period: Number(latestAmountT[0]?.total ?? 0) },
+    amountRequested: { total: latestAmount, period: latestAmountT },
     // People, not applications (one person with five tries is one).
     checkedEligibility: { total: m.checked, period: Number(checkedToday[0]?.checked ?? 0) },
     offers: { total: m.gotOffers, period: Number(checkedToday[0]?.offers ?? 0) },

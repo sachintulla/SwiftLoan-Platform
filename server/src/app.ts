@@ -13,6 +13,7 @@ import { logsRouter } from './modules/logs.routes.js';
 
 import { authRouter } from './modules/auth.routes.js';
 import { usersRouter } from './modules/users.routes.js';
+import { emailVerifyRouter } from './modules/emailVerify.routes.js';
 import { applicationsRouter } from './modules/applications.routes.js';
 import { kycRouter } from './modules/kyc.routes.js';
 import { loansRouter } from './modules/loans.routes.js';
@@ -34,6 +35,7 @@ import { callsRouter } from './modules/calls.routes.js';
 import { whatsappRouter } from './modules/whatsapp.routes.js';
 import { adminMessagesRouter } from './modules/adminMessages.routes.js';
 import { adminAlertsRouter } from './modules/adminAlerts.routes.js';
+import { adminEmailRouter } from './modules/adminEmail.routes.js';
 import { adminTimingsRouter } from './modules/adminTimings.routes.js';
 import { adminTestNumbersRouter } from './modules/adminTestNumbers.routes.js';
 import { whatsappStatusRouter } from './modules/whatsappStatus.routes.js';
@@ -156,6 +158,7 @@ export function createApp() {
   });
 
   app.use('/api/auth', authLimiter, authRouter);
+  app.use('/api/users/me/email', emailVerifyRouter); // optional email verification (a code by email)
   app.use('/api/users', usersRouter);
   app.use('/api/applications', applicationsRouter);
   app.use('/api/kyc', kycRouter);
@@ -181,6 +184,7 @@ export function createApp() {
   app.use('/api/admin/whatsapp', whatsappRouter);
   app.use('/api/admin/messages', adminMessagesRouter); // delivery status of outbound WhatsApp/SMS
   app.use('/api/admin/alerts', adminAlertsRouter); // everything sent to customers (WhatsApp, SMS, push, calls) as one list
+  app.use('/api/admin/email', adminEmailRouter); // emails our team writes to a customer (verified addresses only)
   app.use('/api/admin/api-errors', adminApiErrorsRouter); // failed API/webhook calls (ApiLog), with payloads
   app.use('/api/admin/timings', adminTimingsRouter); // every admin-editable timing and limit
   app.use('/api/admin/test-numbers', adminTestNumbersRouter); // numbers that may sign in with the shared test code

@@ -96,7 +96,7 @@ fileignoreconfig:
 - filename: website/js/core.js
   checksum: 4a9b3f8d06c4cf808ba44e8118f8b5598dee8b0af699f6f6c589c2f5151add6e
 - filename: server/src/modules/admin.routes.ts
-  checksum: 301f7c511aa8fe3808ec0389d8d06f7fabd05c637d56c00e93d0f9880e69e275
+  checksum: 44879c0cca83d03e6b01981bd805ef0e42ddd3fae7106875d19daecf284c00f4
 - filename: website/js/main.js
   checksum: 3dd36dcfdd1b4023bd4b84880ffa53de3cccebd399aacad5a951ec7c10f16f5d
 - filename: admin/src/lib/ello-agent.ts
@@ -130,19 +130,21 @@ fileignoreconfig:
 - filename: src/voice/transports/webrtc/WebRTCAgent.ts
   checksum: deee7d6c7fb19d25319c2876b14445aa649520efb1737cdf389d131be12a373c
 - filename: server/.env.example
-  checksum: 51f68a32eb06f8f846f899c656c0ec65b744b32dad92cb0d90c71f53f6094241
+  checksum: de8c200a9ece27e4672afdf0ed8b7291594244d89bffa150a9dabf14bab31ef1
 - filename: server/prisma/migrations/20261118120000_mobile_prefill/migration.sql
   checksum: ec4393672e106058572c002208002d49df0682eacb995ae09e377b496cb9f225
 - filename: server/scripts/journey/run-mobile-prefill.sh
   checksum: 1c839138c451364694799d2bb02f3885da93d95631354e7d4dd661f0fc80100d
+- filename: server/src/lib/agentLink.ts
+  checksum: fcf18115aa7c416894914f9aa0631a49a9f17e385987d5309b990bf1826924aa
 - filename: server/src/lib/timings.ts
-  checksum: aef1ef92a2262624c5e011f3579723cdb04f0696e64f3507cda4b29f795bea67
+  checksum: 2eacf2ea93c8998566c2e7ff0f29209363af2a463e279e38fb1082f3e7558e30
 - filename: server/src/lib/digitap.test.ts
   checksum: 53d22cdd56180aabff48048c08c00035ae4c222747199b343d908155f59fc030
 - filename: server/scripts/journey/mobile-prefill-check.mts
   checksum: fa4f8db9003e2bda35ef80a4f05ba0e32b4c4e5c4aba42784ab97ec5d7b8e4fe
 - filename: server/src/lib/mobilePrefill.ts
-  checksum: 443a283dd3be2e6948ce1c3a44ed6f5ac438133a6f1f1f885706ae28606b409d
+  checksum: 744871ed926d868d7acbc5390770a5c618ee451821ddad58494938f433fe7af7
 - filename: server/src/lib/digitap.ts
   checksum: 26e894cb5c430a5b57ea0123973ef6f7e59238e38557192fcd374c414da449c4
 - filename: src/state/store.ts
@@ -152,11 +154,11 @@ fileignoreconfig:
 - filename: admin/src/app/(dash)/customers/page.tsx
   checksum: 211d86ed8d4fdcb6653f42b8ac304b9876b89c60bca16073e8a6bf763b753dbe
 - filename: admin/src/lib/alerts.test.ts
-  checksum: 1952856c20424a8e6b90ad6127929b55292f4c8ad2e8137e099725673cf712c1
+  checksum: 7c6571228793e993a6142cfd76bd59f8408387370df3b84403316f98da54c0f9
 - filename: admin/src/app/(dash)/alerts/page.tsx
   checksum: 1095bfdce65bd120502d3f47785176f7008d1c385802cdcf08f3fb033dc5d90d
 - filename: admin/src/lib/alerts.ts
-  checksum: 7038d3953587670c817526fd42887a7ec7e9ada29ff0e0e78016d10b07bc3a09
+  checksum: cffbee411ab0d42d02d07bb784cf347567910d2d3eca62df049e8d14602e2050
 - filename: admin/src/lib/customerFilters.test.ts
   checksum: d8c9a952f74e84f653f3e8a770d7d2b241573593d53b80031819093f469086dd
 - filename: server/src/lib/customerStatus.test.ts
@@ -174,7 +176,7 @@ fileignoreconfig:
 - filename: admin/src/components/alerts/AlertsTable.tsx
   checksum: af0ec95eb02e4c7ed57d37227dbd9b04807bf4ec7fbce8823348dc9d9809e066
 - filename: CLAUDE.md
-  checksum: 671b429d27adb328ad8648bba349a9390d03588da7187f81256c92f7984989ba
+  checksum: beeb16b4033d7cfe4a22a67a4c1972a2bf9cf06ff821eccd34c36838107d949b
 - filename: server/src/modules/adminAlerts.routes.ts
   checksum: cb1ca6f0fd427f23991aa80401e524933975b9c551d179c2af1f2b1c6793f1fc
 - filename: server/src/lib/customerStatus.ts
@@ -296,7 +298,7 @@ fileignoreconfig:
 - filename: src/components/PrequalifiedOffers.tsx
   checksum: bfb88bab352b5123f456574b7e97648ad002a39a41314d17f706465ed7e41995
 - filename: server/src/lib/dashboardGraphs.ts
-  checksum: 799d40ae075e37d9ae698afb1bc124f778e4e6df23863d0fb85604d03a15870e
+  checksum: 1b4495b54a0b9346aca489ac19391f7e985ade6b944fa42d48e296927bf1058e
 - filename: admin/src/components/DashboardTables.tsx
   checksum: f8c04ff48c803137c78827746cc5691eb75fd77abb09d7af31e0bb3ca7bec8c8
 - filename: admin/src/components/LenderBars.tsx
@@ -308,7 +310,7 @@ fileignoreconfig:
 - filename: server/src/lib/messageStatus.test.ts
   checksum: bdc93f6976692aa8a3cdf03dd68f50061e7c89b6f5658164dfe55e942fd5be94
 - filename: admin/src/components/PeopleDailyChart.tsx
-  checksum: 86f351fa06e93c306e655fc5683cfefc7ae75ca5ad52c3813b308000955233a0
+  checksum: 14a503140743c7ed8e4c81db37506430fb47667faac21a3ad165c0b130465381
 - filename: server/scripts/journey/run-whatsapp-pacing.sh
   checksum: 39bd217cc49a1839d8350bffe56a0e466dda4e4741064b2bb9ba3acde1372802
 - filename: admin/src/components/DashboardGraphs.tsx
@@ -320,7 +322,7 @@ fileignoreconfig:
 - filename: server/scripts/journey/whatsapp-pacing-check.mts
   checksum: 6d0fd3de7c20a4adb9e857503d14adb441afe083ca56bcf0ba6c403803285bbf
 - filename: admin/src/components/applications/lenders.tsx
-  checksum: 530b93282d76ab79298f3631add5cab510a75075cbd5ae3b09b82c999109c801
+  checksum: 1822fb0521e98514db1f8f1bf547e848a31337e745b6a9312f781a3821753816
 - filename: server/prisma/migrations/20261126120000_revasure_low_income/migration.sql
   checksum: 1f9de8cf87f4b71e06b69459ed4cee73ede833cc29f7ca1e70a742f6b1fd66d1
 - filename: server/prisma/migrations/20261127120000_partner_referral_status_history/migration.sql
@@ -375,4 +377,44 @@ fileignoreconfig:
   checksum: 6e681e845bcbeaf18cae79a7fb9f27268b1a6ef1c544ee687d30a7a0466c0bae
 - filename: server/src/lib/installAnalytics.ts
   checksum: 1df98a3918c408e5df56819c2fdfa92c4ddc14e45470fdb78e7f451fff801d88
+- filename: server/src/lib/listFilters.test.ts
+  checksum: f1ca29bebc451af0c3613f2e5db513fe2e9202d8355f0d462b9904eee7b46ad5
+- filename: server/src/lib/journey.ts
+  checksum: 71f6798ccf785e757b93e890b4e5666305674b090b72883f6575b6de5edfba77
+- filename: server/src/lib/listFilters.ts
+  checksum: 700a3f7675aab87e885c03acd1dbe88df9121d223619e838777ad45c9b3e8576
+- filename: server/prisma/migrations/20261201120000_support_ticket_conversation/migration.sql
+  checksum: 4b617c6110604ad77e9c51afbc4fd6d6202487aa8335bc9ade992108d1f61a71
+- filename: server/prisma/migrations/20261202120000_user_foreign_keys/migration.sql
+  checksum: 47691571a50c071c5a3365d0c0613ddb55d14c7c5a5d9c627d7fb8d74fec0e25
+- filename: server/prisma/migrations/20261202130000_email_verification/migration.sql
+  checksum: 99f0755723864ff9eedfb4fe36ecd23824d7a7000734fe89a3608a1810398a18
+- filename: admin/src/app/(dash)/support/page.tsx
+  checksum: b0a5effc91210f00039c4cd284f95ee67d2f13dc192e555a3531f45803572b81
+- filename: server/scripts/journey/run-email-verify.sh
+  checksum: bb46430f249fd75fd7182cde82891bcd37cc3b0d4a31c76d7a57bef5249eeab8
+- filename: admin/src/lib/notify.test.ts
+  checksum: fc33f894662ee39d851cc98b11bb7efe3acecbfe800712a0482a1606b0412e28
+- filename: server/src/lib/mail.ts
+  checksum: f19582c92e8db47e35511f85a27a6f79c21c403318d938f2802809b4a9cae344
+- filename: server/scripts/journey/run-support-thread.sh
+  checksum: 19d7d5386940a64424351d7465a33522621c98549c955b08aafedf60356f517c
+- filename: admin/src/lib/notify.ts
+  checksum: 95854d20db682343bfd83229194a85d04b6d2830566b2f2543fe091833829419
+- filename: website-next/src/app/account/support/page.tsx
+  checksum: eb3c59529f208ca13baffa154c2266be489ee0c524c6c91308cf89bc689edb76
+- filename: website-next/src/components/account/EmailVerify.tsx
+  checksum: 510a2a4816c9af78e9bbe1eb1a0c2d7bb0f72f79e38aece51840641b1e29a1c3
+- filename: admin/src/components/email/EmailCompose.tsx
+  checksum: c2e62ea4afa1c770e2af00638fe18925f0e2af4971e570d9c2fcfb254c75405d
+- filename: server/src/lib/supportThread.test.ts
+  checksum: b475cf8afbd0024b2b542d33d4ddc6a572e447686c7313f2a527f043cab80004
+- filename: src/components/EmailVerifyModal.tsx
+  checksum: 3fc44debfccbb724afb26d0a91890859b560ec09b68f5f1ba37f4d5f893adcdf
+- filename: admin/src/app/(dash)/notify/page.tsx
+  checksum: 54641893cd9552e22a7b42b1c541944b0b2325a7dc187d4597195441ea9f522d
+- filename: server/scripts/journey/support-thread-check.mts
+  checksum: 9f7ce21479dc7d74ec7c65367af60d9644743748fc59f8f95db468a42142fa97
+- filename: server/scripts/journey/email-verify-check.mts
+  checksum: 76274921d957d9e5580a757be6a2bbab725a6ce69bd94373657c9b1cc46288e1
 version: "1.0"

@@ -27,7 +27,7 @@ export interface SnapshotMetrics {
   customers: { total: number; period: number };
   leads: { total: number; period: number };
   applications: { total: number; period: number };
-  /** Each person once: the amount on their latest application (the Dashboard's "Amount requested"). */
+  /** Each person once, at their latest request (the Dashboard's "Amount requested"). */
   amountRequested: { total: number; period: number };
   /** PEOPLE who asked for offers (lib/peopleMetrics.ts checked). In the window: people who sent an application in it. */
   checkedEligibility: { total: number; period: number };

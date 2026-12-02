@@ -13,6 +13,8 @@ import { useStore, useT } from '../state/store';
 import { api, ApiError, isAuthed, uploadAvatar } from '../api/client';
 import { serverErrorText, serverErrorReason } from '../utils/serverErrors';
 import { NAME_MAX, EMAIL_MAX, sanitizeNameInput, cleanName } from '../utils/inputLimits';
+import { isEmailCode, isVerifiedEmail, looksLikeEmail } from '../utils/emailVerify';
+import { EmailVerifyModal } from '../components/EmailVerifyModal';
 import { requestConfirmation } from '../voice/ui/confirmationBridge';
 import { useVoiceTarget } from '../voice/useVoiceTarget';
 import { VoiceHidden } from '../voice/screenGraph';
@@ -164,6 +166,62 @@ export default function Profile() {
       markUrgentContext();
     }
   };
+  // ── Optional "verify my email" ── never blocks saving or anything else on this screen.
+  const [ev, setEv] = useState<{ open: boolean; email: string; code: string; sentAt: number | null; busy: boolean; error: string | null }>(
+    { open: false, email: '', code: '', sentAt: null, busy: false, error: null },
+  );
+  const emailShown = (state.pdEmail || '').trim();
+  const emailVerified = isVerifiedEmail(emailShown, state.authUser?.email, state.authUser?.emailVerified);
+  const canVerifyEmail = isAuthed() && !emailVerified && looksLikeEmail(emailShown);
+  // The app language for a refusal we recognise; the server's own sentence in English.
+  const emailErrText = (e: unknown, codeStep: boolean) =>
+    codeStep && (state.lang ?? 'en') !== 'en' && e instanceof ApiError && e.status === 400
+      ? t.emailCodeWrong
+      : serverErrorText(e, t.emailVerifyFailed, t, state.lang ?? 'en');
+  const markEmailVerified = (email: string) => {
+    set({ authUser: { ...(state.authUser || {}), email, emailVerified: true }, pdEmail: email });
+    setEv(s => ({ ...s, open: false, code: '', busy: false, error: null }));
+    showToast(t.emailVerifiedToast, { kind: 'success' });
+  };
+  // Sends the code to the address on screen (the server saves it on the account first, unverified).
+  const sendEmailCode = async () => {
+    if (ev.busy || !looksLikeEmail(emailShown)) return;
+    setEv(s => ({ ...s, busy: true, error: null }));
+    try {
+      const res = await api.requestEmailVerification(emailShown);
+      const email = (res?.email || emailShown).trim();
+      if (res?.alreadyVerified) { markEmailVerified(email); return; }
+      set({ authUser: { ...(state.authUser || {}), email, emailVerified: false } });
+      setEv({ open: true, email, code: '', sentAt: Date.now(), busy: false, error: null });
+    } catch (e) {
+      const msg = emailErrText(e, false);
+      // A toast is hidden behind the open pop-up, so there the error goes inside it.
+      if (ev.open) setEv(s => ({ ...s, busy: false, error: msg }));
+      else { setEv(s => ({ ...s, busy: false })); showToast(msg, { kind: 'error' }); }
+    }
+  };
+  const confirmEmailCode = async () => {
+    if (ev.busy) return;
+    if (!isEmailCode(ev.code)) { setEv(s => ({ ...s, error: t.emailCodeBad })); return; }
+    setEv(s => ({ ...s, busy: true, error: null }));
+    try {
+      const res = await api.confirmEmailVerification(ev.code);
+      markEmailVerified((res?.email || ev.email).trim());
+    } catch (e) {
+      setEv(s => ({ ...s, busy: false, error: emailErrText(e, true) }));
+    }
+  };
+  const emailMark = emailVerified ? (
+    <View style={styles.emailMark} accessibilityLabel={`${t.email}: ${t.emailVerified}`}>
+      <Icon name="verified" size={14} color={colors.mint} />
+      <Text style={[font(600), { fontSize: 12, color: colors.greenDeep }]}>{t.emailVerified}</Text>
+    </View>
+  ) : canVerifyEmail ? (
+    <Pressable onPress={sendEmailCode} disabled={ev.busy} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.emailVerifyTitle}>
+      <Text style={[font(700), { fontSize: 12.5, color: colors.primary, opacity: ev.busy ? 0.5 : 1 }]}>{t.emailVerify}</Text>
+    </Pressable>
+  ) : null;
+
   // Enter edit mode, seeding the local DOB picker from whatever's already on
   // file (pdDob is a plain ISO string; the picker/voice-target need {y,m,d}).
   const startEditingProfile = () => {
@@ -412,7 +470,7 @@ export default function Profile() {
         {!state.pdEdit ? (
           <View style={{ marginTop: 12 }}>
             <DetailRow label={t.fullName} value={state.pdName} accessibilityLabel={`${t.fullName}: ${state.pdName}`} />
-            <DetailRow label={t.email} value={state.pdEmail} accessibilityLabel={`${t.email}: ${state.pdEmail}`} />
+            <DetailRow label={t.email} value={state.pdEmail} accessibilityLabel={`${t.email}: ${state.pdEmail}`} extra={emailMark} />
             <DetailRow label={t.phone} value={state.pdPhone} accessibilityLabel={`${t.phone}: ${state.pdPhone}`} />
             <DetailRow label={t.dob} value={formatDob(state.pdDob, t.notSet)} accessibilityLabel={`${t.dob}: ${formatDob(state.pdDob, t.notSet)}`} last />
           </View>
@@ -420,6 +478,12 @@ export default function Profile() {
           <View style={{ gap: 14, marginTop: 12 }}>
             <Field label={t.fullName} maxLength={NAME_MAX * 2} value={state.pdName} onChangeText={v => set({ pdName: sanitizeNameInput(v) })} onBlur={() => set({ pdName: cleanName(state.pdName) })} />
             <Field label={t.email} maxLength={EMAIL_MAX} value={state.pdEmail} onChangeText={v => set({ pdEmail: v })} autoCapitalize="none" />
+            {emailMark ? (
+              <View style={styles.emailVerifyRow}>
+                {emailVerified ? <View /> : <Text style={[font(400), { flex: 1, fontSize: 11.5, color: colors.textSoft }]}>{t.emailVerifyHint}</Text>}
+                {emailMark}
+              </View>
+            ) : null}
             {/* Phone is the account's login identity (OTP sign-in) — shown but not
                 editable here; changing it belongs in a dedicated, OTP-verified flow. */}
             <Field label={t.phone} value={state.pdPhone} editable={false} hint={t.phoneLockedHint} />
@@ -542,6 +606,19 @@ export default function Profile() {
       <VoiceHidden>
         <Text style={[font(400), { fontSize: 11, color: colors.muted, textAlign: 'center', marginTop: 4 }]}>v0.1.0</Text>
       </VoiceHidden>
+      <EmailVerifyModal
+        visible={ev.open}
+        email={ev.email}
+        code={ev.code}
+        onChangeCode={code => setEv(x => ({ ...x, code, error: null }))}
+        sentAt={ev.sentAt}
+        busy={ev.busy}
+        error={ev.error}
+        t={t}
+        onConfirm={confirmEmailCode}
+        onResend={sendEmailCode}
+        onCancel={() => setEv(x => ({ ...x, open: false, code: '', error: null }))}
+      />
     </Screen>
   );
 }
@@ -568,14 +645,22 @@ function SectionHead({ icon, title, right, onTitlePress }: { icon: string; title
 // see props declared at the call site, not anything this component renders
 // internally. Without a prop set there, DetailRow's content (name/email/DOB
 // on the profile screen) was invisible to screen_overview.
-function DetailRow({ label, value, last }: { label: string; value: string; last?: boolean; accessibilityLabel?: string }) {
+// `extra` sits under the value on the right (the email's "Verified" mark / "Verify" button).
+function DetailRow({ label, value, last, extra }: { label: string; value: string; last?: boolean; accessibilityLabel?: string; extra?: React.ReactNode }) {
   return (
     <View
-      accessibilityLabel={`${label}: ${value}`}
+      accessibilityLabel={extra ? undefined : `${label}: ${value}`}
       style={[styles.detailRow, !last && { borderBottomWidth: 1, borderBottomColor: colors.lineSoft }]}
     >
       <Text style={[font(500), { fontSize: 12.5, color: colors.textSoft }]}>{label}</Text>
-      <Text style={[font(600), { fontSize: 13.5, color: colors.text }]}>{value}</Text>
+      {extra ? (
+        <View style={{ flexShrink: 1, alignItems: 'flex-end', gap: 4 }}>
+          <Text style={[font(600), { fontSize: 13.5, color: colors.text }]}>{value}</Text>
+          {extra}
+        </View>
+      ) : (
+        <Text style={[font(600), { fontSize: 13.5, color: colors.text }]}>{value}</Text>
+      )}
     </View>
   );
 }
@@ -608,6 +693,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13,
     backgroundColor: 'rgba(255,255,255,0.7)',
   },
+  emailMark: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  emailVerifyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: -6 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 },
   langRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, backgroundColor: '#fff' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },

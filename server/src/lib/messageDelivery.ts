@@ -32,10 +32,17 @@ export interface MessageMeta {
   trigger?: TriggerInfo;
   /** SMS only: the exact text that was sent (an SMS has no template body to rebuild it from). */
   text?: string;
+  /** Email only: the address it went to, and the admin who wrote it. */
+  to?: string;
+  adminId?: string;
+  /** Email only: true when the admin TYPED the address (it is not a customer's verified one), and the name typed with it. */
+  typed?: boolean;
+  toName?: string | null;
 }
 
 export interface SendRecord {
-  channel: 'whatsapp' | 'sms';
+  /** `email` = an email our team wrote in the admin dashboard (adminEmailDb.ts): no provider id, no delivery reports. */
+  channel: 'whatsapp' | 'sms' | 'email';
   /** Provider's message id; null when the provider rejected the send outright. */
   providerRef?: string | null;
   gtrid?: string | null;

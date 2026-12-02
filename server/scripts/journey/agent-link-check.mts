@@ -7,7 +7,8 @@ import http from 'node:http';
 (async () => {
   const S = new URL('../../src/lib', import.meta.url).pathname;
   const { prisma } = await import(`${S}/prisma.js`);
-  const { sendAgentLink, resolveAgentLinkPhone } = await import(`${S}/agentLink.js`);
+  const { sendAgentLink, resolveAgentLinkPhone, sendDueAgentLinkWhatsapps } = await import(`${S}/agentLink.js`);
+  const { setOverrides } = await import(`${S}/timings.js`);
   const { refreshTimings } = await import(`${S}/timingsStore.js`);
 
   let fails = 0;
@@ -41,6 +42,8 @@ import http from 'node:http';
     create: { provider: 'voxvalley', enabled: true, settings, secrets: { authToken: 'test-token' } },
   });
   await refreshTimings();
+  // Sections 1-8 run with no wait (both at once); section 9 checks the 5-minute WhatsApp wait.
+  setOverrides(new Map<string, unknown>([['calls.linkWhatsappDelayMinutes', 0]]));
 
   const P = { known: '9000000051', unknown: '9000000052', lost: '9000000053', withRef: '9000000054' };
   await prisma.user.deleteMany({ where: { phone: { in: Object.values(P) } } });
@@ -98,6 +101,21 @@ import http from 'node:http';
 
   // ── 8. recorded for Admin → Messages
   check('every send is recorded as kind agent_link', (await prisma.messageDelivery.count({ where: { kind: 'agent_link' } })) >= 5);
+
+  // ── 9. owner 2026-12-02: SMS at once, WhatsApp 5 minutes later
+  smsDown = false;
+  setOverrides(new Map<string, unknown>([['calls.linkWhatsappDelayMinutes', 5]]));
+  const t9 = new Date(t0.getTime() + 5 * 3_600_000);
+  const sms9 = sms.length, wa9 = wa.length;
+  const r9 = await sendAgentLink(P.known, t9);
+  check('with the wait: SMS now, WhatsApp scheduled, agent told it follows', r9.sent && r9.sms === 'sent' && r9.whatsapp === 'scheduled' && sms.length === sms9 + 1 && wa.length === wa9 && /WhatsApp in a few minutes/.test(r9.say), JSON.stringify(r9));
+  await sendDueAgentLinkWhatsapps(new Date(t9.getTime() + 4 * 60_000));
+  check('4 minutes later: WhatsApp not sent yet', wa.length === wa9);
+  await sendDueAgentLinkWhatsapps(new Date(t9.getTime() + 5 * 60_000));
+  check('5 minutes later: WhatsApp sent once, same template and values', wa.length === wa9 + 1 && wa[wa9]?.template?.name === 'continue_application_link' && params(wa[wa9])[0] === 'Priya Sharma', JSON.stringify(params(wa[wa9])));
+  await sendDueAgentLinkWhatsapps(new Date(t9.getTime() + 10 * 60_000));
+  check('the next tick does not send it again', wa.length === wa9 + 1);
+
 
   server.close();
   await prisma.$disconnect();
