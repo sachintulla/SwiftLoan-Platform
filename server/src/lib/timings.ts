@@ -102,11 +102,14 @@ export const DEFAULT_APPLIED_SCHEDULE: readonly ScheduleRow[] = Object.freeze([
 ]);
 
 /**
- * Someone who stopped at a step in the loan journey (website or app): lean on purpose. WhatsApp 30 minutes after they
- * reached the step, an SMS the next day, one last WhatsApp on day 3. Offsets count from when they reached the step.
+ * Someone who stopped at a step in the loan journey (website or app), owner 2026-12-02: one WhatsApp 1 day after they
+ * stopped and one more on day 3 (each followed by its SMS), then one last SMS on day 7 if they still have not come back. No daily
+ * 7 AM messages (`dropoff.dailyDays` is 0). Counted from the last action.
  */
 export const DEFAULT_DROPOFF_SCHEDULE: readonly ScheduleRow[] = Object.freeze([
-  { channel: 'whatsapp', afterMinutes: 30 },
+  { channel: 'whatsapp', afterMinutes: 1440 },
+  { channel: 'whatsapp', afterMinutes: 4320 },
+  { channel: 'sms', afterMinutes: 10080 },
 ]);
 
 /** "900" or "15m" / "2h" / "7d" → minutes (the env format ACCESS_TTL has always used: seconds or a suffixed duration). */
@@ -263,7 +266,7 @@ const BASE_TIMINGS: readonly TimingDef[] = [
     help: 'After the messages above, one WhatsApp reminder at this time each day while the person still has not done anything. Default 7:00am.',
   },
   {
-    key: 'dropoff.dailyDays', group: 'install', kind: 'number', unit: 'days', def: 7, min: 0, max: 30,
+    key: 'dropoff.dailyDays', group: 'install', kind: 'number', unit: 'days', def: 0, min: 0, max: 30,
     label: 'Daily reminders for',
     help: 'How many days the daily reminder continues. 0 = none. Any action from the person ends the run at once.',
   },
@@ -300,14 +303,24 @@ const BASE_TIMINGS: readonly TimingDef[] = [
     help: 'Off (default): WhatsApp and SMS both go, with the gap below between them. On: the SMS goes only if the WhatsApp is not reported delivered within the gap.',
   },
   {
-    key: 'dropoff.smsFallbackMinutes', group: 'install', kind: 'number', unit: 'minutes', def: 10, min: 2, max: 240,
+    key: 'dropoff.smsFallbackMinutes', group: 'install', kind: 'number', unit: 'minutes', def: 180, min: 2, max: 240,
     label: 'Gap between the WhatsApp and its SMS',
     help: 'How long after each drop-off WhatsApp its SMS goes. If they come back or move on in between, the SMS is not sent.',
+  },
+  {
+    key: 'dropoff.missedNoteEnabled', group: 'calls', kind: 'boolean', unit: 'none', def: false,
+    label: 'Send a "Sorry we missed you" WhatsApp after an unanswered call',
+    help: 'Off (owner, 2026-12-02): nothing is sent after a missed call. On: one WhatsApp with the app link after a stage-timeline or no-offers call that was not answered.',
   },
   {
     key: 'dropoff.missedNoteMinutes', group: 'calls', kind: 'number', unit: 'minutes', def: 5, min: 1, max: 240,
     label: '"Sorry we missed you" WhatsApp after an unanswered call',
     help: 'When a call from a stage timeline is not answered, one WhatsApp with the app link goes this long after the call ended (same template as the welcome). Part of the call, so it does not count towards the touch limits. Needs drop-off sending on.',
+  },
+  {
+    key: 'calls.linkWhatsappDelayMinutes', group: 'calls', kind: 'number', unit: 'minutes', def: 5, min: 0, max: 120,
+    label: 'App link on WhatsApp after the SMS, when asked on a call',
+    help: 'When the customer asks for the app link on a call, the SMS goes at once and the same link on WhatsApp this long after it. 0 = both at once.',
   },
   {
     key: 'dropoff.noOffersCallDelayMinutes', group: 'calls', kind: 'number', unit: 'minutes', def: 2, min: 1, max: 1440,

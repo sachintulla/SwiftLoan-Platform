@@ -1437,3 +1437,17 @@ Now three posts (`slackSnapshotFormat.ts slotDue`, `SLOT_WINDOW`, pure and teste
   offers / no offers = people who sent an application in the window (offers on any of them; else told "no offers"); tapped Apply / applied with a
   lender = people who tapped Apply in the window, split by whether the lender has confirmed since (`lenderStepsInWindow`, Yubi included).
 - Tests: `server/src/lib/slackSnapshotFormat.test.ts`. Dry run on live prod numbers (read-only, nothing posted) matched a direct count of 29 Nov.
+
+## WhatsApp cut down to two things (owner, 2026-12-02)
+
+- **Main drop-off journey:** one WhatsApp 1 day after the person stopped, one more on day 3, and a last SMS on day 7 (row `sms` 10080,
+  owner 2026-12-02; saved on prod in the shared schedule and the three stage timelines); nothing else. Code defaults:
+  `dropoff.schedule` = WhatsApp 1440 + 4320 min, `dropoff.dailyDays` = 0 (no 7 AM dailies). The SMS follow-up (`dropoff.smsFallback*`, now 3 hours (`smsFallbackMinutes` 180, saved on prod too)
+  after each WhatsApp) is unchanged. Saved on prod the same day: those two values, and the stage timelines `otp_verified` / `eligibility_started` /
+  `offer_viewed` have their WhatsApp rows replaced by 1 day + 3 days; their calls were KEPT (owner's choice).
+- **Switched off on prod:** the website welcome WhatsApp (`welcome.sendEnabled`) and the immediate "no offers" WhatsApp (Stage outreach →
+  messages → `noOffers`). The welcome SMS is still on.
+- **"Sorry we missed you" WhatsApp:** own switch `dropoff.missedNoteEnabled` (default **off**); before it rode on `dropoff.sendEnabled`.
+- **App link asked for on a call:** SMS at once, the WhatsApp `calls.linkWhatsappDelayMinutes` (5) later (0 = both at once). Queued as an
+  `OutboundRequest` (kind `agent_link_whatsapp`, pending) and sent by job `agent-link-whatsapp` (every minute, not a nudge job); the dispatch
+  worker skips that kind. Test: `bash scripts/journey/run-agent-link.sh` (section 9).
