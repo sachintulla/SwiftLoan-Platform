@@ -23,6 +23,7 @@ import { ok, pageParams, paginate } from '../lib/http.js';
 import { requireAdmin, requireActiveAdmin } from '../middleware/adminAuth.js';
 import { STAGE_LABELS } from '../lib/journey.js';
 import { loadInstallOverview, loadInstallList, resolveInstallWindow } from '../lib/installAnalyticsDb.js';
+import { LINKED, NOT_LINKED } from '../lib/installAnalytics.js';
 import {
   classifyConfidence, summariseInstalls, normaliseRef, parseInstallLinkPayload, pickContext,
   refLookupVariants, applyInstallFilters, SENT_BY_TYPES, CHANNEL_FILTER_VALUES,
@@ -80,10 +81,10 @@ export async function loadInstalls(q: Record<string, unknown>, maxRows: number =
     if (to) installedAt.lte = to;
   }
   const where = Object.keys(installedAt).length ? { installedAt } : {};
-  // linked=1: only installs that can be tied to a person (they carry one of our links, or an account). The page's
-  // "From our links" list; every other install is anonymous and has nothing to show in these columns.
+  // linked=1: only installs that carry one of our links: the SAME rule as the "Our links" source on the page's numbers
+  // (lib/installAnalytics.ts LINKED / sourceWhere('links')), so the tab's total equals that source's count.
   const linkedOnly = q.linked === '1' || q.linked === 'true';
-  const LINKED_ONLY = { OR: [{ referrer: { not: null } }, { matchedUserId: { not: null } }] };
+  const LINKED_ONLY = LINKED;
   const select = { id: true, platform: true, source: true, campaignId: true, referrer: true, matchedUserId: true, matchMethod: true, installedAt: true } as const;
 
   // Three reads of the same period: the newest installs for the list; every install that can be tied to a link or an
@@ -95,7 +96,7 @@ export async function loadInstalls(q: Record<string, unknown>, maxRows: number =
       ? Promise.resolve([])
       : prisma.appDownload.groupBy({
           by: ['platform', 'source', 'campaignId'],
-          where: { ...where, referrer: null, matchedUserId: null },
+          where: { ...where, ...NOT_LINKED },
           _count: { _all: true },
         }),
   ]);

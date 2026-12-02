@@ -8,6 +8,16 @@ import { prisma } from './prisma.js';
 import { deriveCustomerStatus, type CustomerFacts, type CustomerStatus, type CustomerStatusKey, type LenderApplicationFact } from './customerStatus.js';
 import { yubiAsLenderFact } from './yubiStatus.js';
 
+/**
+ * An application whose eligibility check ended with NO offers, in SQL (alias `a`): the same states customerStatus.ts
+ * calls "No offers found". Used wherever a count of "no offers" is made from applications (People per day, Slack), so
+ * they cannot drift from the customer status. A `failed` check is technical, never "no offers", except a "duplicate".
+ */
+export const NO_OFFERS_APP_SQL = Prisma.sql`(a."status"::text = 'rejected'
+  OR (a."status"::text = 'failed' AND lower(coalesce(a."prequalifyReason", '')) = 'duplicate')
+  OR (a."status"::text IN ('prequalifying', 'under_review', 'handoff')
+      AND lower(coalesce(a."prequalifyReason", '')) IN ('not_eligible', 'duplicate')))`;
+
 export interface StatusSubject {
   id: string;
   userId: string | null;
@@ -43,13 +53,15 @@ export async function loadCustomerFacts(customers: StatusSubject[], opts: Status
 
   const [applications, lenderApps, yubiRows] = ids.length
     ? await Promise.all([
-        // Each person's most recent application, with how many offers it holds.
+        // Each person's most recent application that went past filling in details, with how many offers it holds; a
+        // person with only drafts gets their latest draft. Someone who checked eligibility and then opened a new draft
+        // used to drop back to "Filling details" and out of every "checked" count (59 people on 2 Dec 2026).
         prisma.$queryRaw<ApplicationRow[]>(Prisma.sql`
           SELECT DISTINCT ON (a."userId") a."userId", a.status::text AS status, a."prequalifyReason",
                  (SELECT count(*)::int FROM "Offer" o WHERE o."applicationId" = a.id) AS "offerCount"
           FROM "LoanApplication" a
           WHERE a."userId" = ANY(${ids}::text[])
-          ORDER BY a."userId", a."createdAt" DESC`),
+          ORDER BY a."userId", (a.status::text IN ('draft', 'pan_pending')), a."createdAt" DESC`),
         prisma.$queryRaw<LenderRow[]>(Prisma.sql`
           SELECT a."userId", la.status::text AS status, la."lenderName"
           FROM "LenderApplication" la
@@ -84,10 +96,26 @@ export async function loadCustomerFacts(customers: StatusSubject[], opts: Status
     lenderByUser.set(y.userId, list);
   }
 
+  const accountOf = (c: StatusSubject) =>
+    (c.phone ? userByPhone.get(c.phone) : null) ?? (c.userId ? userById.get(c.userId) : null) ?? null;
+  // A customer with no account whose number was verified once HAD an account that has since been deleted (an OTP can
+  // only be verified by an account). Since 2026-12-02 Customer.userId is a foreign key emptied when the account is
+  // deleted, so the old test "still holds a userId" no longer finds them; the otp_verified journey event does.
+  const noAccount = customers.filter((c) => !accountOf(c)).map((c) => c.id);
+  const verifiedOnce = new Set(
+    noAccount.length
+      ? (await prisma.journeyEvent.findMany({
+          where: { customerId: { in: noAccount }, name: 'otp_verified' },
+          distinct: ['customerId'],
+          select: { customerId: true },
+        })).map((e) => e.customerId)
+      : [],
+  );
+
   for (const c of customers) {
-    const u = (c.phone ? userByPhone.get(c.phone) : null) ?? (c.userId ? userById.get(c.userId) : null) ?? null;
+    const u = accountOf(c);
     if (!u) {
-      out.set(c.id, { stage: c.currentStage, accountDeleted: !!c.userId, account: null });
+      out.set(c.id, { stage: c.currentStage, accountDeleted: !!c.userId || verifiedOnce.has(c.id), account: null });
       continue;
     }
     const a = appByUser.get(u.id);

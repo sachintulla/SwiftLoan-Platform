@@ -77,7 +77,7 @@ function Customers() {
   const searchParams = useSearchParams();
   const [filters, setFilters] = useState<CustomerFilters>(() => parseCustomerFilters(searchParams));
   const [page, setPage] = useState(1);
-  const { status, source, search, stalledMinutes, period, from: cFrom, to: cTo, unverified } = filters;
+  const { status, source, search, stalledMinutes, period, from: cFrom, to: cTo } = filters;
   const change = (patch: Partial<CustomerFilters>) => { setFilters((f) => ({ ...f, ...patch })); setPage(1); };
 
   useEffect(() => {
@@ -139,7 +139,7 @@ function Customers() {
           Array.from({ length: 6 }).map((_, i) => <div key={i} className="stat"><div className="skeleton" style={{ height: 46 }} /></div>)
         ) : (
           <>
-            <StatCard label={unverified ? 'Unverified numbers' : 'Total customers'} value={num(cards.total)} icon="◉" tone="teal"
+            <StatCard label="Total customers" value={num(cards.total)} icon="◉" tone="teal"
               foot={otherFilters ? 'Matching these filters' : 'Everyone we know'} />
             <StatCard label="Checked eligibility" value={`${cards.checkedPct}%`} icon="▤" tone="blue"
               foot={`${num(cards.checked)} asked for offers`} />
@@ -244,7 +244,7 @@ function Customers() {
           </div>
         ) : isLoading ? <TableSkeleton rows={8} cols={7} /> : rows.length === 0 ? (
           <div className="empty-state">
-            <h3>{unverified ? 'No unverified numbers match' : filtered ? 'No customers match these filters' : 'No customers yet'}</h3>
+            <h3>{filtered ? 'No customers match these filters' : 'No customers yet'}</h3>
             <p>
               {filtered
                 ? 'Nothing in this slice. Widen the status, source or inactivity filter to see more people.'

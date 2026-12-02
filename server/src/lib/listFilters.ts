@@ -8,7 +8,8 @@
  * Everything except `findUserIdsBySearch` is pure (no database), so it is unit
  * tested directly.
  */
-import type { ApplicationStatus, JourneyStage, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { ApplicationStatus, JourneyStage } from '@prisma/client';
 import { prisma } from './prisma.js';
 import { STAGE_ORDER, TERMINAL_STAGES } from './journey.js';
 
@@ -105,32 +106,90 @@ export const FILLING_STATUSES = ['draft', 'pan_pending', 'prequalifying'] as con
 /** An application that has an applied offer its lender rejected: "Rejected by lender", as opposed to "No offers". */
 export const LENDER_REJECTED_OFFER = { offers: { some: { applied: true, lenderStatus: 'rejected' } } } as const satisfies Prisma.LoanApplicationWhereInput;
 
+/**
+ * The Aurix status chips on the Applications page. Every application is in exactly ONE of them, so the chips add up
+ * to "All", and the list and the chip counts read the same where (`aurixChipWhere`), so a chip's count is its list.
+ *
+ * The stored `LoanApplication.status` lags the lender, so an application with an APPLIED offer (the customer tapped
+ * Apply) is placed by that lender's progress, the furthest across its applied offers:
+ *   disbursed (or closed) > approved > under_review > handoff (tapped Apply; any other or no lender status yet)
+ *   > lender_rejected (every applied offer was rejected or failed by its lender).
+ * Same order as the Customers status (customerStatus.ts LENDER_RANK). Only an application with NO applied offer uses
+ * its stored status: filling (draft / PAN / checking), offers_ready, rejected (= no offers), failed, and the rare
+ * lender-reported handoff / under_review / approved / disbursed / closed with no applied offer on our side.
+ */
+export const AURIX_CHIP_KEYS = [
+  'filling', 'offers_ready', 'handoff', 'under_review', 'approved', 'disbursed', 'closed', 'rejected', 'lender_rejected', 'failed',
+] as const;
+export type AurixChip = (typeof AURIX_CHIP_KEYS)[number];
+
+const LENDER_DISBURSED = ['disbursed', 'closed'] as ApplicationStatus[];
+const LENDER_TURNED_DOWN = ['rejected', 'failed'] as ApplicationStatus[];
+/** Lender states that are NOT "tapped Apply, lender has not moved yet". */
+const LENDER_MOVED = [...LENDER_DISBURSED, 'approved', 'under_review', ...LENDER_TURNED_DOWN] as ApplicationStatus[];
+
+const HAS_APPLIED: Prisma.LoanApplicationWhereInput = { offers: { some: { applied: true } } };
+const appliedAt = (states: ApplicationStatus[]): Prisma.LoanApplicationWhereInput =>
+  ({ offers: { some: { applied: true, lenderStatus: { in: states } } } });
+const AT_DISBURSED = appliedAt(LENDER_DISBURSED);
+const AT_APPROVED = appliedAt(['approved']);
+const AT_REVIEW = appliedAt(['under_review']);
+// NOT IN skips NULL rows in SQL, and an applied offer with no lender status yet is still "tapped Apply".
+const AT_TAPPED: Prisma.LoanApplicationWhereInput = {
+  offers: { some: { applied: true, OR: [{ lenderStatus: null }, { lenderStatus: { notIn: LENDER_MOVED } }] } },
+};
+
+/** Where for one Aurix chip (see AURIX_CHIP_KEYS). */
+export function aurixChipWhere(chip: AurixChip): Prisma.LoanApplicationWhereInput {
+  const stored = (s: ApplicationStatus | ApplicationStatus[]): Prisma.LoanApplicationWhereInput =>
+    ({ AND: [{ status: Array.isArray(s) ? { in: s } : s }, { NOT: HAS_APPLIED }] });
+  switch (chip) {
+    case 'disbursed': return { OR: [AT_DISBURSED, stored('disbursed')] };
+    case 'closed': return stored('closed');
+    case 'approved': return { OR: [{ AND: [AT_APPROVED, { NOT: AT_DISBURSED }] }, stored('approved')] };
+    case 'under_review': return { OR: [{ AND: [AT_REVIEW, { NOT: { OR: [AT_DISBURSED, AT_APPROVED] } }] }, stored('under_review')] };
+    case 'handoff': return { OR: [{ AND: [AT_TAPPED, { NOT: { OR: [AT_DISBURSED, AT_APPROVED, AT_REVIEW] } }] }, stored('handoff')] };
+    // Applied, and nothing applied is anywhere but rejected / failed by its lender.
+    case 'lender_rejected': return { AND: [HAS_APPLIED, { NOT: { OR: [AT_DISBURSED, AT_APPROVED, AT_REVIEW, AT_TAPPED] } }] };
+    case 'filling': return stored([...FILLING_STATUSES]);
+    case 'offers_ready': return stored('offers_ready');
+    case 'rejected': return stored('rejected'); // "No offers": the check found none and they applied nowhere.
+    case 'failed': return stored('failed');
+  }
+}
+
+/**
+ * The same rule for one row already in memory (its applied offers), so a row's status badge always names the chip it
+ * is listed under. `offers` must be the APPLIED offers (or carry `applied`). Mirrored in admin lenders.tsx aurixStatusKey.
+ */
+export function aurixChipOf(app: { status: string; offers?: { applied?: boolean; lenderStatus?: string | null }[] }): AurixChip {
+  const applied = (app.offers ?? []).filter((o) => o.applied !== false);
+  if (applied.length) {
+    const has = (states: readonly string[]) => applied.some((o) => o.lenderStatus != null && states.includes(o.lenderStatus));
+    if (has(LENDER_DISBURSED)) return 'disbursed';
+    if (has(['approved'])) return 'approved';
+    if (has(['under_review'])) return 'under_review';
+    if (applied.some((o) => o.lenderStatus == null || !(LENDER_MOVED as string[]).includes(o.lenderStatus))) return 'handoff';
+    return 'lender_rejected';
+  }
+  if ((FILLING_STATUSES as readonly string[]).includes(app.status)) return 'filling';
+  return (AURIX_CHIP_KEYS as readonly string[]).includes(app.status) ? (app.status as AurixChip) : 'failed';
+}
+
 export function buildLoanWhere(q: Query): Prisma.LoanApplicationWhereInput {
   const where: Prisma.LoanApplicationWhereInput = {};
+  const and: Prisma.LoanApplicationWhereInput[] = [];
   const status = qStr(q.status);
-  if (status === 'filling') {
-    // "Filling details": still filling in their details, not yet sent for offers (the Applications page groups these three).
-    where.status = { in: [...FILLING_STATUSES] };
-  } else if (status === 'failed') {
-    // A 'failed' application is a technical dead-end (the Aurix/lender flow errored),
-    // not a genuine lead — shown only when the Failed chip is picked, like Revasure's
-    // Failed filter. (It isn't in APP_STATUSES, so it needs its own branch.)
-    where.status = 'failed';
-  } else if (status === 'rejected') {
-    // "No offers": the eligibility check found none. An application a LENDER rejected is stored with the same status,
-    // so it is taken out here and has its own chip below (the two must never be counted together).
-    where.status = 'rejected';
-    where.NOT = [LENDER_REJECTED_OFFER];
-  } else if (status === 'lender_rejected') {
-    // "Rejected by lender": the customer applied on an offer and that lender turned the application down.
-    where.status = 'rejected';
-    where.offers = LENDER_REJECTED_OFFER.offers;
+  if (status && (AURIX_CHIP_KEYS as readonly string[]).includes(status)) {
+    // One chip (see AURIX_CHIP_KEYS). 'failed' is a technical dead-end, shown only when its chip is picked.
+    and.push(aurixChipWhere(status as AurixChip));
   } else if (status && (APP_STATUSES as readonly string[]).includes(status)) {
+    // A stored status with no chip of its own (draft, pan_pending, prequalifying): the raw stored value, as before.
     where.status = status as ApplicationStatus;
   } else if (!status && qStr(q.allStatuses) !== '1') {
-    // Default view = genuine KnightFT/Aurix leads: hide technical failures, so they
+    // Default view = genuine KnightFT/Aurix leads: hide technical failures (the Failed chip), so they
     // don't inflate the count or the requested-amount total. Same rule as Revasure/Yubi.
-    where.status = { not: 'failed' };
+    and.push({ NOT: aurixChipWhere('failed') });
   }
 
   const search = searchTerm(q);
@@ -143,7 +202,8 @@ export function buildLoanWhere(q: Query): Prisma.LoanApplicationWhereInput {
   }
 
   const lender = lenderResultWhere(qStr(q.lenderResult));
-  if (lender) where.AND = [lender];
+  if (lender) and.push(lender);
+  if (and.length) where.AND = and;
 
   const range = dateRange(q);
   if (range) where.createdAt = range;
@@ -328,30 +388,33 @@ export function buildCustomerExportWhere(q: Query): Prisma.CustomerWhereInput {
 }
 
 /**
- * The Customers list's "Unverified numbers" toggle. Someone who typed a number and asked for an OTP (app or website)
- * already has a Customer row, but nothing else about them is known, so they are kept out of the normal list:
- * - `unverified`: only people with an OTP request and no OTP verify;
- * - `all`: no filter (lookups by phone, e.g. the admin voice tool and the Notify picker);
- * - anything else (the default): everyone EXCEPT those people. Website enquiries and callers, who never asked for an
- *   OTP, stay in the default list.
- * On the prod data (2026-11-09) this matches `User.phoneVerified = false` exactly (117 people).
+ * People who asked for an OTP and never entered it are NOT counted or listed anywhere in the admin (owner, 2026-12-02).
+ * They already have a Customer row and a User row, but nothing about them is proven. There is no switch to show them:
+ * the Customers page's old `?otp=unverified` / `?otp=all` views were removed with this rule, and the argument is ignored.
+ * Website enquiries and callers, who never asked for an OTP, are still customers.
+ *   - Customers: `customerOtpWhere()` (Prisma) or `VERIFIED_CUSTOMER_SQL` (raw SQL, table alias `c`).
+ *   - Accounts:  `VERIFIED_USER` (Prisma) or `u."phoneVerified"` (raw SQL).
+ * The two pick out the same people: on prod on 2026-12-02 all 223 accounts with `phoneVerified = false` were exactly the
+ * 223 customers with an OTP request and no OTP verify.
  */
-export type CustomerOtpView = 'verified' | 'unverified' | 'all';
-export function customerOtpView(v: unknown): CustomerOtpView {
-  const s = qStr(v);
-  return s === 'unverified' || s === 'all' ? s : 'verified';
-}
-export function customerOtpWhere(v: unknown): Prisma.CustomerWhereInput {
-  const view = customerOtpView(v);
-  if (view === 'all') return {};
-  const requestedNotVerified: Prisma.CustomerWhereInput = {
-    AND: [
-      { events: { some: { name: 'otp_requested' } } },
-      { events: { none: { name: 'otp_verified' } } },
-    ],
+export function customerOtpWhere(_ignored?: unknown): Prisma.CustomerWhereInput {
+  return {
+    NOT: {
+      AND: [
+        { events: { some: { name: 'otp_requested' } } },
+        { events: { none: { name: 'otp_verified' } } },
+      ],
+    },
   };
-  return view === 'unverified' ? requestedNotVerified : { NOT: requestedNotVerified };
 }
+
+/** Raw-SQL twin of `customerOtpWhere()`, for a query whose Customer table is aliased `c`. */
+export const VERIFIED_CUSTOMER_SQL = Prisma.sql`NOT (
+  EXISTS (SELECT 1 FROM "JourneyEvent" je WHERE je."customerId" = c."id" AND je."name" = 'otp_requested')
+  AND NOT EXISTS (SELECT 1 FROM "JourneyEvent" je WHERE je."customerId" = c."id" AND je."name" = 'otp_verified'))`;
+
+/** Accounts the admin counts and lists: the number was proven with an OTP. */
+export const VERIFIED_USER = { phoneVerified: true } as const satisfies Prisma.UserWhereInput;
 
 /* ─────────────────────────── redaction ─────────────────────────── */
 

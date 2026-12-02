@@ -81,7 +81,8 @@ export function exportBlockedReason(role: string | null | undefined, total: numb
 /** A date input value (YYYY-MM-DD) as the start or end of that local day, as an ISO instant. Empty or invalid gives ''. */
 export function dayBoundIso(ymd: string, edge: 'start' | 'end'): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return '';
-  const d = new Date(edge === 'start' ? `${ymd}T00:00:00` : `${ymd}T23:59:59.999`);
+  // India days (Asia/Kolkata, UTC+05:30), whatever the viewer's browser time zone: the admin's one day rule.
+  const d = new Date(edge === 'start' ? `${ymd}T00:00:00+05:30` : `${ymd}T23:59:59.999+05:30`);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }
 

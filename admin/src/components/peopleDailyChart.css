@@ -1,14 +1,19 @@
-/* Dashboard "People per day" graph (components/PeopleDailyChart.tsx). */
+/* Dashboard "Daily activity" graph (was "People per day") (components/PeopleDailyChart.tsx). */
 .pdc-custom { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; font-size: 13px; color: var(--text-dim); }
 .pdc-custom label { display: flex; align-items: center; gap: 8px; }
 .pdc-custom .input { width: auto; }
-.pdc-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pdc-legend { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+@media (max-width: 1280px) { .pdc-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .pdc-key { text-align: left; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; color: var(--text); transition: opacity .15s ease, border-color .15s ease; }
 .pdc-key:hover { border-color: var(--text-faint); }
 .pdc-key.off { opacity: .45; }
 .pdc-key.off b { text-decoration: line-through; }
 .pdc-key-top { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-dim); font-weight: 500; }
 .pdc-key b { font-size: 20px; letter-spacing: -.02em; }
+/* The number with, beside it, a small "joined earlier" tag: people in this box who were customers before the range. */
+.pdc-key-num { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pdc-tag { font-size: 11px; font-weight: 500; line-height: 1; padding: 4px 8px; border-radius: 999px; white-space: nowrap;
+  color: var(--text-dim); background: var(--surface); border: 1px solid var(--border); }
 .pdc-key-hint { font-size: 11.5px; color: var(--text-faint); }
 .pdc-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; display: inline-block; }
 .pdc-chart { margin: 0 -4px; }
@@ -18,3 +23,6 @@
 .pdc-tip-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; color: var(--text-dim); }
 .pdc-tip-row b { margin-left: auto; color: var(--text); }
 @media (max-width: 760px) { .pdc-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The line under the boxes that places every new user of the period (so the boxes can be matched with Users). */
+.pdc-reconcile { margin: -4px 2px 14px; font-size: 12px; color: var(--text-dim); }

@@ -116,8 +116,9 @@ describe('partner pies', () => {
     expect(r.slices.map((s) => [s.label, s.count])).toEqual([['Accepted', 1307], ['Not eligible', 31], ['Could not send', 16], ['Already registered', 1]]);
     expect(r.slices[0].pct).toBe(96.5);
   });
-  it('Yubi: our own failure wins, no word from Yubi is "sent", unknown codes are shown readable', () => {
-    expect(yubiSliceOf('failed', 'NEW_LEAD').label).toBe('Could not send');
+  it('Yubi: Yubi\'s own word wins, our failure shows only when Yubi said nothing, no word from Yubi is "sent", unknown codes are shown readable', () => {
+    expect(yubiSliceOf('failed', 'NEW_LEAD').label).toBe('New lead');
+    expect(yubiSliceOf('failed', null).label).toBe('Could not send');
     expect(yubiSliceOf('token_issued', null).label).toBe('Waiting for Yubi');
     expect(yubiSliceOf('token_issued', 'NEW_LEAD').label).toBe('New lead');
     expect(yubiSliceOf('token_issued', 'SOME_NEW_CODE').label).toBe('Some new code');
@@ -227,5 +228,51 @@ describe('overall outcome pie', () => {
     expect(rejected.byLender.aurix).toBe(m.rejected);
     expect(o.slices.map((s) => [s.key, s.count])).toEqual([['gotOffers', 341], ['noOffers', 1580], ['rejected', 9]]);
     expect(o.total).toBe(1930);
+  });
+});
+
+describe('overallFromPeople: the pie counts people once (2026-12-02)', () => {
+  it('puts each person in one slice and splits it by who decided', async () => {
+    const { overallFromPeople } = await import('./dashboardGraphs.js');
+    const o = overallFromPeople([
+      { full: 'offers_ready', aurixOnly: 'offers_ready' },
+      { full: 'under_review', aurixOnly: 'no_offers' }, // Aurix said no, Yubi took them further
+      { full: 'no_offers', aurixOnly: 'no_offers' },
+      { full: 'lender_rejected', aurixOnly: 'lender_rejected' },
+      { full: 'filling_details', aurixOnly: 'filling_details' },
+      { full: undefined, aurixOnly: undefined },
+    ]);
+    const by = Object.fromEntries(o.slices.map((s) => [s.key, s]));
+    expect(o.total).toBe(4);
+    expect(by.gotOffers.count).toBe(2);
+    expect(by.gotOffers.byLender).toEqual({ aurix: 1, yubi: 1, revasure: 0 });
+    expect(by.noOffers.count).toBe(1);
+    expect(by.rejected.count).toBe(1);
+    for (const s of o.slices) expect(s.byLender.aurix + s.byLender.yubi + s.byLender.revasure).toBe(s.count);
+  });
+});
+
+describe('dailyWindow: today and yesterday (2026-12-02)', () => {
+  it('days=1 is today only, day=yesterday is the India day before', async () => {
+    const { dailyWindow } = await import('./dashboardGraphs.js');
+    expect(dailyWindow({ days: '1' }, '2026-12-02')).toEqual({ from: '2026-12-02', to: '2026-12-02', days: 1 });
+    expect(dailyWindow({ day: 'yesterday' }, '2026-12-01')).toEqual({ from: '2026-11-30', to: '2026-11-30', days: 1 });
+    expect(dailyWindow({ day: 'yesterday' }, '2026-03-01')).toEqual({ from: '2026-02-28', to: '2026-02-28', days: 1 });
+  });
+});
+
+describe('newUserPlace: every new user lands in exactly one place (2026-12-02)', () => {
+  it('splits by current status and whether they checked inside the period', async () => {
+    const { newUserPlace } = await import('./dashboardGraphs.js');
+    expect(newUserPlace('pan_verified', false)).toBe('notChecked');
+    expect(newUserPlace('filling_details', true)).toBe('notChecked');
+    expect(newUserPlace('no_offers', true)).toBe('noOffers');
+    expect(newUserPlace('no_offers', false)).toBe('later');
+    expect(newUserPlace('offers_failed', true)).toBe('checkFailed');
+    expect(newUserPlace('checking_offers', true)).toBe('checkFailed');
+    expect(newUserPlace('under_review', true)).toBe('gotOffers');
+    expect(newUserPlace('lender_rejected', true)).toBe('gotOffers');
+    expect(newUserPlace('lost', true)).toBe('other');
+    expect(newUserPlace(undefined, true)).toBe('other');
   });
 });

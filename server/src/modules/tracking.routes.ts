@@ -42,6 +42,20 @@ function softUserId(req: { headers: Record<string, unknown> }): string | null {
   }
 }
 
+/**
+ * The userId columns written here are real foreign keys to User since 2026-12-02. A login token outlives an account that
+ * was deleted a moment ago, so a write can be refused for an id that no longer exists (P2003): such a call is skipped,
+ * never answered with a 500.
+ */
+const isMissingReference = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003';
+
+/** An id that names an existing account, else null (an install's user_id comes from the request body). */
+async function existingUserId(id: unknown): Promise<string | null> {
+  if (typeof id !== 'string' || !id) return null;
+  const user = await prisma.user.findUnique({ where: { id }, select: { id: true } }).catch(() => null);
+  return user?.id ?? null;
+}
+
 /** Acknowledge a tracking call that was deliberately not stored (nobody signed in). */
 const notRecorded = (res: Parameters<typeof ok>[0], what: string) =>
   ok(res, { skipped: 'not_signed_in' }, `${what} not recorded — user is not signed in`);
@@ -50,9 +64,15 @@ const notRecorded = (res: Parameters<typeof ok>[0], what: string) =>
 trackingRouter.post('/session/start', ah(async (req, res) => {
   const userId = softUserId(req);
   if (!userId) return notRecorded(res, 'Session');
-  const session = await prisma.session.create({
-    data: { userId, deviceInfo: req.body?.device_info ?? req.body?.deviceInfo ?? undefined },
-  });
+  let session: { id: string };
+  try {
+    session = await prisma.session.create({
+      data: { userId, deviceInfo: req.body?.device_info ?? req.body?.deviceInfo ?? undefined },
+    });
+  } catch (e) {
+    if (isMissingReference(e)) return notRecorded(res, 'Session');
+    throw e;
+  }
   return created(res, { session_id: session.id }, 'Session started');
 }));
 
@@ -208,7 +228,11 @@ trackingRouter.post('/loan/step', ah(async (req, res) => {
         hold_reason: b.hold_reason ?? b.holdReason ?? null,
       },
     },
+  }).catch((e) => {
+    if (isMissingReference(e)) return null;
+    throw e;
   });
+  if (!event) return notRecorded(res, 'Loan step');
   return created(res, { event_id: event.id }, 'Loan step recorded');
 }));
 
@@ -228,7 +252,7 @@ trackingRouter.post('/install', ah(async (req, res) => {
     ? await prisma.lead.findUnique({ where: { token: String(contextToken).toUpperCase() } })
     : null;
 
-  const userId = softUserId(req) ?? (b.user_id ?? null);
+  const userId = await existingUserId(softUserId(req) ?? b.user_id ?? null);
 
   const download = await prisma.appDownload.create({
     data: {

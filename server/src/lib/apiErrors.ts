@@ -56,9 +56,9 @@ export function statusClassWhere(sc: StatusClass): Prisma.ApiLogWhereInput {
   switch (sc) {
     case '4xx': return { status: { gte: 400, lt: 500 } };
     case '5xx': return { status: { gte: 500 } };
-    // A row with no HTTP status (the call never got one) but a recorded error —
-    // e.g. a network failure reaching the lender.
-    case 'errored': return { status: null, error: { not: null } };
+    // A recorded error and no HTTP error status — e.g. a network failure reaching the lender (no status at all).
+    // Same rule as classifyRow, so the three classes split IS_ERROR exactly: 4xx + 5xx + errored = every error.
+    case 'errored': return { error: { not: null }, OR: [{ status: null }, { status: { lt: 400 } }] };
   }
 }
 
@@ -77,6 +77,24 @@ export function buildApiErrorWhere(f: ApiErrorFilters): Prisma.ApiLogWhereInput 
     and.push({ createdAt });
   }
   return and.length === 1 ? and[0] : { AND: and };
+}
+
+/**
+ * The `where` for each count the page's tiles and filter options show, built from the SAME filters as the list
+ * (buildApiErrorWhere), so a tile always equals the list's total when that filter is chosen:
+ * - `total` and `byClass[c]`: every filter except the status class (Errors saved = 4xx + 5xx + No response);
+ * - `byTarget` / `byDirection`: every filter except its own, so the other options stay listed;
+ * - `noise`: the routine refusals the page is hiding (or including), under the other filters.
+ */
+export function facetWheres(f: ApiErrorFilters) {
+  const all = { ...f, statusClass: null };
+  return {
+    total: buildApiErrorWhere(all),
+    byClass: STATUS_CLASSES.map((c) => ({ statusClass: c, where: buildApiErrorWhere({ ...f, statusClass: c }) })),
+    byTarget: buildApiErrorWhere({ ...all, target: null }),
+    byDirection: buildApiErrorWhere({ ...all, direction: null }),
+    noise: { AND: [buildApiErrorWhere({ ...all, includeNoise: true }), IS_NOISE] } as Prisma.ApiLogWhereInput,
+  };
 }
 
 /** The class a single row falls into, for the per-row badge. */

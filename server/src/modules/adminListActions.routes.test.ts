@@ -42,7 +42,7 @@ vi.mock('../middleware/adminAuth.js', async () => {
 
 const { adminListActionsRouter } = await import('./adminListActions.routes.js');
 const { errorHandler } = await import('../middleware/error.js');
-const { LOAN_CSV_HEADERS } = await import('../lib/listFilters.js');
+const { LOAN_CSV_HEADERS, aurixChipWhere } = await import('../lib/listFilters.js');
 
 let server: Server;
 let base = '';
@@ -101,8 +101,7 @@ describe('CSV export', () => {
 
     // the same where-builder as the list, so the filters reached the query
     const where = db.loanFindMany.mock.calls[0][0].where;
-    expect(where.status).toBe('rejected');
-    expect(where.AND).toEqual([{ offers: { some: { applied: true, lenderStatus: { in: ['rejected', 'failed'] } } } }]);
+    expect(where.AND).toEqual([aurixChipWhere('rejected'), { offers: { some: { applied: true, lenderStatus: { in: ['rejected', 'failed'] } } } }]);
     expect(db.loanFindMany.mock.calls[0][0].take).toBe(10_001);
 
     expect(db.auditCreate).toHaveBeenCalledTimes(1);
