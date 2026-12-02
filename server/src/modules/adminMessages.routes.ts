@@ -60,7 +60,8 @@ adminMessagesRouter.get('/', ah(async (req, res) => {
   const { page, pageSize, skip, take } = pageParams(req.query as Record<string, unknown>, 25);
   const q = req.query as Record<string, string | undefined>;
   const where: Record<string, unknown> = {};
-  if (q.channel && CHANNELS.includes(q.channel)) where.channel = q.channel;
+  // Only WhatsApp and SMS here: emails written by our team share the table but are shown in Alerts.
+  where.channel = q.channel && CHANNELS.includes(q.channel) ? q.channel : { in: CHANNELS };
   if (q.status) {
     const list = q.status.split(',').filter((x) => STATUSES.includes(x));
     if (list.length === 1) where.status = list[0];
@@ -90,8 +91,8 @@ adminMessagesRouter.get('/', ah(async (req, res) => {
 adminMessagesRouter.get('/facets', ah(async (req, res) => {
   const channel = CHANNELS.includes(String(req.query.channel)) ? String(req.query.channel) : undefined;
   const [templates, kinds] = await Promise.all([
-    prisma.messageDelivery.groupBy({ by: ['template'], where: { ...(channel ? { channel } : {}), template: { not: null } }, _count: { _all: true }, orderBy: { template: 'asc' } }),
-    prisma.messageDelivery.groupBy({ by: ['kind'], where: channel ? { channel } : {}, _count: { _all: true } }),
+    prisma.messageDelivery.groupBy({ by: ['template'], where: { channel: channel ?? { in: CHANNELS }, template: { not: null } }, _count: { _all: true }, orderBy: { template: 'asc' } }),
+    prisma.messageDelivery.groupBy({ by: ['kind'], where: { channel: channel ?? { in: CHANNELS } }, _count: { _all: true } }),
   ]);
   return ok(res, {
     templates: templates.map((t) => ({ name: t.template as string, count: t._count._all })),
@@ -102,7 +103,7 @@ adminMessagesRouter.get('/facets', ah(async (req, res) => {
 // GET /api/admin/messages/summary — last 24 h by status, how many are stuck, and whether reports can arrive at all.
 adminMessagesRouter.get('/summary', ah(async (_req, res) => {
   const since = new Date(Date.now() - 24 * 3_600_000);
-  const grouped = await prisma.messageDelivery.groupBy({ by: ['channel', 'status'], where: { createdAt: { gte: since }, kind: { not: 'unparsed' } }, _count: { _all: true } });
+  const grouped = await prisma.messageDelivery.groupBy({ by: ['channel', 'status'], where: { channel: { in: CHANNELS }, createdAt: { gte: since }, kind: { not: 'unparsed' } }, _count: { _all: true } });
   const counts: Record<string, Record<string, number>> = { whatsapp: {}, sms: {} };
   for (const g of grouped) (counts[g.channel] ??= {})[g.status] = g._count._all;
   const stuck = await prisma.messageDelivery.count({

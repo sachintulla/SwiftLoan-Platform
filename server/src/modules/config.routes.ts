@@ -3,6 +3,7 @@ import { ah } from '../middleware/error.js';
 import { ok } from '../lib/http.js';
 import { getNudgeConfig } from '../lib/appConfig.js';
 import { yubiEnabled } from '../lib/yubiReferral.js';
+import { supportPhone } from '../lib/supportContact.js';
 
 // Public app configuration. The mobile app fetches this on launch / foreground
 // to pick up admin-tuned nudge timers. Read-only; no auth.
@@ -17,7 +18,9 @@ configRouter.get('/nudges', ah(async (_req, res) => {
 // GET /api/config/features — client feature flags fetched on launch. Drives
 // whether the app shows the "Alternative offers" tile (Yubi/YMPL facility).
 configRouter.get('/features', ah(async (_req, res) => {
-  return ok(res, { altOffers: yubiEnabled() }, 'Feature flags');
+  // supportPhone: { display, tel } from the SUPPORT_PHONE env, or null. The website and the app show
+  // the phone line only when it is given, so no number is written in any client.
+  return ok(res, { altOffers: yubiEnabled(), supportPhone: supportPhone() }, 'Feature flags');
 }));
 
 export default configRouter;

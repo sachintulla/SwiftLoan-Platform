@@ -191,7 +191,7 @@ async function request<T = any>(method: string, path: string, body?: unknown, _r
       if (refreshed) return request<T>(method, path, body, true, timeoutMs);
       setTokens(null, null); // refresh failed — session is truly gone
     }
-    throw new ApiError(res.status, (data as any).error || res.statusText, data);
+    throw new ApiError(res.status, (data as any).error || (data as any).message || res.statusText, data);
   }
   return data as T;
 }
@@ -491,6 +491,14 @@ export const api = {
     await clearAccountData();
     return r;
   },
+  /**
+   * Optional email verification (Profile). `email` given = the server saves it as the account's
+   * email (unverified) and sends the 6-digit code there. Errors are ApiError with the server's sentence.
+   */
+  requestEmailVerification: (email?: string): Promise<{ email: string; expiresInSeconds?: number; alreadyVerified?: boolean }> =>
+    request('POST', '/users/me/email/verify/request', email ? { email } : {}).then((r: any) => r?.data ?? r),
+  confirmEmailVerification: (code: string): Promise<{ email: string; verified: boolean }> =>
+    request('POST', '/users/me/email/verify/confirm', { code }).then((r: any) => r?.data ?? r),
   updateProfile: (patch: Record<string, unknown>) =>
     request('PATCH', '/users/me', patch).then((r: any) => {
       // Name/email are only known after About You: push them to Upshot so the
@@ -675,7 +683,8 @@ export const api = {
 
   // Client feature flags (public). Fetched on launch to decide whether the
   // "Alternative offers" tile is shown at all.
-  features: (): Promise<{ data: { altOffers: boolean } }> => request('GET', '/config/features'),
+  // supportPhone comes from the server's SUPPORT_PHONE setting (null when none is set).
+  features: (): Promise<{ data: { altOffers: boolean; supportPhone?: { display: string; tel: string } | null } }> => request('GET', '/config/features'),
 
   // KYC / loans / misc
   submitKyc: (method: 'aadhaar' | 'pan' | 'bank' | 'selfie', payload: Record<string, unknown> = {}) =>

@@ -3,7 +3,9 @@
  * sent (messages, calls, push) as a single list, so paging, the filters and the counts all agree.
  *
  * What counts as an alert:
- *   - `MessageDelivery` rows for WhatsApp and SMS, except `unparsed` (a provider callback we could not match: not a send).
+ *   - `MessageDelivery` rows for WhatsApp, SMS and email, except `unparsed` (a provider callback we could not match: not
+ *     a send). An email row is one our team wrote in the dashboard; its `template` is the subject. A mail server tells us
+ *     nothing after it accepts a mail, so an email is `sent` or `failed`, never `success`.
  *   - `CallAttempt` rows for calls WE placed (`phone_outbound`); app and website voice chats are conversations, not alerts.
  *   - `OutboundRequest` push events that were really attempted. A push still waiting in the queue, or refused because
  *     the push integration is switched off, never left the server: it is not listed (the summary says push is off).
@@ -22,7 +24,7 @@ const ALL_ALERTS = Prisma.sql`
          CASE WHEN m.status IN ('delivered', 'read') THEN 'success' WHEN m.status = 'failed' THEN 'failed' ELSE 'sent' END AS outcome,
          COALESCE(NULLIF(m."failureReason", ''), m."failureCode") AS error, NULL::int AS duration_sec
   FROM "MessageDelivery" m
-  WHERE m.channel IN ('whatsapp', 'sms') AND m.kind <> 'unparsed'
+  WHERE m.channel IN ('whatsapp', 'sms', 'email') AND m.kind <> 'unparsed'
   UNION ALL
   SELECT c.id, 'call', COALESCE(c."queuedAt", c."startedAt"), c."customerId", c.phone,
          NULL, NULL, COALESCE(c."callContext"->>'reason', c."callContext"->>'purpose'),

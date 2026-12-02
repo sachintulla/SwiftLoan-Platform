@@ -1151,7 +1151,7 @@ in the same deploy as the code**. Do not re-add any of these without the owner a
 - **Admin shell (2026-11-23):** there is no top bar any more (page title, "N active today" and the avatar are gone; each page has its
   own heading). The signed-in admin is a profile block pinned to the bottom of the sidebar (name, email, link to `/account`, Sign out
   button). `Shell.tsx` reads the admin from localStorage AFTER mount, which also ended the old dev-mode hydration warning.
-- **Dashboard block 2: "People per day"** (`admin/src/components/PeopleDailyChart.tsx`, recharts): ONE line graph, each line with its colour filled underneath (area chart), strong colours (deep teal, blue, green, slate; the first pale set was rejected). It OPENS with Registered and Got offers only; Applied and Rejected are hidden until their box is clicked (owner's final choice on 2026-11-23 after trying bars, stacked bars and lines+bars; no Show switch any more) (registered,
+- **Dashboard block 2: "Daily activity" (titled "People per day" until 2026-12-02)** (`admin/src/components/PeopleDailyChart.tsx`, recharts): ONE line graph, each line with its colour filled underneath (area chart), strong colours (deep teal, blue, green, slate; the first pale set was rejected). It OPENS with Users (renamed from "Registered" on 2026-12-02; data key still `registered`) and Got offers only; Applied and Rejected are hidden until their box is clicked (owner's final choice on 2026-11-23 after trying bars, stacked bars and lines+bars; no Show switch any more) (registered,
   applied, got offers, rejected), range chips Last 7 days / 1 month / 3 months / Custom dates, hover card, click a name to hide its line.
   Data: `GET /api/admin/dashboard/people-daily?days=` or `?from=&to=` (India days, each person once per day; `dailyWindow` /
   `peopleTotals` in `lib/dashboardGraphs.ts`). "Applied" here means sent an application for offers, not applied to a lender.
@@ -1437,6 +1437,179 @@ Now three posts (`slackSnapshotFormat.ts slotDue`, `SLOT_WINDOW`, pure and teste
   offers / no offers = people who sent an application in the window (offers on any of them; else told "no offers"); tapped Apply / applied with a
   lender = people who tapped Apply in the window, split by whether the lender has confirmed since (`lenderStepsInWindow`, Yubi included).
 - Tests: `server/src/lib/slackSnapshotFormat.test.ts`. Dry run on live prod numbers (read-only, nothing posted) matched a direct count of 29 Nov.
+
+---
+
+## Support tickets are a conversation, and the customer is emailed (phase 1, 2026-12-01)
+
+Plan (owner approved phase 1 on 2026-12-01): support runs through the Google Workspace mailbox **support@swiftloan.ai**. Phase 1 (built):
+mail going OUT to the customer and the conversation. Phase 2 (not built): READING the mailbox (an emailed answer joins its ticket, a new
+mail becomes a ticket). Phase 3: ticket list + conversation in the app, push/SMS for customers with no email. Phase 4: deadlines, grievance
+escalation, assignment, saved replies. This replaces the "one `adminNote`, only our team is emailed" behaviour described under "Support tickets" above.
+- **Table `TicketMessage`** (migration `20261201120000_support_ticket_conversation`, additive and idempotent; apply with `prisma migrate deploy`,
+  **with the code**). The ticket's own `body` is the opening message; rows are everything after: `author` `customer | team | system`, `channel`,
+  `body`, `adminId`, and the email copy's `emailTo / emailSentAt / emailError / emailMessageId`. New `SupportTicket` columns: `contactEmail`,
+  `source` (`website | app`, from `surfaceOf`), `ackEmailSentAt / ackEmailError`, `lastMessageAt / lastMessageBy`. The migration turns each old
+  `adminNote` into the ticket's first team message. `adminNote` is still written (the latest team reply) for older website builds.
+- **Rules: `server/src/lib/supportThread.ts`** (pure, tested): `statusAfter` (a customer message reopens a resolved ticket; a team reply moves
+  open → in progress; reply-and-resolve → resolved), `ticketSubjectLine` (`[SL-T-00042] subject`, `Re:` on later mails), `threadIds`
+  (Message-ID of the first mail = `<ticket.<id>@swiftloan.ai>`, later mails answer it; worked out, never stored), `cleanEmail`, `customerThread`
+  (the customer sees only id / author / body / time of customer and team messages; never our status lines, the admin or the email state),
+  `awaitingTeam`. DB side: `lib/supportDesk.ts`. A message is ALWAYS saved first and mailed after; the mail's outcome is written next to it.
+- **Customer mails: `lib/supportCustomerMail.ts`** (pure builders, tested): `ack` ("we got your ticket", sent once), `reply`, `resolved`.
+  The address is typed on the form (`email` on `POST /api/support/tickets`, else `User.email`) and is NOT proven, so these mails carry only the
+  ticket's own words: no phone, account, application or loan detail, and they never write to `User.email`. `ack` and `resolved` carry
+  `Auto-Submitted: auto-generated` (so an out-of-office does not answer them); a reply a person wrote does not. Reply + resolve = ONE mail.
+  English only for now. Team mails (`lib/supportTickets.ts`): new ticket (as before) and "customer replied / reopened" (`buildFollowUpEmail`).
+- **Customer API:** `GET /api/support/tickets[/:id]` now return `messages` and `contactEmail`; `POST /api/support/tickets/:id/messages {body}`
+  adds a message (10 per 10 min, 50 a day per customer; 2,000 characters).
+- **Admin API (`adminSupport.routes.ts`):** `POST /:id/reply {body, resolve?}` (returns the email outcome `{hasEmail, sent, to, reason}`),
+  `POST /:id/messages/:messageId/resend`, `POST /:id/resend-ack`, `PATCH /:id {status}` (status only now; marking resolved mails the customer
+  once and writes a `system` line), `GET /` takes `awaiting=1` and rows carry `awaitingReply`, `GET /summary` has `awaitingReply`.
+- **Screens:** admin Support panel shows the conversation, "Send reply" / "Send and resolve", each reply's email state with "Send again", and a
+  "Waiting for our reply" tile + filter. Website `/account/support`: optional "Email for replies" on the form, the conversation under each
+  ticket and an "Add a message" box (`data-voice-gate="send-ticket-message"`). The app is unchanged (phase 3).
+- **Nothing is emailed until the mailbox is set on the server** (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER`, `SMTP_PASS` = an app
+  password of support@swiftloan.ai, `MAIL_FROM`, `SUPPORT_NOTIFY_TO`, plus `WEBSITE_URL` and `ADMIN_DASHBOARD_URL` for the links): none of these
+  are in the deploy files. Also still to do in DNS (checked 2026-12-01: MX = Google, DKIM present with a 1024-bit key, **no SPF, no DMARC**):
+  add SPF `v=spf1 include:_spf.google.com ~all` and a DMARC record, or the mails can land in spam. One Workspace mailbox sends about 2,000
+  mails a day: support only, never reminders or marketing.
+- **Not checked against real Gmail:** Gmail's SMTP may replace our Message-ID with its own, in which case the customer's mail client groups the
+  mails by subject only. The `[SL-T-…]` subject is what phase 2 matches on, so nothing depends on it; phase 2 (Gmail API) settles it.
+- **Env values may be quoted.** Dev and prod hand `~/secrets/server.env` to the container with `docker run --env-file`, which keeps quotes as part
+  of the value. `mailEnv()` (`lib/mail.ts`) drops one pair of quotes for every mail setting, a bare `MAIL_FROM` address is shown as
+  "SwiftLoan Support" (`fromHeader`), and spaces in a Gmail app password are ignored. `ADMIN_DASHBOARD_URL` is also read by the Slack assistant.
+- **The app raises only ONE kind of ticket** (Profile → Consent & Privacy → data export request, `api.createTicket`). The app's Help screen
+  buttons (topics, past tickets, chat, call, email) show a "coming soon" toast; a general "raise a ticket" in the app is phase 3.
+- "Send again" on a reply that already went out gives the copy its own Message-ID (a mailbox may drop a second mail with a known ID).
+- Tests: `server/src/lib/{supportThread,supportCustomerMail,supportTickets}.test.ts`, and `cd server && bash scripts/journey/run-support-thread.sh`
+  (58 checks: throwaway DB built by `migrate deploy`, the real routes over HTTP, a fake mail server on localhost; nothing real is sent).
+  Walked through by hand on 2026-12-01 on the real website and admin screens against a throwaway DB and a local mail catcher: raise with
+  email, reply, customer answer, reply-and-resolve, reopen, grievance with no email. A real send through the mailbox was checked separately
+  (three sample mails to the owner). Not yet seen on dev/prod: a real ticket end to end, and the team alert arriving in the support inbox
+  (it is sent from support@ to support@).
+
+---
+
+## Every user id column is a real foreign key (2026-12-02)
+
+`User`, `Customer` and `Lead` were joined only by phone and two plain-text ids the database never checked, so rows kept
+pointing at deleted accounts (prod: 14,984 ActivityEvent, 431 OnboardingFunnel, 195 PanRecord, 32 Session, 15 Customer,
+1 AppDownload). Migration `20261202120000_user_foreign_keys` (idempotent; **deploy with the code**, `prisma migrate deploy`)
+empties those orphan ids (no row is deleted), indexes `Lead.convertedUserId` / `AppDownload.matchedUserId`, and adds
+foreign keys to `User(id)`:
+- **SET NULL on account delete:** `Customer.userId`, `Lead.convertedUserId`, `AppDownload.matchedUserId`, `Session.userId`,
+  `ActivityEvent.userId`, `OnboardingFunnel.userId`, `PanRecord.ownerUserId`.
+- **CASCADE:** `PartnerReferral.userId`, `RevasureLead.userId` (required columns; account deletion already deletes them).
+- **No foreign key on purpose:** `AuditLog.userId` (the audit trail outlives the account).
+A login token outlives an account deleted a moment ago, so writes with a gone id are skipped, never a 500: `resolveCustomer`
+(`lib/journey.ts`) drops an id with no account, the tracking routes catch P2003, and `/track/install` only keeps a
+`user_id` that names an existing account. Account deletion (`crmErasureOps`) is unchanged and still deletes the tracking rows.
+Every `Customer` on prod already had a `userId` (3,424 of 3,424), so nothing needed backfilling.
+Because the migration empties `Customer.userId` of a deleted account, "Account deleted" (`customerStatusDb.ts`) is now
+also decided by "no account + an `otp_verified` journey event" (only an account can verify an OTP); on the 2 Dec copy that
+keeps all 14 such customers on "Account deleted". Migration ran on a full copy of prod in under 7 seconds.
+
+## Unverified numbers are never counted or shown in the admin (owner, 2026-12-02)
+
+People who asked for an OTP and never entered it are left out of EVERY admin count, card, graph and list. There is no
+switch to show them: the Customers page's `?otp=unverified` view and the `?otp=all` lookups (Notify picker, voice tool) are
+gone, and `customerOtpWhere()` ignores its argument. Rules in `server/src/lib/listFilters.ts`: customers →
+`customerOtpWhere()` / `VERIFIED_CUSTOMER_SQL`; accounts → `VERIFIED_USER` (`User.phoneVerified`). On prod both pick out the
+same 223 people (2026-12-02). Dashboard "People per day" → **Users** (was "Registered") now counts customers by the India day they first
+appeared (the Total customers card's rule), so all dates = the card and 1 Dec = the Customers page (157). Also filtered:
+`/dashboard/active-today`, `/dashboard/realtime` activeToday, overview `totalUsers`, `/users`, `/dashboard/graphs`.
+Not filtered on purpose: the Alerts log (messages really sent, e.g. the "never entered your code" SMS), Leads and App Downloads.
+The earlier notes about the "Unverified numbers" toggle describe the removed view.
+
+## Count audit fixes (2026-12-02)
+
+A parallel audit of every admin number found twelve places that disagreed; all now follow "One counting rule" above.
+- **Dashboard pie** = people once (`overallFromPeople`, `dashboardGraphs.ts`): slices from each person's full status (cards' numbers;
+  someone a lender rejected is in Rejected only), split by who decided (Aurix side alone vs Yubi). **Lender chart:** Yubi and Revasure are
+  people too (latest referral / lead per person). Yubi's own status beats our hand-off `failed` flag (chart and chip agree).
+- **People per day boxes** = people who checked eligibility in the range, by CURRENT status: "All dates" equals the cards. Daily "no offers"
+  and Slack's use `NO_OFFERS_APP_SQL` (`customerStatusDb.ts`), the same states as customer status `no_offers`.
+- **Customer status** reads each person's latest application that went past filling in details (a new draft no longer hides a checked person).
+- **Leads captured** = distinct numbers (`lib/leadCounts.ts`, Dashboard + Slack). New leads link to an existing account at creation; the
+  `20261202120000_user_foreign_keys` migration backfills `Lead.convertedUserId` by phone.
+- **Admin dates** are India days everywhere (`admin/src/lib/period.ts`, `lists.ts dayBoundIso`); Today / 7 / 30 days have no end, so a page
+  left open keeps showing new rows. "Last 7 days" = today + 6 India days (Dashboard rule).
+- **API & Webhook Errors** tiles are counted in the database with the list's own filters (`apiErrors.ts facetWheres`); the classes add up.
+- **Installs from our links** tab = the "Our links" source rule (`installAnalytics.ts LINKED`).
+- **Aurix chips** (`listFilters.ts aurixChipWhere` / `aurixChipOf`): an application with an applied offer goes by the lender's furthest
+  progress; only one without uses its stored status. Chips never overlap and add up to All. Known: "Tapped Apply" is applications by
+  `Offer`; the Dashboard's people number reads `LenderApplication` (182 vs 169 people on the 2 Dec copy).
+- **Daily activity: "Applied to offers" replaces "Checked eligibility" (owner, 2026-12-02).** Line = people who tapped Apply on a lender's
+  offer that India day (`LenderApplication.appliedAt`, plus Yubi `PartnerReferral.appliedAt`), once per day; box = once over the range
+  (`appliedOffers` in `/dashboard/people-daily`). Got offers / No offers % still use the checked people (`totals.applied`, not shown). All
+  dates = 347 on the 2 Dec copy vs 339 Tapped Apply + Applied cards: 8 people went to Yubi and Yubi has reported no outcome, so their status is still "No offers".
+- **Daily activity: Today / Yesterday chips (2026-12-02).** `days=1` = today, `day=yesterday` = the India day before (worked out on the
+  server, `dailyWindow`). A one-day range comes back per HOUR (`hourly: true`, points `YYYY-MM-DDTHH:00`, India time; today stops at the
+  current hour) and the graph's scale rounds to 10s. The boxes still count each person once over the day.
+- **Daily activity: "joined earlier" tag (owner, 2026-12-02).** Applied to offers / Got offers / No offers carry a small grey tag
+  "↺ N joined earlier" = people in that box who were already customers before the range started (came back in it), so the boxes do not
+  look like they should add up to Users (1 Dec: 157 users; 165 checked, 39 of them older). `totals.earlier` in `/dashboard/people-daily`;
+  hidden when 0 (always 0 for "All dates"). Users never has one.
+- **Daily activity: "Not checked yet" and "Check failed" boxes + a reconciliation line (owner, 2026-12-02).** Both hidden until clicked.
+  Not checked yet = the range's NEW users whose status is before the eligibility check (`NOT_CHECKED_STATUSES`; line by the day they
+  joined). Check failed = people who checked in the range whose status is `offers_failed` / `checking_offers` (`CHECK_FAILED_STATUSES`;
+  carries the "joined earlier" tag). Under the boxes, one line places every new user (`newUsers`, `newUserPlace` in `dashboardGraphs.ts`,
+  tested): got offers · no offers · check failed · not checked yet · checked after this period (counted in the next) · deleted/do-not-contact.
+  1 Dec: 2 · 122 · 2 · 29 · 2 = 157.
+- **Daily activity box order and defaults (owner, 2026-12-02, final):** Users, Not checked yet, Applied to offers, Got offers, No offers,
+  Check failed. The graph opens with Users, Got offers and No offers; the other three are hidden until clicked.
+
+## Support phone number: one setting, `SUPPORT_PHONE` (owner, 2026-12-02)
+
+The support number (`+91 80654 81266`) is set ONLY in the server env `SUPPORT_PHONE` and is written in no source file. `server/src/lib/supportContact.ts`
+(pure, tested) tidies it into `{ display: "+91 80654 81266", tel: "+918065481266" }`; `GET /api/config/features` returns it as `supportPhone` (null when unset).
+- **Website:** `lib/supportContact.ts` (`useSupportPhone`, fetched once per page load). `/account/support` "Call us" row and the Compliance page's
+  grievance phone line (`components/site/SupportPhoneLine.tsx`) show it as a tap-to-call link, and show NOTHING when the server gives none.
+- **App:** `state.supportPhone` (from `api.features()` at launch); the Help screen's Call row shows it and opens the dialler, hidden when none. Needs an app release.
+- **Emails:** `supportPhone()` is ready for the email header; the new email design is not applied yet (waiting for the owner's OK).
+- Removed placeholders: `1800-123-4567` (website Support), `1800-000-0000` (Compliance), `1800-SWIFT-LOAN` (app). The words "toll-free" went with them: the real number is not toll-free.
+- Set it on dev and prod in `~/secrets/server.env` (no quotes, no spaces: `SUPPORT_PHONE=+918065481266`); until then no phone line shows anywhere.
+- Still wrong and NOT changed: the app Help screen's email `care@swiftloan.com` and office "Mumbai, India" (`src/i18n/strings.ts`).
+
+- **Amount requested = each person once at their LATEST request (owner, 2026-12-02, final).** One rule, `lib/amountRequested.ts
+  sumRequestedAmount`, used by the Dashboard card and the Slack message (total and period); drafts / PAN-pending are not requests.
+  Highest (₹46.32 Cr on the 2 Dec copy, 73 people at the ₹15 lakh maximum) and lowest (₹28.83 Cr) were tried the same day and dropped.
+
+## Email: the one design, optional verification, and emails written in admin (2026-12-02)
+
+- **One design for every email (`server/src/lib/mailLayout.ts`, tested):** white card, thin border and soft shadow; logo (`<WEBSITE_URL>/icon.png`, never
+  localhost) + "SwiftLoan" top-left; "Support", the sending address and `SUPPORT_PHONE` top-right; body; office address at the bottom (`OFFICE_ADDRESS`,
+  env `SUPPORT_ADDRESS` replaces it). The six ticket emails, the verification code email and the admin-written email all use it. Gmail drops the shadow.
+  The round sender picture in Gmail is the Google account's profile photo, not something the email sets.
+- **Customer emails today:** only support tickets (we got it / reply / reply + resolved / resolved, plus "send again"), the verification code, and an
+  email an admin writes by hand. Nothing else emails a customer. Ticket emails do NOT need a verified address (owner, 2026-12-02).
+- **Optional email verification.** `POST /api/users/me/email/verify/request {email?}` (saves a typed address as unverified, emails a 6-digit code valid
+  10 min; 3 per 10 min, 10 per day) and `…/confirm {code}` (5 wrong tries kill the code) set `User.emailVerified`. Table `EmailVerification` (migration
+  `20261202130000_email_verification`, additive; code stored hashed; apply with `prisma migrate deploy` with the code). Every writer of `User.email` goes
+  through `emailChangePatch`: a changed address is unverified again. Rules `lib/emailVerification.ts`, DB `emailVerificationDb.ts`, routes
+  `modules/emailVerify.routes.ts`. Screens: website `/account/profile` (`components/account/EmailVerify.tsx`) and the app Profile
+  (`src/components/EmailVerifyModal.tsx`; needs an app release). It is never required and never nagged.
+- **Emails our team writes (verified addresses only).** `GET /api/admin/email/customers/:customerId` → `{email, verified, canSend, reason}`;
+  `POST …/send {subject, body}` (admin / super admin; 20 per admin per 10 min, 5 per customer per day; refused for no account, no email, not verified,
+  mail not set up, do-not-contact). Rules `lib/adminEmail.ts`, DB `adminEmailDb.ts`, routes `modules/adminEmail.routes.ts`. Each one is a
+  `MessageDelivery` row (channel `email`, kind `admin_email`), so it shows in Admin → Alerts and the customer's Alerts tab as type **Email**
+  (outcome `sent`/`failed`: a mail server reports nothing after accepting). `/api/admin/messages` reads only WhatsApp and SMS rows.
+- **Email to a TYPED address (owner, 2026-12-02).** The Email tab's "Send it to" switch: *Customer picked above* (verified address only) or
+  *Type an email address* (address + optional name; no customer and no verification needed). `POST /api/admin/email/direct/send {email, name?, subject,
+  body}` (`sendTypedEmail` in `adminEmailDb.ts`): refused only when mail is not set up or the address belongs to a do-not-contact customer; 5 per address
+  per day, 20 per admin per 10 min; its footer says "from SwiftLoan Support… if it was not meant for you, please ignore it" (never "you verified").
+  Recorded like the others (`meta.typed`), and on the owner's Alerts tab when the address matches an account. `GET /api/admin/email/status` → `{mailConfigured}`.
+  When a picked customer cannot be emailed, the reason shows at the TOP of the form with a "Type an email address instead" link that fills in their address.
+- **Admin screens.** Send Notification (`/notify`) is one customer picker + tabs kept as `?tab=`: WhatsApp or SMS, WhatsApp, SMS, **Email** (subject,
+  message, preview, confirm). Customer page → Alerts tab has an **Email** chip and button (`components/email/EmailCompose.tsx`); the other four buttons'
+  rules are unchanged. "This number is not on the test list" = a test-number list is saved in Admin → Timings (`install.allowedNumbers` /
+  `calls.allowedNumbers`); emptying it also lets the AUTOMATIC messages go to everyone, so it was left alone.
+- One support mailbox sends about 2,000 mails a day: codes, tickets and hand-written emails fit; bulk notifications would need a sending service.
+- Tests: `server/src/lib/{mailLayout,emailVerification,adminEmail,alerts}.test.ts`, `cd server && bash scripts/journey/run-email-verify.sh` (50 checks,
+  throwaway DB, fake mail server), `admin/src/lib/notify.test.ts`, `website-next/src/lib/emailVerify.test.ts`, `__tests__/emailVerify.test.tsx`.
+  NOT seen in a browser or on a phone yet (another session's admin dev server was using `admin/.next` on 2026-12-02).
+
 
 ## WhatsApp cut down to two things (owner, 2026-12-02)
 

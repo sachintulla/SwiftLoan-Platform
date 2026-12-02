@@ -285,6 +285,7 @@ const GATE_ACTIONS: Record<string, string> = {
   'confirm-loan': 'confirming the loan with the lender',
   'verify-pan': 'a soft credit check using their PAN',
   'submit-ticket': 'raising a support ticket',
+  'send-ticket-message': 'sending a message to the support team on their ticket',
   'skip-step': 'skipping the optional step',
 };
 

@@ -18,6 +18,8 @@ import {
   repeatNote, sectionLabel, successText, timeAgoText,
   type ButtonState, type OutreachChannel, type OutreachOptions,
 } from '@/lib/outreach';
+import { EmailComposeDialog, useEmailInfo } from '@/components/email/EmailCompose';
+import { emailButtonState } from '@/lib/notify';
 
 /* ───────────────────────────── icons ───────────────────────────── */
 
@@ -31,6 +33,16 @@ const ICON_PATHS: Record<OutreachChannel, string[]> = {
 const CHANNEL_COLOUR: Record<OutreachChannel, string> = {
   whatsapp: 'var(--so-whatsapp)', sms: 'var(--so-sms)', call: 'var(--so-voice)', push: 'var(--so-push)',
 };
+
+/** The envelope for the Email button: same box and stroke as the channel icons. */
+function EmailIcon() {
+  return (
+    <svg className="adm-send-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false" style={{ color: 'var(--brand)' }}>
+      <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+      <path d="M3.5 6.5 12 13l8.5-6.5" />
+    </svg>
+  );
+}
 
 function ChannelIcon({ channel }: { channel: OutreachChannel }) {
   return (
@@ -47,7 +59,7 @@ export interface SendActionsProps {
   customerName?: string | null;
   /** The customer's current journey stage key (for example kyc_started). */
   stage?: string | null;
-  /** `bar` = the four buttons only (the customer page's Alerts tab, which lists what was sent right below them). */
+  /** `bar` = the buttons only, plus Email (the customer page's Alerts tab, which lists what was sent right below them). */
   variant?: 'panel' | 'compact' | 'bar';
   /** A reason to disable every button, shown as visible text. */
   disabledReason?: string | null;
@@ -325,6 +337,27 @@ function Panel(props: SendActionsProps) {
   const flow = useSendFlow(props, options, loadOptions, afterSend);
   const lastRequested = useRef<OutreachChannel | null>(null);
 
+  // The Alerts tab shows the buttons only: no help text and no "Recent messages" (the tab's own table is that list).
+  const bare = props.variant === 'bar';
+  // Email (the Alerts tab only). Its rule is the server's own answer for this customer, separate from the four above.
+  const email = useEmailInfo(bare ? customerId : null);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [emailResult, setEmailResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const emailState = emailButtonState({ role, info: email.info, failed: email.failed });
+  const { onDone } = props;
+  const refreshEmail = email.refresh;
+  const emailSent = useCallback((text: string) => {
+    setEmailOpen(false);
+    setEmailResult({ ok: true, text });
+    void refreshEmail();
+    onDone?.();
+  }, [refreshEmail, onDone]);
+  useEffect(() => {
+    if (!emailResult) return;
+    const t = setTimeout(() => setEmailResult(null), RESULT_MS);
+    return () => clearTimeout(t);
+  }, [emailResult]);
+
   const stageKey = options?.customer.currentStage ?? stage ?? null;
   const finished = options ? options.terminal : isFinishedStage(stageKey);
   const hasCallSteps = !!(stageKey && STAGE_CALL_STEPS[stageKey]);
@@ -341,8 +374,6 @@ function Panel(props: SendActionsProps) {
 
   const recent = options?.recent ?? [];
   const shown = showAll ? recent : recent.slice(0, 5);
-  // The Alerts tab shows the buttons only: no help text and no "Recent messages" (the tab's own table is that list).
-  const bare = props.variant === 'bar';
 
   return (
     <div className={`so adm-send${bare ? ' adm-send-bar' : ''}`}>
@@ -379,7 +410,7 @@ function Panel(props: SendActionsProps) {
                 className="btn adm-send-btn"
                 disabled={st.disabled || flow.busy?.channel === ch}
                 aria-busy={isBusy}
-                onClick={() => { lastRequested.current = ch; void flow.request(ch); }}
+                onClick={() => { lastRequested.current = ch; setEmailResult(null); void flow.request(ch); }}
               >
                 <ChannelIcon channel={ch} />
                 <span>{isBusy ? (flow.busy?.kind === 'sending' ? 'Sending...' : 'Checking...') : CHANNEL_LABEL[ch]}</span>
@@ -389,11 +420,21 @@ function Panel(props: SendActionsProps) {
             </div>
           );
         })}
+        {bare && customerId && (
+          <div className="adm-send-cell">
+            <button type="button" className="btn adm-send-btn" disabled={emailState.disabled} onClick={() => { setEmailResult(null); setEmailOpen(true); }}>
+              <EmailIcon />
+              <span>Email</span>
+            </button>
+            {emailState.disabled && <span className="adm-send-note">{emailState.note}</span>}
+          </div>
+        )}
       </div>
 
       {/* Always in the page, so a screen reader announces the text when it appears. */}
-      <div className={`so-msg adm-send-result${flow.result ? (flow.result.ok ? ' ok' : ' err') : ''}`} role="status" aria-live="polite">
-        {flow.result && (
+      <div className={`so-msg adm-send-result${emailResult ? (emailResult.ok ? ' ok' : ' err') : flow.result ? (flow.result.ok ? ' ok' : ' err') : ''}`} role="status" aria-live="polite">
+        {emailResult && <span>{emailResult.text}</span>}
+        {!emailResult && flow.result && (
           <>
             <span>{flow.result.text}</span>
             {!flow.result.ok && !finished && (
@@ -446,6 +487,9 @@ function Panel(props: SendActionsProps) {
 
       {flow.pending && (
         <SendDialog pending={flow.pending} busy={!!flow.busy && flow.busy.kind === 'sending'} onConfirm={flow.confirm} onCancel={flow.cancel} />
+      )}
+      {emailOpen && customerId && email.info?.canSend && (
+        <EmailComposeDialog customerId={customerId} info={email.info} onSent={emailSent} onClose={() => setEmailOpen(false)} />
       )}
     </div>
   );

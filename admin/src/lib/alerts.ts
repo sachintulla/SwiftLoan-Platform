@@ -2,7 +2,7 @@
 // tested without a browser (alerts.test.ts). The server decides everything about a row (lib/alerts.ts there); this
 // file only asks for rows and words them.
 
-export type AlertType = 'whatsapp' | 'sms' | 'push' | 'call';
+export type AlertType = 'whatsapp' | 'sms' | 'push' | 'email' | 'call';
 export type AlertOutcome = 'success' | 'sent' | 'not_answered' | 'failed' | 'pending';
 export type AlertPeriod = 'all' | 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 
@@ -10,6 +10,7 @@ export const ALERT_TYPES: { key: AlertType; label: string; plural: string }[] = 
   { key: 'whatsapp', label: 'WhatsApp', plural: 'WhatsApp' },
   { key: 'sms', label: 'SMS', plural: 'SMS' },
   { key: 'push', label: 'Push', plural: 'Push' },
+  { key: 'email', label: 'Email', plural: 'Email' },
   { key: 'call', label: 'Call', plural: 'Calls' },
 ];
 
@@ -36,7 +37,22 @@ export interface AlertRow {
   durationSec: number | null;
 }
 
-export type AlertCounts = Record<AlertType, Record<AlertOutcome, number> & { total: number }>;
+export type AlertTypeCounts = Record<AlertOutcome, number> & { total: number };
+/** A type the server does not report yet (an older server has no `email`) is simply missing: read it with countsFor. */
+export type AlertCounts = Partial<Record<AlertType, AlertTypeCounts>>;
+
+const NO_COUNTS: AlertTypeCounts = { total: 0, success: 0, sent: 0, not_answered: 0, failed: 0, pending: 0 };
+
+/** One type's counts. Undefined while the summary is loading; zeros when the summary has no entry for the type. */
+export function countsFor(counts: AlertCounts | undefined, type: AlertType): AlertTypeCounts | undefined {
+  if (!counts) return undefined;
+  const c = counts[type];
+  if (!c) return { ...NO_COUNTS };
+  return {
+    total: c.total || 0, success: c.success || 0, sent: c.sent || 0,
+    not_answered: c.not_answered || 0, failed: c.failed || 0, pending: c.pending || 0,
+  };
+}
 
 export interface AlertDetail {
   id: string;
@@ -51,6 +67,9 @@ export interface AlertDetail {
   sentBecause: string | null;
   text: string | null;
   template: string | null;
+  /** Email only, when the server sends them: the address it went to and the subject (else the row's name is the subject). */
+  to?: string | null;
+  subject?: string | null;
   call: null | { durationSec: number | null; result: string | null; summary: string | null; recordingUrl: string | null; transcript: unknown };
 }
 
@@ -175,14 +194,20 @@ export function countsLine(type: AlertType, c: Record<AlertOutcome, number> | un
 }
 
 /** Every type added up, for the customer page's tile. */
-export function totalCounts(counts: AlertCounts | undefined): Record<AlertOutcome, number> & { total: number } {
+export function totalCounts(counts: AlertCounts | undefined): AlertTypeCounts {
   const out = { total: 0, success: 0, sent: 0, not_answered: 0, failed: 0, pending: 0 };
   if (!counts) return out;
   for (const t of ALERT_TYPES) {
-    const c = counts[t.key];
+    const c = countsFor(counts, t.key);
     if (!c) continue;
     out.total += c.total; out.success += c.success; out.sent += c.sent;
     out.not_answered += c.not_answered; out.failed += c.failed; out.pending += c.pending;
   }
   return out;
+}
+
+/** What an email alert shows in its detail: who it went to and the subject. Null for every other type. */
+export function emailFacts(d: Pick<AlertDetail, 'type' | 'name' | 'to' | 'subject'>): { to: string | null; subject: string } | null {
+  if (d.type !== 'email') return null;
+  return { to: (d.to ?? '').trim() || null, subject: (d.subject ?? '').trim() || d.name };
 }

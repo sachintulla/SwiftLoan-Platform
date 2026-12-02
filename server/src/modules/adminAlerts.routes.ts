@@ -1,5 +1,5 @@
 /**
- * Admin "Alerts": everything sent to customers (WhatsApp, SMS, push, calls) as one short list. Mounted at
+ * Admin "Alerts": everything sent to customers (WhatsApp, SMS, push, calls, emails from our team) as one short list. Mounted at
  * /api/admin/alerts. Rules: lib/alerts.ts; the single query behind the list and the counts: lib/alertsDb.ts.
  * It replaces the separate Messages and Calls pages; a row's details (message text, delivery times, call transcript
  * and recording) come from GET /:type/:id.
@@ -65,6 +65,8 @@ interface Detail {
   template: string | null;
   /** Calls only. */
   call: null | { durationSec: number | null; result: string | null; summary: string | null; recordingUrl: string | null; transcript: unknown };
+  /** Emails only: the address it went to, the subject, and the admin who wrote it. `text` is the message. */
+  email?: null | { to: string | null; subject: string | null; sentBy: string | null };
 }
 
 async function customerFor(customerId: string | null, phone: string | null) {
@@ -87,12 +89,13 @@ adminAlertsRouter.get('/:type/:id', ah(async (req, res) => {
   const { type, id } = req.params;
   if (!isAlertType(type)) throw new HttpError(404, 'Alert not found');
 
-  if (type === 'whatsapp' || type === 'sms') {
+  if (type === 'whatsapp' || type === 'sms' || type === 'email') {
     const row = await prisma.messageDelivery.findUnique({ where: { id } });
     if (!row || row.channel !== type || row.kind === 'unparsed') throw new HttpError(404, 'Alert not found');
     const m = (await enrichMessages([row]))[0];
     const outcome: AlertOutcome = row.status === 'delivered' || row.status === 'read' ? 'success' : row.status === 'failed' ? 'failed' : 'sent';
     const trigger = m.trigger as { by?: string; stage?: string } | null;
+    const mailMeta = (row.meta && typeof row.meta === 'object' ? row.meta : {}) as { to?: string };
     const detail: Detail = {
       id, type, typeLabel: ALERT_TYPE_LABEL[type],
       name: alertName(type, { template: row.template, kind: row.kind }),
@@ -107,8 +110,10 @@ adminAlertsRouter.get('/:type/:id', ah(async (req, res) => {
       ],
       sentBecause: trigger?.by ? [trigger.by, trigger.stage].filter(Boolean).join(' · ') : null,
       text: m.text,
-      template: row.template,
+      // An email has no template: its `template` column holds the subject, which is already the alert's name.
+      template: type === 'email' ? null : row.template,
       call: null,
+      email: type === 'email' ? { to: mailMeta.to ?? null, subject: row.template, sentBy: trigger?.by?.replace(/^Sent by /, '') || null } : null,
     };
     return ok(res, detail, 'Alert');
   }

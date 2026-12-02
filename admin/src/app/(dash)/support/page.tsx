@@ -11,15 +11,27 @@ import { useDebounced } from '@/lib/hooks';
 type Status = 'open' | 'in_progress' | 'resolved';
 interface Ticket {
   id: string; ref: string; ticketNo: number; type: 'query' | 'grievance'; category: string; categoryLabel: string;
-  subject: string; body: string | null; status: Status; adminNote: string | null; applicationId: string | null;
+  subject: string; body: string | null; status: Status; applicationId: string | null;
   createdAt: string; updatedAt: string; resolvedAt: string | null; emailSentAt: string | null; emailError: string | null;
+  /** Where our replies are emailed; null = the customer sees them on their Support page only. */
+  contactEmail: string | null; source: string | null;
+  ackEmailSentAt: string | null; ackEmailError: string | null;
+  /** The customer wrote last (or nobody has answered yet) on an unresolved ticket. */
+  awaitingReply: boolean;
   user: { id: string; fullName: string | null; phone: string; email: string | null; createdAt?: string };
 }
+interface Message {
+  id: string; author: 'customer' | 'team' | 'system'; channel: string; body: string; createdAt: string;
+  adminName: string | null; emailTo: string | null; emailSentAt: string | null; emailError: string | null;
+}
+/** What the server says happened to the customer's email after a reply or a status change. */
+interface MailOutcome { hasEmail: boolean; sent: boolean; to: string | null; reason?: string }
 interface Detail extends Ticket {
+  messages: Message[];
   application: { id: string; ref: string; amount: number; status: string; tenureMonths: number; createdAt: string } | null;
   otherTickets: { id: string; ref: string; categoryLabel: string; subject: string; status: Status; createdAt: string }[];
 }
-interface Summary { open: number; in_progress: number; resolved: number; total: number; needsAction: number; grievancesOpen: number; mailConfigured: boolean }
+interface Summary { open: number; in_progress: number; resolved: number; total: number; needsAction: number; grievancesOpen: number; awaitingReply: number; mailConfigured: boolean }
 
 const STATUS_FILTERS = [
   { key: '', label: 'All' },
@@ -46,11 +58,12 @@ function SupportDesk() {
 
   const [status, setStatus] = useState('');
   const [type, setType] = useState('');
+  const [awaiting, setAwaiting] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const dSearch = useDebounced(search, 300);
 
-  const qs = new URLSearchParams({ page: String(page), pageSize: '20', ...(status ? { status } : {}), ...(type ? { type } : {}), ...(dSearch ? { search: dSearch } : {}) });
+  const qs = new URLSearchParams({ page: String(page), pageSize: '20', ...(status ? { status } : {}), ...(type ? { type } : {}), ...(awaiting ? { awaiting: '1' } : {}), ...(dSearch ? { search: dSearch } : {}) });
   const { data, isLoading, mutate } = useSWR(`/api/admin/support?${qs.toString()}`, swrFetcher, { refreshInterval: 15000 });
   const { data: sumRes, mutate: mutateSummary } = useSWR('/api/admin/support/summary', swrFetcher, { refreshInterval: 15000 });
   const rows = (data?.data ?? []) as Ticket[];
@@ -63,17 +76,18 @@ function SupportDesk() {
   return (
     <div className="page">
       <h1 className="page-title">Support Tickets</h1>
-      <p className="page-sub">Requests and grievances raised by customers from the website and app. Click a ticket to reply or change its status.</p>
+      <p className="page-sub">Requests and grievances raised by customers from the website and app. Click a ticket to read the conversation, reply or change its status. A reply is shown on the customer&apos;s Support page and emailed to them when the ticket has an email address.</p>
 
       {sum && !sum.mailConfigured && (
         <div style={{ marginBottom: 14 }}>
           <Callout tone="amber" icon="✉">
-            Email notifications are not configured on the server (set <span className="mono">SMTP_HOST</span>, <span className="mono">MAIL_FROM</span> and <span className="mono">SUPPORT_NOTIFY_TO</span>). Tickets are still saved here — you just won&apos;t get an email for new ones.
+            Email is not set up on the server (<span className="mono">SMTP_HOST</span>, <span className="mono">MAIL_FROM</span>, <span className="mono">SUPPORT_NOTIFY_TO</span>). Tickets and replies are still saved, and customers still see replies on their Support page, but no email goes out: not to the team for a new ticket, and not to the customer for a reply.
           </Callout>
         </div>
       )}
 
       <div className="row wrap" style={{ gap: 12, marginBottom: 14 }}>
+        <Tile label="Waiting for our reply" value={sum?.awaitingReply} tone="red" />
         <Tile label="Needs action" value={sum?.needsAction} tone="amber" />
         <Tile label="Open" value={sum?.open} tone="amber" />
         <Tile label="In progress" value={sum?.in_progress} tone="blue" />
@@ -86,14 +100,15 @@ function SupportDesk() {
           <div className="row wrap" style={{ gap: 14 }}>
             <FilterChips options={STATUS_FILTERS as unknown as { key: string; label: string }[]} value={status} onChange={(v) => { setStatus(v); setPage(1); }} />
             <FilterChips options={TYPE_FILTERS as unknown as { key: string; label: string }[]} value={type} onChange={(v) => { setType(v); setPage(1); }} />
+            <button className={`chip-filter ${awaiting ? 'active' : ''}`} aria-pressed={awaiting} onClick={() => { setAwaiting(!awaiting); setPage(1); }}>Waiting for our reply</button>
           </div>
-          <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Ticket #, name, phone, subject…" />
+          <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Ticket #, name, phone, email, subject…" />
         </div>
 
         {isLoading ? <TableSkeleton /> : rows.length === 0 ? <Empty label="No tickets match" /> : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>Ticket</th><th>Customer</th><th>Category</th><th>Subject</th><th>Status</th><th>Mail</th><th>Raised</th></tr></thead>
+              <thead><tr><th>Ticket</th><th>Customer</th><th>Category</th><th>Subject</th><th>Status</th><th>Team mail</th><th>Raised</th></tr></thead>
               <tbody>
                 {rows.map((t) => (
                   <tr key={t.id} onClick={() => open(t.id)} style={t.id === selectedId ? { background: 'var(--teal-bg)' } : undefined}>
@@ -101,7 +116,7 @@ function SupportDesk() {
                     <td>{t.user.fullName || '—'}<div className="muted mono" style={{ fontSize: 11.5 }}>+91 {t.user.phone}</div></td>
                     <td>{t.categoryLabel.split(' (')[0]}</td>
                     <td style={{ maxWidth: 320 }}><div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.subject}</div></td>
-                    <td><StatusBadge status={t.status} label={STATUS_LABEL[t.status]} /></td>
+                    <td><StatusBadge status={t.status} label={STATUS_LABEL[t.status]} />{t.awaitingReply && <div style={{ fontSize: 11.5, color: 'var(--red)', marginTop: 3 }}>Waiting for our reply</div>}</td>
                     <td>{t.emailSentAt ? <span className="muted" title={`Emailed ${timeAgo(t.emailSentAt)}`}>✓ sent</span> : <span style={{ color: 'var(--amber)' }} title={t.emailError ?? 'Not emailed'}>not sent</span>}</td>
                     <td className="muted" title={dateStr(t.createdAt)}>{timeAgo(t.createdAt)}</td>
                   </tr>
@@ -127,41 +142,64 @@ function Tile({ label, value, tone }: { label: string; value: number | undefined
   );
 }
 
+/** One line for the desk about what happened to the customer's email. */
+function mailLine(e: MailOutcome | null | undefined): string {
+  if (!e) return '';
+  if (!e.hasEmail) return ' This ticket has no email address, so nothing was emailed.';
+  if (e.sent) return ` Emailed to ${e.to}.`;
+  return ` The email was NOT sent: ${e.reason ?? 'unknown error'}.`;
+}
+
 function TicketPanel({ id, onClose, onChanged, onOpen }: { id: string; onClose: () => void; onChanged: () => void; onOpen: (id: string) => void }) {
-  const { data, isLoading, error, mutate } = useSWR(`/api/admin/support/${id}`, swrFetcher);
+  // Refreshed while open, so a customer's new message shows without closing the panel.
+  const { data, isLoading, error, mutate } = useSWR(`/api/admin/support/${id}`, swrFetcher, { refreshInterval: 15000 });
   const t = data?.data as Detail | undefined;
-  const [note, setNote] = useState('');
+  const [reply, setReply] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'green' | 'red'; text: string } | null>(null);
 
-  useEffect(() => { if (t) setNote(t.adminNote ?? ''); }, [t?.id, t?.adminNote]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  async function patch(body: { status?: Status; adminNote?: string | null }, label: string) {
+  /** Run one action; `done` turns the server's answer into the line shown to the admin. */
+  async function act(label: string, path: string, method: 'POST' | 'PATCH', body: unknown, done: (data: unknown) => { tone: 'green' | 'red'; text: string }) {
     setBusy(label); setMsg(null);
     try {
-      await apiFetch(`/api/admin/support/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
-      await mutate(); onChanged();
-      setMsg({ tone: 'green', text: label === 'note' ? 'Reply saved — the customer can see it on their Support page.' : 'Status updated.' });
-    } catch (e) { setMsg({ tone: 'red', text: (e as Error).message || 'Update failed' }); }
-    finally { setBusy(null); }
+      const res = await apiFetch(`/api/admin/support/${id}${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      setMsg(done((res as { data?: unknown })?.data));
+      return true;
+    } catch (e) {
+      setMsg({ tone: 'red', text: (e as Error).message || 'That did not work' });
+      return false;
+    } finally {
+      await mutate(); onChanged(); setBusy(null);
+    }
   }
 
-  async function resend() {
-    setBusy('mail'); setMsg(null);
-    try {
-      await apiFetch(`/api/admin/support/${id}/resend-email`, { method: 'POST' });
-      await mutate(); onChanged();
-      setMsg({ tone: 'green', text: 'Notification email sent.' });
-    } catch (e) { await mutate(); onChanged(); setMsg({ tone: 'red', text: (e as Error).message || 'Email failed' }); }
-    finally { setBusy(null); }
+  const setStatus = (status: Status) => act(status, '', 'PATCH', { status }, (d) => {
+    const e = (d as { email?: MailOutcome | null })?.email;
+    return { tone: e && e.hasEmail && !e.sent ? 'red' : 'green', text: `Status updated.${status === 'resolved' ? mailLine(e) : ''}` };
+  });
+
+  async function sendReply(resolve: boolean) {
+    const ok = await act(resolve ? 'reply-resolve' : 'reply', '/reply', 'POST', { body: reply.trim(), resolve }, (d) => {
+      const e = (d as { email?: MailOutcome })?.email;
+      return {
+        tone: e && e.hasEmail && !e.sent ? 'red' : 'green',
+        text: `Reply saved${resolve ? ' and ticket resolved' : ''}. The customer can see it on their Support page.${mailLine(e)}`,
+      };
+    });
+    if (ok) setReply('');
   }
 
-  const noteDirty = (note.trim() || null) !== (t?.adminNote ?? null);
+  const resendMessage = (messageId: string) => act(`m:${messageId}`, `/messages/${messageId}/resend`, 'POST', undefined, () => ({ tone: 'green', text: 'Email sent to the customer.' }));
+  const resendAck = () => act('ack', '/resend-ack', 'POST', undefined, () => ({ tone: 'green', text: 'Email sent to the customer.' }));
+  const resend = () => act('mail', '/resend-email', 'POST', undefined, () => ({ tone: 'green', text: 'Notification email sent to the support inbox.' }));
+
+  const canReply = reply.trim().length > 0 && busy === null;
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,32,0.45)', zIndex: 900, display: 'flex', justifyContent: 'flex-end' }} onClick={onClose}>
@@ -181,19 +219,59 @@ function TicketPanel({ id, onClose, onChanged, onOpen }: { id: string; onClose: 
           <>
             <div className="row wrap" style={{ gap: 8, margin: '12px 0 16px' }}>
               <StatusBadge status={t.status} label={STATUS_LABEL[t.status]} />
+              {t.awaitingReply && <span className="badge tone-red">Waiting for our reply</span>}
               {t.type === 'grievance' && <span className="badge tone-red">Grievance · reply within 24h</span>}
               <span className="badge tone-grey">{t.categoryLabel}</span>
-              <span className="muted" style={{ fontSize: 12 }}>Raised {dateTimeStr(t.createdAt)} · {timeAgo(t.createdAt)}</span>
+              <span className="muted" style={{ fontSize: 12 }}>Raised {dateTimeStr(t.createdAt)} · {timeAgo(t.createdAt)}{t.source ? ` · from the ${t.source}` : ''}</span>
             </div>
 
-            <Section title="Message">
-              <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: 13.5, background: 'var(--bg, #f6f8f8)', borderRadius: 10, padding: 14 }}>{t.body || <span className="muted">No message provided.</span>}</div>
+            <Section title="Conversation">
+              <Bubble who="Customer" when={t.createdAt} side="customer">{t.body || <span className="muted">No message provided.</span>}</Bubble>
+              {t.messages.map((m) => m.author === 'system' ? (
+                <div key={m.id} className="muted" style={{ fontSize: 12, textAlign: 'center', margin: '10px 0' }}>
+                  {m.body}{m.adminName ? ` · ${m.adminName}` : ''} · {dateTimeStr(m.createdAt)}
+                  {m.channel === 'system:resolved' && <MailState m={m} hasEmail={!!t.contactEmail} busy={busy} onResend={() => resendMessage(m.id)} />}
+                </div>
+              ) : (
+                <Bubble key={m.id} who={m.author === 'team' ? (m.adminName ? `SwiftLoan · ${m.adminName}` : 'SwiftLoan') : 'Customer'} when={m.createdAt} side={m.author}>
+                  {m.body}
+                  {m.author === 'team' && <MailState m={m} hasEmail={!!t.contactEmail} busy={busy} onResend={() => resendMessage(m.id)} />}
+                </Bubble>
+              ))}
+            </Section>
+
+            <Section title="Reply to customer">
+              <textarea className="input" rows={4} value={reply} maxLength={2000} onChange={(e) => setReply(e.target.value)} placeholder="Write your reply." style={{ resize: 'vertical', lineHeight: 1.5 }} />
+              <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                {t.contactEmail
+                  ? <>Shown on the customer&apos;s Support page and emailed to <strong>{t.contactEmail}</strong>.</>
+                  : <>Shown on the customer&apos;s Support page only: this ticket has no email address.</>}
+              </div>
+              <div className="row between wrap" style={{ marginTop: 8, gap: 8 }}>
+                <span className="muted" style={{ fontSize: 12 }}>{reply.length}/2000</span>
+                <div className="row" style={{ gap: 8 }}>
+                  <button className="btn" disabled={!canReply} onClick={() => sendReply(true)}>{busy === 'reply-resolve' ? 'Sending…' : 'Send and resolve'}</button>
+                  <button className="btn btn-primary" disabled={!canReply} onClick={() => sendReply(false)}>{busy === 'reply' ? 'Sending…' : 'Send reply'}</button>
+                </div>
+              </div>
+            </Section>
+
+            {msg && <div style={{ marginBottom: 14 }}><Callout tone={msg.tone === 'green' ? 'blue' : 'red'}>{msg.text}</Callout></div>}
+
+            <Section title="Status">
+              <div className="row wrap" style={{ gap: 8 }}>
+                {(['open', 'in_progress', 'resolved'] as Status[]).map((s) => (
+                  <button key={s} className={`chip-filter ${t.status === s ? 'active' : ''}`} disabled={busy !== null || t.status === s} onClick={() => setStatus(s)}>{STATUS_LABEL[s]}</button>
+                ))}
+              </div>
+              {t.resolvedAt && <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Resolved {dateTimeStr(t.resolvedAt)}</div>}
             </Section>
 
             <Section title="Customer">
               <KV k="Name" v={t.user.fullName || '—'} />
               <KV k="Mobile" v={<a href={`tel:+91${t.user.phone}`}>+91 {t.user.phone}</a>} />
-              <KV k="Email" v={t.user.email ? <a href={`mailto:${t.user.email}`}>{t.user.email}</a> : '—'} />
+              <KV k="Ticket email" v={t.contactEmail ? <a href={`mailto:${t.contactEmail}`}>{t.contactEmail}</a> : 'None given'} />
+              {t.user.email && t.user.email !== t.contactEmail && <KV k="Account email" v={t.user.email} />}
               <KV k="Profile" v={<Link href={`/users/${t.user.id}`}>Open user profile →</Link>} />
             </Section>
 
@@ -205,31 +283,21 @@ function TicketPanel({ id, onClose, onChanged, onOpen }: { id: string; onClose: 
               </Section>
             )}
 
-            <Section title="Status">
-              <div className="row wrap" style={{ gap: 8 }}>
-                {(['open', 'in_progress', 'resolved'] as Status[]).map((s) => (
-                  <button key={s} className={`chip-filter ${t.status === s ? 'active' : ''}`} disabled={busy !== null || t.status === s} onClick={() => patch({ status: s }, s)}>{STATUS_LABEL[s]}</button>
-                ))}
+            <Section title="Emails about this ticket">
+              <div className="row between" style={{ padding: '4px 0' }}>
+                {t.emailSentAt
+                  ? <span className="muted" style={{ fontSize: 13 }}>✓ New-ticket email sent to the support inbox {timeAgo(t.emailSentAt)}</span>
+                  : <span style={{ fontSize: 13, color: 'var(--amber)' }}>New-ticket email to the support inbox not sent{t.emailError ? `: ${t.emailError}` : ''}</span>}
+                <button className="btn" disabled={busy !== null} onClick={resend}>{busy === 'mail' ? 'Sending…' : t.emailSentAt ? 'Resend' : 'Send now'}</button>
               </div>
-              {t.resolvedAt && <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Resolved {dateTimeStr(t.resolvedAt)}</div>}
-            </Section>
-
-            <Section title="Reply to customer">
-              <textarea className="input" rows={4} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="Write an update — the customer sees this under their ticket on the Support page." style={{ resize: 'vertical', lineHeight: 1.5 }} />
-              <div className="row between" style={{ marginTop: 8 }}>
-                <span className="muted" style={{ fontSize: 12 }}>{note.length}/2000</span>
-                <button className="btn btn-primary" disabled={!noteDirty || busy !== null} onClick={() => patch({ adminNote: note.trim() || null }, 'note')}>{busy === 'note' ? 'Saving…' : 'Save reply'}</button>
+              <div className="row between" style={{ padding: '4px 0' }}>
+                {!t.contactEmail
+                  ? <span className="muted" style={{ fontSize: 13 }}>No &quot;we got your ticket&quot; email: the customer gave no email address</span>
+                  : t.ackEmailSentAt
+                    ? <span className="muted" style={{ fontSize: 13 }}>✓ &quot;We got your ticket&quot; email sent to the customer {timeAgo(t.ackEmailSentAt)}</span>
+                    : <span style={{ fontSize: 13, color: 'var(--amber)' }}>&quot;We got your ticket&quot; email to the customer not sent{t.ackEmailError ? `: ${t.ackEmailError}` : ''}</span>}
+                {t.contactEmail && <button className="btn" disabled={busy !== null} onClick={resendAck}>{busy === 'ack' ? 'Sending…' : t.ackEmailSentAt ? 'Resend' : 'Send now'}</button>}
               </div>
-            </Section>
-
-            {msg && <div style={{ marginBottom: 14 }}><Callout tone={msg.tone === 'green' ? 'blue' : 'red'}>{msg.text}</Callout></div>}
-
-            <Section title="Notification email">
-              {t.emailSentAt ? (
-                <div className="row between"><span className="muted" style={{ fontSize: 13 }}>✓ Sent to the support inbox {timeAgo(t.emailSentAt)}</span><button className="btn" disabled={busy !== null} onClick={resend}>{busy === 'mail' ? 'Sending…' : 'Resend'}</button></div>
-              ) : (
-                <div className="row between"><span style={{ fontSize: 13, color: 'var(--amber)' }}>Not sent{t.emailError ? ` — ${t.emailError}` : ''}</span><button className="btn" disabled={busy !== null} onClick={resend}>{busy === 'mail' ? 'Sending…' : 'Send now'}</button></div>
-              )}
             </Section>
 
             {t.otherTickets.length > 0 && (
@@ -245,6 +313,36 @@ function TicketPanel({ id, onClose, onChanged, onOpen }: { id: string; onClose: 
           </>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** One message of the conversation: the customer's on the left, ours on the right in teal. */
+function Bubble({ who, when, side, children }: { who: string; when: string; side: 'customer' | 'team'; children: React.ReactNode }) {
+  const ours = side === 'team';
+  return (
+    <div style={{ display: 'flex', justifyContent: ours ? 'flex-end' : 'flex-start', marginBottom: 10 }}>
+      <div style={{ maxWidth: '88%', background: ours ? 'var(--teal-bg)' : 'var(--bg, #f6f8f8)', borderRadius: 10, padding: '10px 14px' }}>
+        <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}><strong>{who}</strong> · {dateTimeStr(when)}</div>
+        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: 13.5, overflowWrap: 'anywhere' }}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Under one of our messages: whether the customer's email copy went out, with a way to send it again. */
+function MailState({ m, hasEmail, busy, onResend }: { m: Message; hasEmail: boolean; busy: string | null; onResend: () => void }) {
+  const sending = busy === `m:${m.id}`;
+  const again = <button className="btn" style={{ marginLeft: 8, padding: '2px 8px', fontSize: 11.5 }} disabled={busy !== null} onClick={onResend}>{sending ? 'Sending…' : m.emailSentAt ? 'Send again' : 'Send email'}</button>;
+  return (
+    <div style={{ fontSize: 11.5, marginTop: 6, whiteSpace: 'normal' }}>
+      {m.emailSentAt
+        ? <span className="muted">✓ Emailed to {m.emailTo} {timeAgo(m.emailSentAt)}{hasEmail && again}</span>
+        : m.emailError
+          ? <span style={{ color: 'var(--amber)' }}>Email not sent: {m.emailError}{hasEmail && again}</span>
+          : hasEmail
+            ? <span className="muted">Not emailed{again}</span>
+            : <span className="muted">Not emailed: no email address on this ticket</span>}
     </div>
   );
 }

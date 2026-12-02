@@ -137,6 +137,7 @@ model User {
   kyc          KycVerification[]
   consents     Consent[]
   otps         OtpToken[]
+  emailVerifications EmailVerification[]
   tickets      SupportTicket[]
   sessions     RefreshToken[]
   journeyReminders JourneyReminder[]
@@ -145,6 +146,17 @@ model User {
   lenderNudges LenderNudge[]
   appDropoffs AppDropoff[]
   mobilePrefill MobilePrefill?
+
+  // Rows in other tables that point at this account (real foreign keys since 2026-12-02).
+  customer         Customer?          @relation("customers")
+  convertedLeads   Lead[]             @relation("convertedLeads")
+  appDownloads     AppDownload[]      @relation("appDownloads")
+  trackingSessions Session[]          @relation("trackingSessions")
+  activityEvents   ActivityEvent[]    @relation("activityEvents")
+  onboardingSteps  OnboardingFunnel[] @relation("onboardingSteps")
+  partnerReferrals PartnerReferral[]  @relation("partnerReferrals")
+  revasureLeads    RevasureLead[]     @relation("revasureLeads")
+  panRecords       PanRecord[]        @relation("panRecords")
 }
 
 /// What Digitap "Mobile to Prefill" returned for this user's verified mobile number (lib/mobilePrefill.ts).
@@ -190,6 +202,25 @@ model OtpToken {
   createdAt DateTime @default(now())
 
   @@index([phone, consumed])
+}
+
+/// A 6-digit code emailed to prove an email address belongs to the account (optional for the customer;
+/// a verified address lets our team write to them from the admin dashboard). Only a hash of the code is kept.
+model EmailVerification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The address the code was sent to. A code only verifies this address.
+  email     String
+  codeHash  String
+  expiresAt DateTime
+  // Wrong tries so far; the code is dead at 5.
+  attempts  Int       @default(0)
+  // Set when the code verified the address, or when it was withdrawn (the mail could not be sent).
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model RefreshToken {
@@ -469,6 +500,7 @@ model PartnerReferral {
   id                   String   @id @default(uuid())
   applicationId        String // parent LoanApplication (plain FK, no relation)
   userId               String // SwiftLoan User.id
+  user                 User      @relation("partnerReferrals", fields: [userId], references: [id], onDelete: Cascade)
   provider             String   @default("ympl")
   // UUID we generate and send as clientReferralId — our idempotent handle on
   // the referral across create / auth-token / status calls.
@@ -507,6 +539,7 @@ model RevasureLead {
   id            String   @id @default(uuid())
   applicationId String // parent LoanApplication
   userId        String // SwiftLoan User.id
+  user          User     @relation("revasureLeads", fields: [userId], references: [id], onDelete: Cascade)
   provider      String   @default("revasure")
   // The source_lead_id we send (= application id) — Revasure dedupes on it, so
   // it's our idempotent handle; unique here too.
@@ -688,14 +721,58 @@ model SupportTicket {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @default(now()) @updatedAt
   resolvedAt DateTime?
-  // Internal note from the admin handling it; also shown to the user.
+  // The team's LATEST reply to the customer. Kept for older website builds; the whole
+  // conversation is in TicketMessage.
   adminNote String?
   // Notification email to the support team: when it went out, or why it didn't.
   emailSentAt DateTime?
   emailError  String?
+  // Where the customer wants our emails about this ticket (typed on the form, else the
+  // account's email). Not proven to be theirs: never send account details to it.
+  contactEmail   String?
+  // website | app: where it was raised. Null on tickets from before this column.
+  source         String?
+  // "We got your ticket" email to the customer: when it went out, or why it didn't.
+  ackEmailSentAt DateTime?
+  ackEmailError  String?
+  // Who wrote last and when, so the desk can list tickets waiting for our answer.
+  lastMessageAt  DateTime?
+  lastMessageBy  TicketMessageAuthor?
+
+  messages TicketMessage[]
 
   @@index([userId])
   @@index([status, createdAt])
+}
+
+enum TicketMessageAuthor {
+  customer
+  team
+  // A status change we recorded ourselves (e.g. "resolved"). Not shown to the customer.
+  system
+}
+
+/// One message in a ticket's conversation. The ticket's own `body` is the opening message;
+/// rows here are everything said after it.
+model TicketMessage {
+  id             String              @id @default(uuid())
+  ticketId       String
+  ticket         SupportTicket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author         TicketMessageAuthor
+  // website | app | admin | system (email is added when incoming mail is read)
+  channel        String
+  body           String
+  // The admin who wrote a team message. Never sent to the customer.
+  adminId        String?
+  // Copy of this message emailed to the customer: to whom, when, or why not.
+  emailTo        String?
+  emailSentAt    DateTime?
+  emailError     String?
+  // The Message-ID we gave that email, so a reply by email can be matched to the ticket.
+  emailMessageId String?
+  createdAt      DateTime            @default(now())
+
+  @@index([ticketId, createdAt])
 }
 
 // ─────────────────────── Audit (scalability) ───────────────────────
@@ -723,6 +800,7 @@ model AuditLog {
 model Session {
   id           String    @id @default(uuid())
   userId       String? // null = anonymous / pre-login session
+  user         User?     @relation("trackingSessions", fields: [userId], references: [id], onDelete: SetNull)
   deviceInfo   Json? // { platform, osVersion, model, appVersion, ... }
   startedAt    DateTime  @default(now())
   endedAt      DateTime?
@@ -740,6 +818,7 @@ model ActivityEvent {
   sessionId String?
   session   Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   userId    String?
+  user      User?    @relation("activityEvents", fields: [userId], references: [id], onDelete: SetNull)
   eventType String // navigation | action | funnel | system | error
   eventName String // snake_case, e.g. application_started, kyc_submitted
   screen    String? // route name the event fired on
@@ -764,6 +843,7 @@ enum StepStatus {
 model OnboardingFunnel {
   id           String     @id @default(uuid())
   userId       String? // null for anonymous onboarding
+  user         User?      @relation("onboardingSteps", fields: [userId], references: [id], onDelete: SetNull)
   sessionId    String?
   stepNumber   Int
   stepName     String // language | mobile | otp | permissions | aboutyou | home
@@ -815,6 +895,7 @@ model Lead {
   referrer        String?
   status          LeadStatus @default(new)
   convertedUserId String? // set when the lead becomes a real User
+  convertedUser   User?      @relation("convertedLeads", fields: [convertedUserId], references: [id], onDelete: SetNull)
   transcript      Json? // optional richer context (turns, fields captured)
   claimedAt       DateTime? // set when the app first resolves the token
   createdAt       DateTime   @default(now())
@@ -824,6 +905,7 @@ model Lead {
   @@index([source])
   @@index([createdAt])
   @@index([phone, createdAt])
+  @@index([convertedUserId])
 }
 
 // ─────────────────────── App downloads / attribution ───────────────────────
@@ -835,6 +917,7 @@ model AppDownload {
   campaignId    String?
   referrer      String?
   matchedUserId String? // filled when the install is attributed to a user
+  matchedUser   User?    @relation("appDownloads", fields: [matchedUserId], references: [id], onDelete: SetNull)
   contextLoaded Boolean  @default(false) // deferred deep-link context resolved on first open
   clickId       String? // AppClick this install was attributed to
   matchMethod   String? // play_referrer | clipboard | ip_window
@@ -858,6 +941,7 @@ model AppDownload {
   @@index([source])
   @@index([platform])
   @@index([installedAt])
+  @@index([matchedUserId])
 }
 
 // ─────────────────────── Admin users & notifications ───────────────────────
@@ -1024,6 +1108,7 @@ model Customer {
   /// Set once at creation and never overwritten: "where did they come from".
   firstSource    String       @default("website") // website | campaign | app | phone_call | organic
   userId         String?      @unique // linked at OTP verify
+  user                  User?           @relation("customers", fields: [userId], references: [id], onDelete: SetNull)
   campaignId     String?
   utmSource      String?
   utmMedium      String?
@@ -1476,6 +1561,7 @@ model PanRecord {
   keyVersion        Int       @default(1)
   /// The account whose PartnerCustomerId was used for the paid Aurix call.
   ownerUserId       String?
+  ownerUser       User?     @relation("panRecords", fields: [ownerUserId], references: [id], onDelete: SetNull)
   /// Unused by current writes (nothing here is ever negative-cached) — kept
   /// nullable rather than dropped, in case a future need for it returns.
   expiresAt         DateTime?
@@ -1685,7 +1771,7 @@ model JourneyReminder {
 // send API only means "queued", so without this a message that never reaches the phone looks identical to one that did.
 model MessageDelivery {
   id            String    @id @default(uuid())
-  /// whatsapp | sms
+  /// whatsapp | sms | email (an email our team wrote in the admin dashboard: kind admin_email, template = the subject)
   channel       String
   /// The provider's message id (Voxvalley `id`, Meta `wamid…`). Null only for a send the provider rejected outright.
   providerRef   String?   @unique

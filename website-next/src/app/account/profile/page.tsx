@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import { AccountShell } from '@/components/apply/AccountShell';
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard';
+import { EmailVerify } from '@/components/account/EmailVerify';
 import { Card, SectionLabel, TextInput } from '@/components/apply/primitives';
 import { useAccount } from '@/lib/accountContext';
 import { patchProfile, patchNotifications, uploadAvatar, removeAvatar } from '@/lib/applyApi';
+import { isVerifiedEmail } from '@/lib/emailVerify';
 import { useCopy } from '@/lib/i18n';
 import { accountCopy } from '@/i18n/account';
 
@@ -26,6 +28,9 @@ export default function ProfilePage() {
   const [email, setEmail] = useState((user?.email as string) || '');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // "Verify" sends the typed address to the server, which saves it on the account before the code
+  // goes out. Shown as the account's email until the next account refresh brings it back for real.
+  const [sentEmail, setSentEmail] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const avatarUrl = (user?.avatarUrl as string | null | undefined) || null;
@@ -71,8 +76,12 @@ export default function ProfilePage() {
   // capture false/'' regardless of the real values. Re-sync once it arrives.
   useEffect(() => {
     if (!user) return;
-    setFullName((user.fullName as string) || '');
-    setEmail((user.email as string) || '');
+    // Not while the form is open: a refresh after verifying the email must not undo a name being typed.
+    if (!editing) {
+      setFullName((user.fullName as string) || '');
+      setEmail((user.email as string) || '');
+    }
+    setSentEmail(null);
     setNotif({
       loanUpdates: !!user.notifyLoanUpdates,
       securityAlerts: !!user.notifySecurityAlerts,
@@ -105,6 +114,11 @@ export default function ProfilePage() {
     setNotif(next);
     await patchNotifications({ [key]: next[key] } as any).catch(() => setNotif(notif));
   };
+
+  // A just-sent address is on the account but not verified yet.
+  const savedEmail = sentEmail ?? ((user?.email as string) || '');
+  const savedVerified = sentEmail ? false : user?.emailVerified === true;
+  const emailVerified = isVerifiedEmail(savedEmail, savedEmail, savedVerified);
 
   if (!user) {
     return (
@@ -160,6 +174,7 @@ export default function ProfilePage() {
             <div className="flex flex-col gap-3">
               <TextInput value={fullName} maxLength={120} onChange={(e) => setFullName(e.target.value.replace(/[^A-Za-z '.-]/g, '').slice(0, 120))} placeholder={t.fullNamePlaceholder} />
               <TextInput value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t.emailPlaceholder} type="email" />
+              <EmailVerify email={email} savedEmail={savedEmail} savedVerified={savedVerified} onSent={setSentEmail} onVerified={() => refresh()} />
               {saveError && (
                 <p className="text-danger text-xs font-semibold" role="alert">
                   {saveError}
@@ -177,7 +192,25 @@ export default function ProfilePage() {
           ) : (
             <div className="flex flex-col">
               <Row k={t.rowFullName} v={(user.fullName as string) || '—'} />
-              <Row k={t.rowEmail} v={(user.email as string) || '—'} />
+              <Row
+                k={t.rowEmail}
+                v={
+                  emailVerified ? (
+                    <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                      {savedEmail}
+                      <span className="bg-success-soft text-success rounded-full px-2.5 py-0.5 text-xs font-bold">✓ {t.emailVerified}</span>
+                    </span>
+                  ) : (
+                    savedEmail || '—'
+                  )
+                }
+                last={!!savedEmail && !emailVerified}
+              />
+              {savedEmail && !emailVerified && (
+                <div className="border-border border-b pb-2.5">
+                  <EmailVerify email={savedEmail} savedEmail={savedEmail} savedVerified={savedVerified} onVerified={() => refresh()} />
+                </div>
+              )}
               <Row k={t.rowMobile} v={`+91 ${user.phone}`} last />
             </div>
           )}
@@ -209,9 +242,9 @@ export default function ProfilePage() {
   );
 }
 
-function Row({ k, v, last }: { k: string; v: string; last?: boolean }) {
+function Row({ k, v, last }: { k: string; v: ReactNode; last?: boolean }) {
   return (
-    <div className={`flex justify-between py-2.5 text-sm ${last ? '' : 'border-border border-b'}`}>
+    <div className={`flex justify-between gap-3 py-2.5 text-sm ${last ? '' : 'border-border border-b'}`}>
       <span className="text-muted-foreground">{k}</span>
       <strong>{v}</strong>
     </div>

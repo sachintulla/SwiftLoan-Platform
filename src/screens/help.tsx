@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, Linking } from 'react-native';
 import { Screen, AppHeader } from '../components/Frame';
 import Icon from '../components/Icon';
 import { colors, font } from '../theme/tokens';
@@ -14,7 +14,9 @@ const TOPICS = [
 
 export default function Help() {
   const t = useT();
-  const { showToast, set, go } = useStore();
+  const { showToast, set, go, state } = useStore();
+  // From the server's SUPPORT_PHONE setting; the row is hidden until the server gives a number.
+  const phone = state.supportPhone;
   return (
     <Screen scroll bottomNav padded>
       <AppHeader title={t.helpTitle} />
@@ -115,7 +117,9 @@ export default function Help() {
       {/* Contact */}
       <Text style={[font(800), { fontSize: 16, color: colors.text, marginTop: 24, marginBottom: 12 }]}>{t.contactTitle}</Text>
       <View style={{ gap: 10 }}>
-        <ContactRow icon="call" title={t.callUs} value={t.callVal} onPress={() => showToast(t.tSoon)} />
+        {phone && (
+          <ContactRow icon="call" title={t.callUs} value={phone.display} onPress={() => { Linking.openURL(`tel:${phone.tel}`).catch(() => showToast(phone.display)); }} />
+        )}
         <ContactRow icon="mail" title={t.emailUs} value={t.emailVal} onPress={() => showToast(t.tSoon)} />
         <ContactRow icon="location_on" title={t.headOffice} value={t.officeVal} onPress={() => showToast(t.tSoon)} />
       </View>
