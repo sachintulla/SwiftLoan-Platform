@@ -27,6 +27,7 @@ import { newReferralCode } from './attribution.js';
 import { LINK_SMS, sendRegisteredSms } from './smsRoute.js';
 import { loadSnapshot } from './appDropoff.js';
 import { scoped } from './log.js';
+import { timing } from './timings.js';
 import { DEFAULT_DROPOFF_MESSAGES, deriveDropoff, mergeDropoffMessages, pickSms, resolveWhatsappMessage, type DropoffStatus } from './dropoffSteps.js';
 
 const log = scoped('agent-link');
@@ -37,6 +38,8 @@ const BUCKET_MS = 3_600_000;
 export const CALL_LINK_STEP = 'Starting a Loan Application';
 /** Message kind for Admin → Messages and the contact limit (exempt: the customer asked for it). */
 export const AGENT_LINK_KIND = 'agent_link';
+/** The WhatsApp copy waits `calls.linkWhatsappDelayMinutes` after the SMS (owner, 2026-12-02) as a pending OutboundRequest of this kind. */
+export const AGENT_LINK_WA_KIND = 'agent_link_whatsapp';
 
 export type AgentLinkSkip = 'do_not_contact' | 'review_phone' | 'not_on_test_list' | 'sent_recently';
 
@@ -68,7 +71,7 @@ export interface AgentLinkResult {
   status: 'sent' | 'skipped' | 'failed';
   reason?: AgentLinkSkip | 'send_failed';
   sms: 'sent' | 'failed' | 'not_sent';
-  whatsapp: 'sent' | 'failed' | 'not_sent';
+  whatsapp: 'sent' | 'failed' | 'not_sent' | 'scheduled';
   /** Whether the number belongs to someone we know (their name was used). */
   known_customer: boolean;
   /** What the agent should tell the customer, in plain words (the prompt says to follow this). */
@@ -155,24 +158,80 @@ export async function sendAgentLink(phone: string, now: Date = new Date()): Prom
   const track = { kind: AGENT_LINK_KIND, customerId: customer?.id ?? null };
 
   const smsRes = await sendRegisteredSms({ phone, templateId: sms.templateId, text: renderSmsBody(sms.body, v), track });
-  const waRes = waReady && wa.ok
-    ? await sendWhatsAppTemplate({
-        phone, templateName: wa.template, language: wa.language, placeholders: wa.placeholders, category: wa.category, referenceId: key,
-        track: { ...track, trigger: { by: 'Voice agent (asked on the call)', stage: v.step, step: 'App link sent on request' } },
-      })
-    : null;
+  // WhatsApp follows the SMS after a wait (owner, 2026-12-02: SMS at once, WhatsApp 5 minutes later). 0 = both at once.
+  const delayMin = timing.num('calls.linkWhatsappDelayMinutes');
+  let waRes: { ok: boolean; error?: string } | null = null;
+  let waScheduled = false;
+  if (waReady && wa.ok && delayMin > 0) {
+    const payload: AgentLinkWhatsappPayload = {
+      phone, template: wa.template, language: wa.language, placeholders: wa.placeholders, category: wa.category ?? null,
+      referenceId: key, step: v.step, dueAt: new Date(now.getTime() + delayMin * 60_000).toISOString(),
+    };
+    waScheduled = await prisma.outboundRequest
+      .create({ data: { customerId: customer?.id ?? null, channel: 'whatsapp', kind: AGENT_LINK_WA_KIND, idempotencyKey: `${key}:wa`, status: 'pending', payload: payload as object } })
+      .then(() => true, (e) => { log.warn('could not queue whatsapp', { phone, error: String((e as Error)?.message ?? e) }); return false; });
+  } else if (waReady && wa.ok) {
+    waRes = await sendWhatsAppTemplate({
+      phone, templateName: wa.template, language: wa.language, placeholders: wa.placeholders, category: wa.category, referenceId: key,
+      track: { ...track, trigger: { by: 'Voice agent (asked on the call)', stage: v.step, step: 'App link sent on request' } },
+    });
+  }
 
   const smsState = smsRes.ok ? 'sent' : 'failed';
-  const waState = waRes ? (waRes.ok ? 'sent' : 'failed') : 'not_sent';
-  if (!smsRes.ok && !waRes?.ok) {
+  const waState = waScheduled ? 'scheduled' : waRes ? (waRes.ok ? 'sent' : 'failed') : 'not_sent';
+  if (!smsRes.ok && !waRes?.ok && !waScheduled) {
     await prisma.outboundRequest.deleteMany({ where: { idempotencyKey: key } }).catch(() => undefined);
     log.warn('send failed', { phone, sms: smsRes.error ?? null, whatsapp: waRes ? waRes.error ?? null : (wa.ok ? 'whatsapp not configured' : wa.reason) });
     return { sent: false, status: 'failed', reason: 'send_failed', sms: smsState, whatsapp: waState, known_customer: known, say: SAY.send_failed };
   }
   log.info('link sent', { phone, known, sms: smsState, whatsapp: waState });
-  const channels = smsRes.ok && waRes?.ok ? 'by SMS and WhatsApp' : smsRes.ok ? 'by SMS' : 'on WhatsApp';
-  return {
-    sent: true, status: 'sent', sms: smsState, whatsapp: waState, known_customer: known,
-    say: `The app link has been sent ${channels} to this number. You may say so, and that it can take a minute to arrive.`,
-  };
+  const say = waScheduled
+    ? (smsRes.ok
+      ? 'The app link has been sent by SMS to this number, and it will also come on WhatsApp in a few minutes. You may say so.'
+      : 'The app link will come on WhatsApp to this number in a few minutes. You may say so.')
+    : `The app link has been sent ${smsRes.ok && waRes?.ok ? 'by SMS and WhatsApp' : smsRes.ok ? 'by SMS' : 'on WhatsApp'} to this number. You may say so, and that it can take a minute to arrive.`;
+  return { sent: true, status: 'sent', sms: smsState, whatsapp: waState, known_customer: known, say };
+}
+
+/** What a queued call-link WhatsApp carries (the values are worked out when the agent asks, so the job only sends). */
+export interface AgentLinkWhatsappPayload {
+  phone: string; template: string; language?: string; placeholders: string[]; category: string | null;
+  referenceId: string; step: string; dueAt: string;
+}
+
+/**
+ * Job (every minute): send the call-link WhatsApps whose wait is over. Each row is claimed (pending → sent) before sending, so two
+ * ticks never send it twice; a failure is recorded on the row and not retried. A person marked do-not-contact since the call is skipped.
+ */
+export async function sendDueAgentLinkWhatsapps(now: Date = new Date()): Promise<{ sent: number; failed: number; skipped: number }> {
+  const out = { sent: 0, failed: 0, skipped: 0 };
+  const rows = await prisma.outboundRequest.findMany({
+    where: { kind: AGENT_LINK_WA_KIND, status: 'pending' }, orderBy: { createdAt: 'asc' }, take: 100,
+    select: { id: true, customerId: true, payload: true },
+  });
+  for (const row of rows) {
+    const p = row.payload as unknown as AgentLinkWhatsappPayload;
+    if (!p?.phone || new Date(p.dueAt).getTime() > now.getTime()) continue;
+    const claimed = await prisma.outboundRequest.updateMany({ where: { id: row.id, status: 'pending' }, data: { status: 'sent', sentAt: now, attempts: { increment: 1 } } });
+    if (claimed.count === 0) continue;
+    const customer = row.customerId ? await prisma.customer.findUnique({ where: { id: row.customerId }, select: { currentStage: true } }) : null;
+    if (customer?.currentStage === 'lost' || !(await whatsappConfigured())) {
+      await prisma.outboundRequest.update({ where: { id: row.id }, data: { status: 'cancelled', lastError: customer?.currentStage === 'lost' ? 'do_not_contact' : 'whatsapp not configured' } });
+      out.skipped++;
+      continue;
+    }
+    const res = await sendWhatsAppTemplate({
+      phone: p.phone, templateName: p.template, language: p.language, placeholders: p.placeholders, category: p.category ?? undefined,
+      referenceId: p.referenceId,
+      track: { kind: AGENT_LINK_KIND, customerId: row.customerId, trigger: { by: 'Voice agent (asked on the call)', stage: p.step, step: 'App link sent on request' } },
+    }).catch((e) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }));
+    if (res.ok) {
+      out.sent++;
+    } else {
+      out.failed++;
+      await prisma.outboundRequest.update({ where: { id: row.id }, data: { status: 'failed', lastError: String(res.error ?? 'send failed').slice(0, 500) } });
+      log.warn('whatsapp failed', { phone: p.phone, error: res.error ?? null });
+    }
+  }
+  return out;
 }

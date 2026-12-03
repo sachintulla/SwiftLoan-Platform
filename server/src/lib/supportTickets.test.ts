@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { buildTicketEmail, ticketRef, categoryLabel, supportRecipients, esc } from './supportTickets.js';
+import { buildTicketEmail, buildFollowUpEmail, ticketRef, categoryLabel, supportRecipients, esc } from './supportTickets.js';
 import { headerSafe } from './mail.js';
 
 const base = {
@@ -58,6 +58,33 @@ describe('buildTicketEmail', () => {
     expect(m.html).not.toContain('<img src=x');
     expect(m.html).toContain('&lt;script&gt;');
     expect(m.html).toContain('&amp; &quot;quotes&quot;');
+  });
+});
+
+describe('buildTicketEmail and the ticket address', () => {
+  it('shows the address typed on the ticket ahead of the account one, and says replies are emailed', () => {
+    const m = buildTicketEmail({ ...base, contactEmail: 'typed@example.com' });
+    expect(m.text).toContain('Email: typed@example.com');
+    expect(m.html).toContain('and emailed to the customer');
+  });
+  it('says so when the ticket has no address', () => {
+    const m = buildTicketEmail({ ...base, contactEmail: null });
+    expect(m.html).toContain('no email address on this ticket');
+  });
+});
+
+describe('buildFollowUpEmail', () => {
+  const f = { ticketNo: 42, id: 'abc-123', type: 'query', subject: 'EMI deducted twice', message: 'Any <b>update</b>?', reopened: false, user: { fullName: 'Asha Rao', phone: '9876543210' }, contactEmail: null };
+  it('tells the team who wrote what, with the admin link', () => {
+    const m = buildFollowUpEmail(f);
+    expect(m.subject).toContain('Customer replied on ticket SL-T-00042');
+    expect(m.text).toContain('Any <b>update</b>?');
+    expect(m.text).toContain('Asha Rao · +91 9876543210');
+    expect(m.text).toContain('/support?ticket=abc-123');
+    expect(m.html).not.toContain('<b>update</b>');
+  });
+  it('says when the message reopened a resolved ticket', () => {
+    expect(buildFollowUpEmail({ ...f, reopened: true }).subject).toContain('Customer reopened ticket SL-T-00042');
   });
 });
 

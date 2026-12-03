@@ -307,6 +307,9 @@ export interface AppState {
   // fetched from /config/features on launch. Optimistically true so the tile
   // shows immediately; only an explicit server `false` hides it.
   altOffersEnabled: boolean;
+  // The support phone number, from the server's SUPPORT_PHONE setting (/config/features). No number
+  // is written in the app: null until the server gives one, and the Help screen then hides the row.
+  supportPhone: { display: string; tel: string } | null;
   // The funnel details we already hold (PAN, dob, address, income…), passed to
   // the 'altweb' WebView to prefill YMPL's hosted journey so nothing is re-typed.
   // Data-only — never used to accept consent or submit. Empty when unknown.
@@ -394,7 +397,7 @@ export const initialState: AppState = {
   userContext: null,
   savedApplicantDraft: null,
   introPitchHeard: false,
-  webUrl: '', webTitle: '', altOffersEnabled: true, altPrefill: {}, altResumeToOffers: false,
+  webUrl: '', webTitle: '', altOffersEnabled: true, supportPhone: null, altPrefill: {}, altResumeToOffers: false,
   offersError: '',
   offersFallback: false,
   offersSummary: '',
@@ -828,7 +831,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // (Yubi/YMPL) tile is shown. Optimistic default is true, so we only act on
       // an explicit server `false`; any failure leaves the tile enabled.
       api.features()
-        .then(r => { if (r?.data && r.data.altOffers === false) dispatch({ type: 'set', patch: { altOffersEnabled: false } }); })
+        .then(r => {
+          if (r?.data && r.data.altOffers === false) dispatch({ type: 'set', patch: { altOffersEnabled: false } });
+          const p = r?.data?.supportPhone;
+          if (p && typeof p.display === 'string' && typeof p.tel === 'string' && p.display && p.tel) {
+            dispatch({ type: 'set', patch: { supportPhone: { display: p.display, tel: p.tel } } });
+          }
+        })
         .catch(() => {});
 
       const tokens = await loadTokens();

@@ -14,6 +14,7 @@ import { parseAgentPhone } from '../lib/agentPhone.js';
 import { resolveLookupAccess, signLookupGrant, LOOKUP_GRANT_TTL_SEC, NOT_VERIFIED_RESULT } from '../lib/lookupGrant.js';
 import { scoped } from '../lib/log.js';
 import { isAdult } from '../lib/age.js';
+import { emailChangePatch } from '../lib/emailVerification.js';
 
 const log = scoped('context');
 
@@ -50,9 +51,14 @@ contextRouter.post('/create', ah(async (req, res) => {
   // extremely unlikely collision, but retry once
   if (await prisma.lead.findUnique({ where: { token } })) token = shortToken(10);
 
+  // Someone who already has an account: link the lead to it now, so the lead and the account are one person in the
+  // admin (5 leads on 2 Dec 2026 were left unlinked although their number had an account).
+  const existingUser = await prisma.user.findUnique({ where: { phone: b.phone }, select: { id: true } }).catch(() => null);
+
   const session = await prisma.lead.create({
     data: {
       token,
+      convertedUserId: existingUser?.id ?? null,
       name: b.name ?? null,
       phone: b.phone ?? null,
       city: b.city ?? null,
@@ -391,10 +397,14 @@ contextSaveRouter.post('/', ah(async (req, res) => {
   const user = await prisma.user.findFirst({ where: { phone } });
   if (!user) return fail(res, 404, 'No user found for this phone number');
 
+  // A different email address is not verified (lib/emailVerification.ts).
+  const fieldNames = Object.keys(data);
+  if (data.email !== undefined) Object.assign(data, emailChangePatch(user.email, data.email));
+
   try {
     const updated = await prisma.user.update({ where: { id: user.id }, data });
-    log.info('applicant details saved via Ello', { phone, userId: user.id, fields: Object.keys(data) });
-    return ok(res, { userId: updated.id, updatedFields: Object.keys(data) }, 'Details saved');
+    log.info('applicant details saved via Ello', { phone, userId: user.id, fields: fieldNames });
+    return ok(res, { userId: updated.id, updatedFields: fieldNames }, 'Details saved');
   } catch (e: any) {
     if (e?.code === 'P2002') {
       const field = Array.isArray(e?.meta?.target) ? e.meta.target[0] : (e?.meta?.target ?? 'value');

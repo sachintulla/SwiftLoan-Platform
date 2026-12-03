@@ -5,7 +5,7 @@ import { defineCopy } from "@/lib/i18n";
  * ticket topics, the raise-a-ticket / file-a-grievance popup, the ticket list
  * and contact rows. Ticket category keys (`repayments`, `documents`, …) are API
  * values and stay English in the page; only their titles/subs live here. Server
- * messages and a ticket's `adminNote` are shown as received.
+ * messages and the words of a ticket's conversation are shown as received.
  */
 export const supportCopy = defineCopy({
   en: {
@@ -57,7 +57,6 @@ export const supportCopy = defineCopy({
 
     contactLabel: "Contact us",
     callUs: "Call us",
-    callSub: "1800-123-4567 (toll-free)",
     emailUs: "Email us",
 
     // Popup
@@ -87,6 +86,20 @@ export const supportCopy = defineCopy({
     submitGrievance: "Submit grievance",
     submitTicket: "Submit ticket",
     pickTopic: "Pick a topic above to continue.",
+
+    // Email for replies, and the conversation under a ticket
+    fieldEmail: "Email for replies",
+    fieldEmailHint: "Optional — we'll email you when our team replies",
+    emailPlaceholder: "you@example.com",
+    errEmail: "Please enter a valid email address, or leave it empty.",
+    createdEmail: (email: string) => `We'll also send updates to ${email}.`,
+    emailedTo: (email: string) => `Replies are also emailed to ${email}.`,
+    replyLabel: "Add a message",
+    replyPlaceholder: "Write a message to our support team",
+    sendMessage: "Send message",
+    sendingMessage: "Sending…",
+    errSend: "Could not send your message. Please try again.",
+    reopenNote: "Sending a message will reopen this ticket.",
   },
   hi: {
     title: "हम आपकी कैसे मदद कर सकते हैं?",
@@ -136,7 +149,6 @@ export const supportCopy = defineCopy({
 
     contactLabel: "हमसे संपर्क करें",
     callUs: "हमें कॉल करें",
-    callSub: "1800-123-4567 (टोल-फ़्री)",
     emailUs: "हमें ईमेल करें",
 
     createdTitle: "टिकट बन गया",
@@ -165,6 +177,19 @@ export const supportCopy = defineCopy({
     submitGrievance: "शिकायत सबमिट करें",
     submitTicket: "टिकट सबमिट करें",
     pickTopic: "जारी रखने के लिए ऊपर से कोई विषय चुनें।",
+
+    fieldEmail: "जवाब के लिए ईमेल",
+    fieldEmailHint: "वैकल्पिक — हमारी टीम के जवाब देने पर हम आपको ईमेल करेंगे",
+    emailPlaceholder: "you@example.com",
+    errEmail: "कृपया सही ईमेल पता लिखें, या इसे खाली छोड़ दें।",
+    createdEmail: (email: string) => `हम ${email} पर भी अपडेट भेजेंगे।`,
+    emailedTo: (email: string) => `जवाब ${email} पर भी ईमेल किए जाते हैं।`,
+    replyLabel: "संदेश जोड़ें",
+    replyPlaceholder: "हमारी सपोर्ट टीम के लिए संदेश लिखें",
+    sendMessage: "संदेश भेजें",
+    sendingMessage: "भेजा जा रहा है…",
+    errSend: "आपका संदेश नहीं भेजा जा सका। कृपया फिर से प्रयास करें।",
+    reopenNote: "संदेश भेजने पर यह टिकट फिर से खुल जाएगा।",
   },
   te: {
     title: "మేము మీకు ఎలా సహాయం చేయగలము?",
@@ -214,7 +239,6 @@ export const supportCopy = defineCopy({
 
     contactLabel: "మమ్మల్ని సంప్రదించండి",
     callUs: "మాకు కాల్ చేయండి",
-    callSub: "1800-123-4567 (టోల్-ఫ్రీ)",
     emailUs: "మాకు ఈమెయిల్ చేయండి",
 
     createdTitle: "టికెట్ రైజ్ చేయబడింది",
@@ -243,5 +267,18 @@ export const supportCopy = defineCopy({
     submitGrievance: "ఫిర్యాదును సమర్పించండి",
     submitTicket: "టికెట్‌ను సమర్పించండి",
     pickTopic: "కొనసాగడానికి పైన ఒక అంశాన్ని ఎంచుకోండి.",
+
+    fieldEmail: "సమాధానాల కోసం ఈమెయిల్",
+    fieldEmailHint: "ఐచ్ఛికం — మా బృందం సమాధానం ఇచ్చినప్పుడు మీకు ఈమెయిల్ చేస్తాము",
+    emailPlaceholder: "you@example.com",
+    errEmail: "దయచేసి సరైన ఈమెయిల్ చిరునామా ఇవ్వండి, లేదా ఖాళీగా వదిలేయండి.",
+    createdEmail: (email: string) => `మేము ${email} కు కూడా అప్‌డేట్‌లు పంపుతాము.`,
+    emailedTo: (email: string) => `సమాధానాలు ${email} కు కూడా ఈమెయిల్ చేయబడతాయి.`,
+    replyLabel: "సందేశం జోడించండి",
+    replyPlaceholder: "మా సపోర్ట్ బృందానికి సందేశం రాయండి",
+    sendMessage: "సందేశం పంపండి",
+    sendingMessage: "పంపుతున్నాము…",
+    errSend: "మీ సందేశాన్ని పంపడం సాధ్యం కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
+    reopenNote: "సందేశం పంపితే ఈ టికెట్ మళ్లీ తెరుచుకుంటుంది.",
   },
 });

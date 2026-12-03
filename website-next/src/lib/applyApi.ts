@@ -138,6 +138,26 @@ export async function patchProfile(patch: Record<string, unknown>) {
   return body.user;
 }
 
+/**
+ * Optional email verification (profile page). `email` given = the server saves it as the account's
+ * email (unverified) and sends the code there, so the visitor does not have to Save first.
+ * Errors carry the server's own sentence (400 / 409 / 429 / 502) and its `status`.
+ */
+export async function requestEmailVerification(
+  email?: string,
+): Promise<{ email: string; expiresInSeconds?: number; alreadyVerified?: boolean }> {
+  const body = await authFetch('/api/users/me/email/verify/request', {
+    method: 'POST',
+    body: JSON.stringify(email ? { email } : {}),
+  });
+  return body?.data ?? body;
+}
+
+export async function confirmEmailVerification(code: string): Promise<{ email: string; verified: boolean }> {
+  const body = await authFetch('/api/users/me/email/verify/confirm', { method: 'POST', body: JSON.stringify({ code }) });
+  return body?.data ?? body;
+}
+
 export async function createApplication(payload: {
   amount: number;
   tenureMonths?: number;
@@ -313,11 +333,22 @@ export interface SupportTicket {
   body: string | null;
   status: TicketStatus;
   applicationId: string | null;
-  /** Reply from the support team, once they've added one. */
+  /** The team's latest reply. Older servers send only this; newer ones send the whole conversation in `messages`. */
   adminNote: string | null;
+  /** Where replies to this ticket are also emailed, when the customer gave an address. */
+  contactEmail?: string | null;
+  /** Everything said after the opening message (`body`), oldest first. */
+  messages?: TicketMessage[];
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
+}
+
+export interface TicketMessage {
+  id: string;
+  author: 'customer' | 'team';
+  body: string;
+  createdAt: string;
 }
 
 export async function listTickets(): Promise<SupportTicket[]> {
@@ -331,7 +362,18 @@ export async function createTicket(payload: {
   subject: string;
   body: string;
   applicationId?: string;
+  /** Optional: where to email the team's replies. */
+  email?: string;
 }): Promise<SupportTicket> {
   const body = await authFetch('/api/support/tickets', { method: 'POST', body: JSON.stringify(payload) });
+  return body.ticket as SupportTicket;
+}
+
+/** Add a message to one of the customer's own tickets. Returns the ticket with its conversation. */
+export async function addTicketMessage(ticketId: string, message: string): Promise<SupportTicket> {
+  const body = await authFetch(`/api/support/tickets/${encodeURIComponent(ticketId)}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ body: message }),
+  });
   return body.ticket as SupportTicket;
 }

@@ -1,7 +1,8 @@
-// Support-ticket domain: categories, the public reference, and the
-// new-ticket notification email.
+// Support-ticket domain: categories, the public reference, and the emails to OUR TEAM
+// (a new ticket, a customer writing again). Emails to the customer are supportCustomerMail.ts.
 
-import { sendMail, type MailResult } from './mail.js';
+import { mailEnv, sendMail, type MailResult } from './mail.js';
+import { button, esc, facts, mailLayout, p, quote, ticketLine } from './mailLayout.js';
 
 export const TICKET_CATEGORIES = ['repayments', 'documents', 'privacy', 'disbursement', 'fees', 'application', 'other'] as const;
 export type TicketCategory = (typeof TICKET_CATEGORIES)[number];
@@ -25,9 +26,7 @@ export function ticketRef(ticketNo: number): string {
   return `SL-T-${String(ticketNo).padStart(5, '0')}`;
 }
 
-export function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+export { esc };
 
 export interface TicketMailInput {
   ticketNo: number;
@@ -40,15 +39,17 @@ export interface TicketMailInput {
   createdAt: Date;
   user: { id: string; fullName: string | null; phone: string; email: string | null };
   application?: { ref: string; amount: number; status: string } | null;
+  /** The email the customer gave for this ticket (replies from the dashboard go there). */
+  contactEmail?: string | null;
 }
 
 /** Recipients of new-ticket mail. */
 export function supportRecipients(): string[] {
-  return (process.env.SUPPORT_NOTIFY_TO ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return mailEnv('SUPPORT_NOTIFY_TO').split(',').map((s) => s.trim()).filter(Boolean);
 }
 
 function adminLink(id: string): string {
-  const base = (process.env.ADMIN_DASHBOARD_URL ?? 'http://localhost:4001').replace(/\/+$/, '');
+  const base = (mailEnv('ADMIN_DASHBOARD_URL') || 'http://localhost:4001').replace(/\/+$/, '');
   return `${base}/support?ticket=${encodeURIComponent(id)}`;
 }
 
@@ -66,7 +67,7 @@ export function buildTicketEmail(t: TicketMailInput): { subject: string; text: s
   const kind = t.type === 'grievance' ? 'Grievance' : 'Support request';
   const subject = `[SwiftLoan] New ${kind.toLowerCase()} ${ref} — ${categoryLabel(t.category).split(' (')[0]}: ${t.subject}`.slice(0, 200);
   const name = t.user.fullName || 'Not provided';
-  const email = t.user.email || 'Not provided';
+  const email = t.contactEmail || t.user.email || 'Not provided';
   const link = adminLink(t.id);
   const message = t.body?.trim() || '(No message provided)';
 
@@ -108,31 +109,15 @@ export function buildTicketEmail(t: TicketMailInput): { subject: string; text: s
     `Open in admin dashboard: ${link}`,
   ].join('\n');
 
-  const table = (title: string, data: [string, string][]) =>
-    data.length === 0
-      ? ''
-      : `<tr><td style="padding:18px 28px 6px;font:700 11px/1 Arial,sans-serif;letter-spacing:.12em;color:#079FA0;text-transform:uppercase">${esc(title)}</td></tr>
-<tr><td style="padding:0 28px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
-${data.map(([k, v]) => `<tr><td style="padding:7px 0;width:150px;font:13px/1.4 Arial,sans-serif;color:#6b7c7c;border-bottom:1px solid #eef3f3">${esc(k)}</td><td style="padding:7px 0;font:600 13px/1.4 Arial,sans-serif;color:#0F2A2B;border-bottom:1px solid #eef3f3">${esc(v)}</td></tr>`).join('\n')}
-</table></td></tr>`;
-
-  const html = `<!doctype html><html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f3f8f8">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="620" cellspacing="0" cellpadding="0" style="max-width:620px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #dfeaea">
-<tr><td style="background:#0A3F41;padding:22px 28px">
-  <div style="font:700 12px/1 Arial,sans-serif;letter-spacing:.14em;color:#6FEBBE;text-transform:uppercase">SwiftLoan Support</div>
-  <div style="font:800 22px/1.25 Arial,sans-serif;color:#ffffff;margin-top:8px">New ${esc(kind.toLowerCase())} · ${esc(ref)}</div>
-</td></tr>
-<tr><td style="padding:22px 28px 4px">
-  <div style="font:700 17px/1.35 Arial,sans-serif;color:#0F2A2B">${esc(t.subject)}</div>
-</td></tr>
-<tr><td style="padding:10px 28px 4px"><div style="background:#f3f8f8;border-left:3px solid #079FA0;border-radius:8px;padding:14px 16px;font:14px/1.6 Arial,sans-serif;color:#243b3b;white-space:pre-wrap">${esc(message)}</div></td></tr>
-${table('Ticket', rows)}
-${table('Customer', customer)}
-${table('Linked application', app)}
-<tr><td style="padding:26px 28px 30px"><a href="${esc(link)}" style="display:inline-block;background:#079FA0;color:#ffffff;text-decoration:none;font:700 14px/1 Arial,sans-serif;padding:13px 22px;border-radius:999px">Open in admin dashboard →</a></td></tr>
-<tr><td style="background:#f3f8f8;padding:14px 28px;font:11px/1.5 Arial,sans-serif;color:#7c8d8d">Sent automatically by SwiftLoan. Replying to this email writes to the customer${t.user.email ? '' : ' (no email on file — contact by phone instead)'}.</td></tr>
-</table></td></tr></table></body></html>`;
+  const html = mailLayout([
+    ticketLine(ref, t.subject),
+    p(`<strong>New ${esc(kind.toLowerCase())}</strong> raised on SwiftLoan.`),
+    quote(message),
+    facts('Ticket', rows),
+    facts('Customer', customer),
+    facts('Linked application', app),
+    button('Open in admin dashboard', link),
+  ].join('\n'), `Sent automatically by SwiftLoan. Reply from the admin dashboard so your answer is saved on the ticket${t.contactEmail ? ' and emailed to the customer' : ' (no email address on this ticket: the customer sees it on their Support page)'}.`);
 
   return { subject, text, html };
 }
@@ -142,5 +127,49 @@ export async function sendTicketNotification(t: TicketMailInput): Promise<MailRe
   const to = supportRecipients();
   if (to.length === 0) return { sent: false, reason: 'SUPPORT_NOTIFY_TO not set' };
   const { subject, text, html } = buildTicketEmail(t);
-  return sendMail({ to, subject, text, html, ...(t.user.email ? { replyTo: t.user.email } : {}) });
+  // Reply-To stays the customer's address, as before: a reply typed in the inbox still reaches them.
+  // (It is not saved on the ticket; the dashboard reply is, which is what the footer asks for.)
+  const replyTo = t.contactEmail || t.user.email;
+  return sendMail({ to, subject, text, html, autoGenerated: true, ...(replyTo ? { replyTo } : {}) });
+}
+
+export interface FollowUpMailInput {
+  ticketNo: number;
+  id: string;
+  type: string;
+  subject: string;
+  /** What the customer just added to the conversation. */
+  message: string;
+  /** True when their message opened a resolved ticket again. */
+  reopened: boolean;
+  user: { fullName: string | null; phone: string };
+  /** Where our replies to this ticket are emailed (the ticket's own address), if anywhere. */
+  contactEmail: string | null;
+}
+
+/** Subject + text + html telling the team a customer wrote again on a ticket. Pure — no I/O. */
+export function buildFollowUpEmail(t: FollowUpMailInput): { subject: string; text: string; html: string } {
+  const ref = ticketRef(t.ticketNo);
+  const kind = t.type === 'grievance' ? 'grievance' : 'ticket';
+  const what = t.reopened ? `Customer reopened ${kind} ${ref}` : `Customer replied on ${kind} ${ref}`;
+  const subject = `[SwiftLoan] ${what}: ${t.subject}`.slice(0, 200);
+  const who = `${t.user.fullName || 'Name not provided'} · +91 ${t.user.phone}`;
+  const link = adminLink(t.id);
+  const text = [what, '', `Subject: ${t.subject}`, `Customer: ${who}`, '', 'MESSAGE', t.message.trim(), '', `Reply in the admin dashboard: ${link}`].join('\n');
+  const html = mailLayout([
+    ticketLine(ref, t.subject),
+    p(`<strong>${esc(what)}</strong>`),
+    p(esc(who)),
+    quote(t.message.trim()),
+    button('Reply in the admin dashboard', link),
+  ].join('\n'), `Sent automatically by SwiftLoan. Reply from the dashboard so the answer is saved on the ticket${t.contactEmail ? ' and emailed to the customer' : ' (this ticket has no email address: the customer sees it on their Support page)'}.`);
+
+  return { subject, text, html };
+}
+
+/** Email the support team that a customer wrote again. Never throws. */
+export async function sendFollowUpNotification(t: FollowUpMailInput): Promise<MailResult> {
+  const to = supportRecipients();
+  if (to.length === 0) return { sent: false, reason: 'SUPPORT_NOTIFY_TO not set' };
+  return sendMail({ to, ...buildFollowUpEmail(t), autoGenerated: true });
 }

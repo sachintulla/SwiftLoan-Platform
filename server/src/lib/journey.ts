@@ -260,7 +260,7 @@ function cleanPhone(phone?: string | null): string | null {
  */
 export async function resolveCustomer(input: ResolveCustomerInput) {
   let phone = cleanPhone(input.phone);
-  const { userId } = input;
+  let userId = input.userId ?? null;
 
   // A userId always belongs to an authenticated app User, who by definition has
   // a verified phone — yet most of the post-login funnel (applications.routes.ts,
@@ -270,9 +270,12 @@ export async function resolveCustomer(input: ResolveCustomerInput) {
   // silently creates a second, permanently phone-less Customer for someone
   // whose phone was one query away. Look it up whenever it's missing, before
   // any matching or creation happens below.
-  if (!phone && userId) {
+  // Customer.userId is a real foreign key since 2026-12-02, so an id whose account no longer exists (deleted while
+  // its login token was still valid) is dropped here instead of failing the write below.
+  if (userId) {
     const linkedUser = await prisma.user.findUnique({ where: { id: userId }, select: { phone: true } }).catch(() => null);
-    if (linkedUser?.phone) phone = cleanPhone(linkedUser.phone);
+    if (!linkedUser) userId = null;
+    else if (!phone && linkedUser.phone) phone = cleanPhone(linkedUser.phone);
   }
 
   if (!phone && !userId) return null;
@@ -326,7 +329,7 @@ export async function resolveCustomer(input: ResolveCustomerInput) {
   // Backfill anything we have learned since, but never overwrite firstSource
   // (that is the "where did they originally come from" answer) and never
   // reassign an existing userId.
-  const patch: Prisma.CustomerUpdateInput = {};
+  const patch: Prisma.CustomerUncheckedUpdateInput = {};
   if (userId && !customer.userId) patch.userId = userId;
   if (phone && !customer.phone) patch.phone = phone;
   if (input.name && !customer.name) patch.name = input.name;

@@ -12,6 +12,7 @@ import { statusPoller } from '../lib/statusPoller.js';
 import { runDailyStatusCalls } from '../lib/statusCall.js';
 import { lenderNudgeTickThrottled } from '../lib/lenderNudge.js';
 import { appDropoffTickThrottled } from '../lib/appDropoff.js';
+import { sendDueAgentLinkWhatsapps } from '../lib/agentLink.js';
 import { inactiveCallTickThrottled } from '../lib/inactiveCall.js';
 import { slackSnapshotTick } from '../lib/slackSnapshot.js';
 
@@ -169,6 +170,7 @@ const JOBS: Array<{ name: string; fn: () => Promise<void>; everyMs: number }> = 
   { name: 'lender-nudge', fn: async () => { await lenderNudgeTickThrottled(); }, everyMs: 60_000 },
   // "You dropped here" messages for website and app (docs/APP_DROPOFF_PLAN.md). Log-only unless dropoff.sendEnabled (Admin → Timings).
   { name: 'app-dropoff', fn: async () => { await appDropoffTickThrottled(); }, everyMs: 60_000 },
+  { name: 'agent-link-whatsapp', fn: async () => { await sendDueAgentLinkWhatsapps(); }, everyMs: 60_000 },
   // "You left this N days ago": one Ello call to anyone with an open journey and no activity for calls.inactiveDays. Off unless calls.inactiveEnabled.
   { name: 'inactive-call', fn: async () => { await inactiveCallTickThrottled(); }, everyMs: 60_000 },
   // Install attribution: drop click rows (hashed IP/UA) once they can no longer be claimed.

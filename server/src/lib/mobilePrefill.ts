@@ -84,7 +84,8 @@ export function userPatchFromDetails(d: DigitapDetails, u: ExistingUserFields, e
   }
   if (!u.dob && d.dob) patch.dob = new Date(`${d.dob}T00:00:00.000Z`);
   if (!u.gender && d.gender) patch.gender = d.gender;
-  if (!u.email && d.email && emailFree) patch.email = d.email;
+  // An address a provider gave us is not one the customer proved: it starts unverified.
+  if (!u.email && d.email && emailFree) { patch.email = d.email; patch.emailVerified = false; }
   // The address goes in as one block: never mix our street with their city.
   const hasAddress = !!(u.addressLine1 || u.addressLine2 || u.city || u.state || u.pincode);
   if (!hasAddress) {
@@ -220,7 +221,7 @@ async function applyPrefillToUser(userId: string, known?: DigitapDetails): Promi
     const { email: _email, ...rest } = patch;
     if (Object.keys(rest).length) await prisma.user.update({ where: { id: userId }, data: rest });
   });
-  const filled = Object.keys(patch).filter((k) => k !== 'panEnc' && k !== 'creditScore');
+  const filled = Object.keys(patch).filter((k) => k !== 'panEnc' && k !== 'creditScore' && k !== 'emailVerified');
   if (filled.length) log.info('profile filled from mobile prefill', { userId, filled });
   return filled;
 }

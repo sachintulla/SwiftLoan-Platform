@@ -131,11 +131,12 @@ describe('GET /api/admin/installs', () => {
     expect(db.customers.mock.calls[0][0].where.userId.in).toHaveLength(3);
   });
 
-  it('counts only installs with no link and no account in the database, inside the same dates', async () => {
+  it('counts only installs with none of our links in the database, inside the same dates', async () => {
     await fetch(`${base}?from=2026-11-01T00:00:00.000Z`);
     const counted = db.downloadCounts.mock.calls[0][0];
     expect(counted.by).toEqual(['platform', 'source', 'campaignId']);
-    expect(counted.where).toMatchObject({ referrer: null, matchedUserId: null });
+    expect(counted.where).toMatchObject({ clickId: null, referrer: null });
+    expect(counted.where.matchedUserId).toBeUndefined();
     expect(counted.where.installedAt.gte).toEqual(new Date('2026-11-01T00:00:00.000Z'));
     const linkedRead = db.downloads.mock.calls.map((c) => c[0]).find((a) => a.where.OR);
     expect(linkedRead.where.installedAt.gte).toEqual(new Date('2026-11-01T00:00:00.000Z'));
@@ -150,7 +151,7 @@ describe('GET /api/admin/installs', () => {
   it('lists only installs that can be tied to a person when asked (linked=1), and counts nothing else', async () => {
     const res = await fetch(`${base}?linked=1`);
     expect(res.status).toBe(200);
-    for (const call of db.downloads.mock.calls) expect(call[0].where.OR).toEqual([{ referrer: { not: null } }, { matchedUserId: { not: null } }]);
+    for (const call of db.downloads.mock.calls) expect(call[0].where.OR).toEqual([{ clickId: { not: null } }, { referrer: { not: null } }]);
     expect(db.downloadCounts).not.toHaveBeenCalled();
     const body = await res.json();
     expect(body.data.rows).toHaveLength(5);

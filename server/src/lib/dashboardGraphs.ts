@@ -121,9 +121,12 @@ const dayDiff = (a: string, b: string): number =>
 /**
  * The India days a request covers, as YYYY-MM-DD (both ends included).
  *   - `from` and `to` given (custom dates): that range, swapped if reversed, never past today, at most DAILY_MAX_DAYS.
- *   - otherwise `days` (7 / 30 / 90 …): that many days ending today. Anything unreadable means 7.
+ *   - `day=yesterday`: yesterday only.
+ *   - otherwise `days` (1 = today, 7 / 30 / 90 …): that many days ending today. Anything unreadable means 7.
  */
-export function dailyWindow(q: { days?: unknown; from?: unknown; to?: unknown }, today: string): { from: string; to: string; days: number } {
+export function dailyWindow(q: { days?: unknown; from?: unknown; to?: unknown; day?: unknown }, today: string): { from: string; to: string; days: number } {
+  // `day=yesterday`: the India day before today (worked out here, so the browser never has to know India's date).
+  if (q.day === 'yesterday') { const y = addDays(today, -1); return { from: y, to: y, days: 1 }; }
   const f = typeof q.from === 'string' && YMD.test(q.from) ? q.from : null;
   const t = typeof q.to === 'string' && YMD.test(q.to) ? q.to : null;
   if (f && t) {
@@ -178,9 +181,10 @@ const REVASURE_LABELS: Record<string, string> = {
  * word from Yubi. No word from Yubi yet = the customer was sent there and nothing has come back.
  */
 export function yubiSliceOf(status: string | null, lastStatus: string | null): { key: string; label: string } {
-  if (status === 'failed') return { key: 'failed', label: 'Could not send' };
   const code = (lastStatus ?? '').toUpperCase();
-  if (!code) return { key: 'sent', label: 'Waiting for Yubi' };
+  // Yubi's own word wins over our hand-off flag (the Applications chips read the same way): a referral we marked
+  // failed that Yubi later reported on did reach Yubi.
+  if (!code) return status === 'failed' ? { key: 'failed', label: 'Could not send' } : { key: 'sent', label: 'Waiting for Yubi' };
   // Sanctioned, signing and ready-to-pay-out all mean the lender said yes: one "Approved" slice (lib/yubiStatus.ts).
   const outcome = yubiOutcome(code);
   if (outcome === 'approved') return { key: 'approved', label: 'Approved' };
@@ -344,4 +348,57 @@ export function overallOutcomes(parts: Record<LenderName, { total: number; slice
   const rows = [...acc.values()];
   const total = rows.reduce((s, r) => s + r.count, 0);
   return { total, slices: rows.map((r) => ({ ...r, pct: share(r.count, total) })) };
+}
+
+/**
+ * The pie from PEOPLE, once each, so it agrees with the Dashboard cards (lib/peopleMetrics.ts). Each person brings two
+ * statuses: `full` (every lender, Yubi included: the cards' status) and `aurixOnly` (the Aurix side alone). The slice is
+ * decided by `full`; the lender part says who decided it: Aurix when the Aurix side alone puts them in the same slice,
+ * otherwise Yubi (a person Aurix found no offers for whom Yubi then took further). The parts add up to the slice.
+ * The three slices do not overlap: someone a lender rejected is in "Rejected" only (the Got offers card also counts them).
+ * Adding the three lenders' own answers up counted a person once per lender: 2,807 "decided" against 2,684 who checked.
+ */
+export function overallFromPeople(people: { full: string | null | undefined; aurixOnly: string | null | undefined }[]) {
+  const sliceOf = (st: string | null | undefined): OverallKey | null => {
+    if (!st) return null;
+    if ((METRIC_STATUSES.rejected as readonly string[]).includes(st)) return 'rejected';
+    if ((METRIC_STATUSES.gotOffers as readonly string[]).includes(st)) return 'gotOffers';
+    if ((METRIC_STATUSES.noOffers as readonly string[]).includes(st)) return 'noOffers';
+    return null;
+  };
+  const acc = new Map(OVERALL_OUTCOMES.map((o) => [o.key, { key: o.key as OverallKey, label: o.label as string, count: 0, byLender: { aurix: 0, yubi: 0, revasure: 0 } as Record<LenderName, number> }]));
+  for (const p of people) {
+    const k = sliceOf(p.full);
+    if (!k) continue;
+    const row = acc.get(k)!;
+    row.count += 1;
+    row.byLender[sliceOf(p.aurixOnly) === k ? 'aurix' : 'yubi'] += 1;
+  }
+  const rows = [...acc.values()];
+  const total = rows.reduce((s, r) => s + r.count, 0);
+  return { total, slices: rows.map((r) => ({ ...r, pct: share(r.count, total) })) };
+}
+
+/* ───────────── Daily activity: where each of the period's new users stands (owner, 2026-12-02) ───────────── */
+
+/** Has not asked for offers yet (number verified, PAN verified, filling in details, or not even that far). */
+export const NOT_CHECKED_STATUSES: readonly string[] = ['lead_captured', 'contacted', 'app_installed', 'otp_pending', 'otp_verified', 'pan_verified', 'filling_details'];
+/** Asked for offers, but the check failed for a technical reason or has not answered yet. */
+export const CHECK_FAILED_STATUSES: readonly string[] = ['offers_failed', 'checking_offers'];
+
+export type NewUserPlace = 'gotOffers' | 'noOffers' | 'checkFailed' | 'notChecked' | 'later' | 'other';
+
+/**
+ * Which box a NEW user of the period is counted in, so the boxes can be reconciled with Users. `checkedInRange` = they
+ * asked for offers inside the period. Someone who checked only after it ended (joined at 11:59 PM, checked at 12:02 AM)
+ * is `later`: counted in the next period's boxes. `other` = do-not-contact or a deleted account.
+ */
+export function newUserPlace(status: string | null | undefined, checkedInRange: boolean): NewUserPlace {
+  if (!status) return 'other';
+  if (NOT_CHECKED_STATUSES.includes(status)) return 'notChecked';
+  if (!(METRIC_STATUSES.checked as readonly string[]).includes(status)) return 'other';
+  if (!checkedInRange) return 'later';
+  if (CHECK_FAILED_STATUSES.includes(status)) return 'checkFailed';
+  if ((METRIC_STATUSES.gotOffers as readonly string[]).includes(status)) return 'gotOffers';
+  return 'noOffers';
 }

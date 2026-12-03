@@ -12,6 +12,7 @@ import { fail } from '../lib/http.js';
 import { userPanData } from '../lib/storedPan.js';
 import { parseDeletionFeedback } from '../lib/accountDeletion.js';
 import { crmErasureOps } from '../lib/customerErasure.js';
+import { emailChangePatch } from '../lib/emailVerification.js';
 
 const log = scoped('users');
 
@@ -107,6 +108,11 @@ usersRouter.patch('/me', validate(profilePatch), ah(async (req, res) => {
   // The PAN is never stored as sent: it goes into the encrypted column (lib/storedPan.ts).
   if (data.panNumber) Object.assign(data, userPanData(data.panNumber));
   delete data.panNumber;
+  // A different email address is not verified: the flag belongs to the address it was earned for.
+  if (data.email !== undefined) {
+    const now = await prisma.user.findUnique({ where: { id: req.user!.sub }, select: { email: true } });
+    Object.assign(data, emailChangePatch(now?.email, data.email));
+  }
   try {
     const user = await prisma.user.update({ where: { id: req.user!.sub }, data });
     res.json({ user: publicUser(user) });

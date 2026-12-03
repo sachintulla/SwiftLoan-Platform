@@ -2,7 +2,7 @@
  * Admin "API & Webhook Errors" page backend.
  *
  * GET /api/admin/api-errors        → failed rows from ApiLog (paginated) + facet counts
- * GET /api/admin/api-errors/facets → just the counts (targets, status classes, totals)
+ * GET /api/admin/api-errors/facets → just the counts (targets, status classes, totals), under the same filters
  *
  * Read-only over the existing ApiLog table (lib/apiLog.ts), which already records
  * every inbound request/response — webhook payloads received from Aurix / Yubi /
@@ -16,7 +16,7 @@ import { prisma } from '../lib/prisma.js';
 import { ah } from '../middleware/error.js';
 import { ok, pageParams, paginate } from '../lib/http.js';
 import { requireAdmin, requireActiveAdmin } from '../middleware/adminAuth.js';
-import { baseErrorWhere, buildApiErrorWhere, classifyRow, IS_ERROR, IS_NOISE, STATUS_CLASSES, type ApiErrorFilters, type StatusClass } from '../lib/apiErrors.js';
+import { buildApiErrorWhere, classifyRow, facetWheres, STATUS_CLASSES, type ApiErrorFilters } from '../lib/apiErrors.js';
 
 export const adminApiErrorsRouter = Router();
 adminApiErrorsRouter.use(requireAdmin);
@@ -45,32 +45,25 @@ function filtersFrom(q: Record<string, unknown>): ApiErrorFilters {
 }
 
 /**
- * Counts that drive the tiles and filter options: over all errors in the window, ignoring the chosen filters, except
- * that routine refusals (our own 401 / 429) are left out unless the page asked for them. `noise` is always their count,
- * so the page can say how many it is hiding.
+ * Counts that drive the tiles and filter options, each counted in the database with the same `where` the list uses
+ * for it (facetWheres), so a tile always equals the list's total under the same filters.
  */
-async function facets(includeNoise = false) {
-  const base = baseErrorWhere(includeNoise);
-  const [total, byTarget, byDirection, rows, noise] = await Promise.all([
-    prisma.apiLog.count({ where: base }),
-    prisma.apiLog.groupBy({ by: ['target'], where: base, _count: { _all: true } }),
-    prisma.apiLog.groupBy({ by: ['direction'], where: base, _count: { _all: true } }),
-    // Status class needs the raw status/error, so count in memory from a capped scan.
-    prisma.apiLog.findMany({ where: base, select: { status: true, error: true }, take: 2000 }),
-    prisma.apiLog.count({ where: { AND: [IS_ERROR, IS_NOISE] } }),
+async function facets(f: ApiErrorFilters) {
+  const w = facetWheres(f);
+  const [total, byTarget, byDirection, byClass, noise] = await Promise.all([
+    prisma.apiLog.count({ where: w.total }),
+    prisma.apiLog.groupBy({ by: ['target'], where: w.byTarget, _count: { _all: true } }),
+    prisma.apiLog.groupBy({ by: ['direction'], where: w.byDirection, _count: { _all: true } }),
+    Promise.all(w.byClass.map(async (c) => ({ statusClass: c.statusClass, count: await prisma.apiLog.count({ where: c.where }) }))),
+    prisma.apiLog.count({ where: w.noise }),
   ]);
-  const byClass: Record<StatusClass, number> = { '4xx': 0, '5xx': 0, errored: 0 };
-  for (const r of rows) {
-    const c = classifyRow(r);
-    if (c !== 'ok') byClass[c]++;
-  }
   return {
     total,
     noise,
-    includesNoise: includeNoise,
+    includesNoise: !!f.includeNoise,
     byTarget: byTarget.map((t) => ({ target: t.target, count: t._count._all })).sort((a, b) => b.count - a.count),
     byDirection: byDirection.map((d) => ({ direction: d.direction, count: d._count._all })),
-    byClass: STATUS_CLASSES.map((c) => ({ statusClass: c, count: byClass[c] })),
+    byClass,
   };
 }
 
@@ -78,7 +71,8 @@ async function facets(includeNoise = false) {
 adminApiErrorsRouter.get('/', ah(async (req, res) => {
   const q = req.query as Record<string, unknown>;
   const { page, pageSize, skip, take } = pageParams(q);
-  const where = buildApiErrorWhere(filtersFrom(q));
+  const filters = filtersFrom(q);
+  const where = buildApiErrorWhere(filters);
 
   const [rows, total, facet] = await Promise.all([
     prisma.apiLog.findMany({
@@ -93,14 +87,14 @@ adminApiErrorsRouter.get('/', ah(async (req, res) => {
       },
     }),
     prisma.apiLog.count({ where }),
-    facets(q.includeNoise === '1'),
+    facets(filters),
   ]);
 
   const data = rows.map((r) => ({ ...r, statusClass: classifyRow(r) }));
   return ok(res, { rows: data, facets: facet }, 'API errors', paginate(page, pageSize, total));
 }));
 
-// GET /api/admin/api-errors/facets — counts only (for a sidebar badge / quick glance).
-adminApiErrorsRouter.get('/facets', ah(async (_req, res) => {
-  return ok(res, await facets((_req.query as Record<string, unknown>).includeNoise === '1'), 'API error facets');
+// GET /api/admin/api-errors/facets?<same filters as the list> — counts only (for a sidebar badge / quick glance).
+adminApiErrorsRouter.get('/facets', ah(async (req, res) => {
+  return ok(res, await facets(filtersFrom(req.query as Record<string, unknown>)), 'API error facets');
 }));

@@ -85,8 +85,10 @@ export function parsePlatformFilter(v: unknown): '' | 'android' | 'ios' {
 }
 
 type Where = Record<string, unknown>;
-const LINKED: Where = { OR: [{ clickId: { not: null } }, { referrer: { not: null } }] };
-const NOT_LINKED: Where = { clickId: null, referrer: null };
+/** "Our links": the install carries one of our link references (a click id or a referrer token). The ONE rule for it. */
+export const LINKED: Where = { OR: [{ clickId: { not: null } }, { referrer: { not: null } }] };
+/** Everything else: the exact complement of LINKED. */
+export const NOT_LINKED: Where = { clickId: null, referrer: null };
 
 /**
  * The database filter for a Source filter value: the SAME rule as installSourceOf, written as a query, so the list can be

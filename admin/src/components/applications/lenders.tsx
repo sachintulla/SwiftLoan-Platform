@@ -53,28 +53,47 @@ export const AURIX_CHIPS: ChipDef[] = [
   { key: 'offers_ready', label: 'Offers ready' },
   { key: 'handoff', label: 'Tapped Apply' },
   { key: 'under_review', label: 'Applied, in review' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'disbursed', label: 'Disbursed' },
+  { key: 'closed', label: 'Closed' },
   { key: 'filling', label: 'Filling details' },
   { key: 'rejected', label: 'No offers' },
   { key: 'lender_rejected', label: 'Rejected by lender' },
   { key: 'failed', label: 'Failed' },
 ];
 
+const LENDER_DISBURSED = ['disbursed', 'closed'];
+/** Lender states that are not "tapped Apply, the lender has not moved yet". */
+const LENDER_MOVED = [...LENDER_DISBURSED, 'approved', 'under_review', 'rejected', 'failed'];
+const FILLING = ['draft', 'pan_pending', 'prequalifying'];
+
 /**
- * "No offers" and "Rejected by lender" are stored as the same application status. It is a lender rejection when the
- * customer applied on an offer and that lender turned it down (same rule as the server: listFilters LENDER_REJECTED_OFFER).
+ * The chip a row is listed under (same rule as the server: listFilters aurixChipOf / aurixChipWhere), so a row never
+ * shows a status different from its chip. `offers` are the row's APPLIED offers. An application with an applied offer
+ * goes by that lender's furthest progress (disbursed > approved > in review > tapped Apply > rejected by lender); only
+ * one with no applied offer uses its stored status (offers ready, no offers, failed, filling details…).
  */
 export function aurixStatusKey(r: { status: string; offers?: { lenderStatus?: string | null }[] }): string {
-  return r.status === 'rejected' && (r.offers ?? []).some((o) => o.lenderStatus === 'rejected') ? 'lender_rejected' : r.status;
+  const applied = r.offers ?? [];
+  if (applied.length) {
+    const has = (states: string[]) => applied.some((o) => o.lenderStatus != null && states.includes(o.lenderStatus));
+    if (has(LENDER_DISBURSED)) return 'disbursed';
+    if (has(['approved'])) return 'approved';
+    if (has(['under_review'])) return 'under_review';
+    if (applied.some((o) => o.lenderStatus == null || !LENDER_MOVED.includes(o.lenderStatus))) return 'handoff';
+    return 'lender_rejected';
+  }
+  return FILLING.includes(r.status) ? 'filling' : r.status;
 }
 
 /** An application's status in the same words as the chips above the table (the chips and the badges must agree). */
 const AURIX_LABEL: Record<string, string> = {
   offers_ready: 'Offers ready', handoff: 'Tapped Apply', under_review: 'Applied, in review', approved: 'Approved', disbursed: 'Disbursed', lender_rejected: 'Rejected by lender',
-  closed: 'Closed', draft: 'Filling details', pan_pending: 'Filling details', prequalifying: 'Filling details', rejected: 'No offers', failed: 'Failed',
+  closed: 'Closed', filling: 'Filling details', draft: 'Filling details', pan_pending: 'Filling details', prequalifying: 'Filling details', rejected: 'No offers', failed: 'Failed',
 };
 const AURIX_TONE: Record<string, string> = {
   offers_ready: 'in_progress', handoff: 'converted', under_review: 'in_progress', approved: 'approved', disbursed: 'disbursed', closed: 'completed',
-  draft: 'pending', pan_pending: 'pending', prequalifying: 'pending', rejected: 'rejected', lender_rejected: 'rejected', failed: 'failed',
+  filling: 'pending', draft: 'pending', pan_pending: 'pending', prequalifying: 'pending', rejected: 'rejected', lender_rejected: 'rejected', failed: 'failed',
 };
 
 /** The lenders a customer applied to from this application, e.g. "Credit Sea" or "Credit Sea +1". */

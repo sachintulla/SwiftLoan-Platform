@@ -50,7 +50,7 @@ export function isMissedCall(a: { status: string | null; answered: boolean }): b
 
 export async function sendMissedCallNotes(now: Date = new Date()): Promise<{ sent: number; skipped: number }> {
   const out = { sent: 0, skipped: 0 };
-  if (!timing.bool('dropoff.sendEnabled')) return out;
+  if (!timing.bool('dropoff.sendEnabled') || !timing.bool('dropoff.missedNoteEnabled')) return out;
   if (!withinCallingHours(now)) return out; // wait for the window; calls of the last 24 h are looked at again then
   const waitMs = timing.minutesMs('dropoff.missedNoteMinutes');
   const calls = await prisma.outboundRequest.findMany({

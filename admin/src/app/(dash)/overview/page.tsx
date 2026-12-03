@@ -32,19 +32,17 @@ export default function OverviewPage() {
           Array.from({ length: 6 }).map((_, i) => <div key={i} className="stat"><div className="skeleton" style={{ height: 46 }} /></div>)
         ) : (
           <>
-            <StatCard label="Total customers" value={num(o.stats.people.total)} icon="◉" tone="teal" foot="Same count as the Customers page" />
-            <StatCard label="Total applications" value={num(o.stats.totalApplications)} icon="▤" tone="blue" foot={`From ${num(o.stats.people.checked)} people who checked eligibility`} />
-            <StatCard label="Amount requested" value={inrCompact(o.stats.requestedAmountPeople)} icon="₹" tone="blue" foot="Each person once: their latest request" />
-            {/* Lenders reached through Yubi report a disbursal but not its amount; the Aurix lenders report neither yet.
+            <StatCard label="Total customers" value={num(o.stats.people.total)} icon="◉" tone="teal" />
+            <StatCard label="Total applications" value={num(o.stats.totalApplications)} icon="▤" tone="blue" foot={`${num(o.stats.people.checked)} people`} />
+            <StatCard label="Amount requested" value={inrCompact(o.stats.requestedAmountPeople)} icon="₹" tone="blue" foot="Latest request per person" />
+            <StatCard label="Got offers" value={`${o.stats.people.gotOffersPct}%`} icon="★" tone="green" foot={`${num(o.stats.people.gotOffers)} of ${num(o.stats.people.checked)} checked`} />
+            <StatCard label="Rejected by a lender" value={num(o.stats.people.rejected)} icon="✕" tone="red" foot={`Of ${num(o.stats.people.appliedLender)} who applied`} />
+            {/* Last card (owner, 2026-12-02). Lenders reached through Yubi report a disbursal but not its amount; the Aurix lenders report neither yet.
                 So the card counts LOANS, and shows rupees only when a lender gave an amount. */}
             <StatCard label="Loans disbursed" value={num(o.stats.people.disbursed)} icon="✓" tone="green"
               foot={o.stats.totalDisbursed > 0
-                ? `${inrCompact(o.stats.totalDisbursed)} paid out · ${num(o.stats.people.approved)} more approved`
-                : o.stats.people.disbursed > 0
-                  ? `Amount not reported by the lender · ${num(o.stats.people.approved)} more approved`
-                  : `${num(o.stats.people.approved)} approved · lenders have reported no payout yet`} />
-            <StatCard label="Got offers" value={`${o.stats.people.gotOffersPct}%`} icon="★" tone="green" foot={`${num(o.stats.people.gotOffers)} of ${num(o.stats.people.checked)} people who checked · ${num(o.stats.people.noOffers)} got no offers`} />
-            <StatCard label="Rejected by a lender" value={num(o.stats.people.rejected)} icon="✕" tone="red" foot={`Of ${num(o.stats.people.appliedLender)} who applied with a lender · no offers is not counted here`} />
+                ? `${inrCompact(o.stats.totalDisbursed)} paid out`
+                : o.stats.people.disbursed > 0 ? 'Amount not reported' : 'None reported yet'} />
           </>
         )}
       </div></div>
@@ -53,7 +51,7 @@ export default function OverviewPage() {
         <PeopleDailyChart />
       </div>
 
-      {/* Right under the People per day graph. Two tables: who was active today (left) and the share of users at each stage (right, narrow). */}
+      {/* Right under the Daily activity graph. Two tables: who was active today (left) and the share of users at each stage (right, narrow). */}
       <div style={{ marginTop: 16 }}>
         <DashboardTables />
       </div>
