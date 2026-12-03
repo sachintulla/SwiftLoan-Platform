@@ -14,6 +14,10 @@ jobs:
     runs-on: [self-hosted, dev]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: the migration step compares this push with the commit before it, to know
+          # which migrations are NEW (those must always run, never be marked as applied).
+          fetch-depth: 0
 
       # Two self-hosted runners share the generic `self-hosted` label, so
       # GitHub picks whichever is free. Only ip-10-10-1-233 is DNS/nginx-mapped
@@ -46,32 +50,20 @@ jobs:
           set +a
           cd server
           docker build --no-cache -t swiftloan-api .
-          # Try a normal deploy first — genuinely NEW migrations must run their
-          # SQL here. Only if this fails do we consider self-healing.
-          #
-          # (Previously this baselined — marked every on-disk migration
-          # `--applied` WITHOUT running its SQL — whenever `migrate status`
-          # showed anything unapplied. That silently flagged a brand-new
-          # migration as applied and never created its table. The self-heal must
-          # run ONLY for the "ledger emptied but schema objects still exist"
-          # case, which surfaces as P3018 / "already exists" — never as the
-          # response to a normal unapplied migration.)
-          if ! docker run --rm --env-file ~/secrets/server.env swiftloan-api \
-                 npx prisma migrate deploy 2> /tmp/migErr.log; then
-            cat /tmp/migErr.log
-            if grep -qiE "P3018|already exists" /tmp/migErr.log; then
-              echo "Baseline drift (P3018) — marking existing migrations applied, then retrying."
-              for m in $(ls prisma/migrations | grep -v migration_lock.toml); do
-                docker run --rm --env-file ~/secrets/server.env swiftloan-api \
-                  npx prisma migrate resolve --applied "$m" || true
-              done
-              docker run --rm --env-file ~/secrets/server.env \
-                swiftloan-api npx prisma migrate deploy
-            else
-              echo "::error::migrate deploy failed and it is not a baseline-drift (P3018) case."
-              exit 1
-            fi
+          # Migrations. scripts/deploy-migrate.sh runs `migrate deploy` and heals only two cases, without
+          # ever marking a NEW migration as applied (on 2 Dec 2026 the old fallback marked every
+          # migration applied after one "already exists" error, so two new tables were never created):
+          #   - one old migration whose objects already exist: only that one is marked, the rest run;
+          #   - an emptied ledger: everything is marked EXCEPT the migrations this push added.
+          BEFORE="${{ github.event.before }}"
+          if [ -n "$BEFORE" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            NEW_MIGRATIONS=$(git diff --name-only --diff-filter=A "$BEFORE" HEAD -- prisma/migrations | awk -F/ '{print $(NF-1)}' | sort -u | tr '\n' ' ')
+          else
+            NEW_MIGRATIONS="?"   # cannot tell (first push, force push): the script then refuses to guess
           fi
+          echo "Migrations new in this push: ${NEW_MIGRATIONS:-none}"
+          PRISMA="docker run --rm --env-file $HOME/secrets/server.env swiftloan-api npx prisma" \
+            NEW_MIGRATIONS="$NEW_MIGRATIONS" bash scripts/deploy-migrate.sh
           # Bootstraps IntegrationConfig (Ello telephonic calling) from these env
           # vars — merges, never clears a secret left blank. The admin dashboard's
           # /integrations page remains the real place to manage these afterward.
