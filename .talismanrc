@@ -222,7 +222,7 @@ fileignoreconfig:
 - filename: server/src/lib/customerStatus.test.ts
   checksum: f31cbd7d68f0849ae91aec9800a92d6b52257592d77788610f852da17fb2c690
 - filename: admin/src/app/(dash)/customers/\[id\]/page.tsx
-  checksum: b213a6a1670d3125e83fc3237fe9e39fa32922efc22c3aa1126a26fb21015e66
+  checksum: a402375dff8830d9a2a6d799595ff6c0b9360dc3d59998c4baa7c36410627b68
 - filename: admin/src/components/alerts/CustomerAlerts.tsx
   checksum: 9803915151c55a7cf70788fc501de841010e97fa0312079be65dc250d0e8e07c
 - filename: server/src/modules/customers.routes.ts

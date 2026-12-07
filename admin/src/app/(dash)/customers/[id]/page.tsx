@@ -332,29 +332,6 @@ export default function CustomerDetail() {
                 )}
               </div>
 
-              {/* The real status from stored data, made the loudest thing in the header: the status in large type on its
-                  own coloured strip, and what each lender said as separate chips beside it. */}
-              {d.status && (
-                <div className={`status-strip tone-${d.status.tone}`} role="status" aria-label={`Status: ${d.status.label}`}>
-                  <div>
-                    <div className="status-strip-kicker">Current status</div>
-                    <div className="status-strip-label">{d.status.label}</div>
-                  </div>
-                  {d.status.detail && (
-                    <div className="status-strip-why">
-                      {d.status.detail.split(' · ').map((part) => {
-                        const i = part.indexOf(': ');
-                        return (
-                          <span key={part} className="status-strip-chip">
-                            {i > 0 ? <><b>{part.slice(0, i)}</b>{part.slice(i + 2)}</> : part}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
               {/* Contact line — verification sits on the value it verifies
                   rather than in a separate "Verified: phone yes · email no" cell. */}
               <div className="identity-meta">
@@ -380,6 +357,23 @@ export default function CustomerDetail() {
               </div>
             </div>
           </div>
+
+          {/* Top-right corner: the real status from stored data, as one small coloured card. The status in bold, and
+              what each lender said in a line each under it. */}
+          {d.status && (
+            <div className={`status-corner tone-${d.status.tone}`} role="status" aria-label={`Status: ${d.status.label}`}>
+              <div className="status-corner-kicker">Status</div>
+              <div className="status-corner-label">{d.status.label}</div>
+              {d.status.detail && (
+                <div className="status-corner-why">
+                  {d.status.detail.split(' · ').map((part) => {
+                    const at = part.indexOf(': ');
+                    return <div key={part}>{at > 0 ? <><b>{part.slice(0, at)}</b> {part.slice(at + 2)}</> : part}</div>;
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* profile — four groups in the one card, split by whitespace */}
