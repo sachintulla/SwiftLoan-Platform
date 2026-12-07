@@ -775,3 +775,11 @@ table.brand-table td { vertical-align: middle; }
 .dash-cards { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container (min-width: 620px) { .dash-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 1120px) { .dash-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* Customer page: the status strip in the header (the status is the first thing to read). */
+.status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin: 10px 0 4px; padding: 10px 14px; border-radius: 12px; border-left: 5px solid currentColor; }
+.status-strip-kicker { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+.status-strip-label { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.status-strip-why { display: flex; flex-wrap: wrap; gap: 6px; }
+.status-strip-chip { display: inline-flex; gap: 6px; align-items: baseline; font-size: 13px; padding: 4px 10px; border-radius: 8px; background: var(--card, #fff); color: var(--ink, #0A3F41); border: 1px solid var(--line); }
+.status-strip-chip b { font-weight: 700; }

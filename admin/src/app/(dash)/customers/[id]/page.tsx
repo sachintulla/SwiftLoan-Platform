@@ -323,9 +323,7 @@ export default function CustomerDetail() {
               <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
                 <h1 className="page-title" style={{ fontSize: 20 }}>{c.name || c.phone || 'Unknown customer'}</h1>
                 {/* The real status from stored data; the journey stage is only the fallback for an older server. */}
-                {d.status
-                  ? <span className={`badge tone-${d.status.tone}`} title={d.status.detail ?? undefined}>{d.status.label}{d.status.detail ? ` · ${d.status.detail}` : ''}</span>
-                  : <StatusBadge status={c.currentStage} label={stageLabel(c.currentStage)} />}
+                {!d.status && <StatusBadge status={c.currentStage} label={stageLabel(c.currentStage)} />}
                 {outreach?.doNotContact.blocked && (
                   <span className="badge tone-red" title="They asked us to stop. Messages and calls are switched off.">Do not contact</span>
                 )}
@@ -333,6 +331,29 @@ export default function CustomerDetail() {
                   <span className={`badge ${stalled > 1440 ? 'tone-red' : 'tone-amber'}`}>Stalled {stalledLabel(stalled)}</span>
                 )}
               </div>
+
+              {/* The real status from stored data, made the loudest thing in the header: the status in large type on its
+                  own coloured strip, and what each lender said as separate chips beside it. */}
+              {d.status && (
+                <div className={`status-strip tone-${d.status.tone}`} role="status" aria-label={`Status: ${d.status.label}`}>
+                  <div>
+                    <div className="status-strip-kicker">Current status</div>
+                    <div className="status-strip-label">{d.status.label}</div>
+                  </div>
+                  {d.status.detail && (
+                    <div className="status-strip-why">
+                      {d.status.detail.split(' · ').map((part) => {
+                        const i = part.indexOf(': ');
+                        return (
+                          <span key={part} className="status-strip-chip">
+                            {i > 0 ? <><b>{part.slice(0, i)}</b>{part.slice(i + 2)}</> : part}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Contact line — verification sits on the value it verifies
                   rather than in a separate "Verified: phone yes · email no" cell. */}
