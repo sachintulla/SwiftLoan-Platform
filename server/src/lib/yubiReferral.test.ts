@@ -9,6 +9,7 @@ vi.mock('./prisma.js', () => ({
   prisma: {
     partnerReferral: {
       findFirst: vi.fn(async () => db.ref),
+      findMany: vi.fn(async () => (db.ref?.ymplReferralId ? [db.ref] : [])),
       create: vi.fn(async ({ data }: any) => (db.ref = { id: 'ref-1', ...data })),
       update: db.update,
     },

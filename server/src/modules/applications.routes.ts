@@ -443,7 +443,7 @@ applicationsRouter.post('/:id/alt-offer', ah(async (req, res) => {
     res.json({ altOffer: { available: false, provider: 'ympl', status: 'disabled', redirectUrl: null } });
     return;
   }
-  const { redirectUrl, status } = await ensureRedirectUrl(app.id, req.user!.sub);
+  const { redirectUrl, status } = await ensureRedirectUrl(app.id, req.user!.sub, { onTap: true });
   // Return the applicant's own verified PAN so the WebView can prefill the one
   // remaining data field on YMPL's hosted journey (the only field not already
   // populated by our referral). Data-only — the app never auto-accepts the

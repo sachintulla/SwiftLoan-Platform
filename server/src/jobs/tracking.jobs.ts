@@ -11,6 +11,7 @@ import { decodePendingAdInstalls } from '../lib/adInstallDecode.js';
 import { metaSyncTick } from '../lib/metaAdsSync.js';
 import { installReminderTickThrottled } from '../lib/installReminder.js';
 import { statusPoller } from '../lib/statusPoller.js';
+import { yubiBackgroundTick } from '../lib/yubiBackground.js';
 import { runDailyStatusCalls } from '../lib/statusCall.js';
 import { lenderNudgeTickThrottled } from '../lib/lenderNudge.js';
 import { appDropoffTickThrottled } from '../lib/appDropoff.js';
@@ -188,6 +189,8 @@ const JOBS: Array<{ name: string; fn: () => Promise<void>; everyMs: number }> = 
   // the actual cadence (default every 2h) and the 9am–7pm IST window are read
   // live from Admin → Timings (status.pollEveryMinutes / status.window*).
   { name: 'status-poll', fn: async () => { await statusPoller(); }, everyMs: 10 * 60_000 },
+  // Yubi, people sent in the background: asks for their latest status, at most 20 a minute (yubi.background*; off by default).
+  { name: 'yubi-background', fn: async () => { await yubiBackgroundTick(); }, everyMs: 60_000 },
 
   // Daily status call: rings each eligible customer once per IST day with where
   // their application stands. The minute tick only finds who is due; the feature

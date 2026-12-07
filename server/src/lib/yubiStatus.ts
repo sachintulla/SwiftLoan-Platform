@@ -59,6 +59,9 @@ const OUTCOME: Record<string, YubiOutcome> = {
   NEW_LEAD: 'lead',
 };
 
+/** Every Yubi status code we know. */
+export const YUBI_CODES: readonly string[] = Object.keys(OUTCOME);
+
 export function yubiOutcome(status: string | null | undefined): YubiOutcome | null {
   return OUTCOME[String(status ?? '').trim().toUpperCase()] ?? null;
 }

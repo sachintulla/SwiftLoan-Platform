@@ -114,9 +114,9 @@ export async function gatherSnapshot(now: Date = new Date(), window: SnapshotWin
              count(DISTINCT a."userId") FILTER (WHERE l."disbursedAt" >= ${since} AND l."disbursedAt" < ${until}) AS "disbursed"
       FROM "LenderApplication" l JOIN "LoanApplication" a ON a."id" = l."applicationId"
       WHERE l."approvedAt" >= ${since} OR l."disbursedAt" >= ${since}`,
-    // …and a Yubi referral the customer went to that reached approval / payout in it (from its status history).
+    // …and a Yubi referral (opened by the customer or sent in the background) that reached approval / payout in it.
     prisma.partnerReferral.findMany({
-      where: { appliedAt: { not: null }, updatedAt: { gte: since } },
+      where: { provider: 'ympl', lastStatus: { not: null }, updatedAt: { gte: since } },
       select: { statusHistory: true },
     }),
     // Lender applications started in the window (the customer tapped Apply in it), with where each stands now…

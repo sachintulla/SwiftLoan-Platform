@@ -6,14 +6,18 @@ import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
 import { swrFetcher } from '@/lib/api';
-import { Card, FilterChips, Pagination, SearchBox, Select, TableSkeleton } from '@/components/ui';
+import { Card, Pagination, SearchBox, Select, TableSkeleton } from '@/components/ui';
 import { num } from '@/lib/format';
 import { PERIODS, computeRange } from '@/lib/period';
+import DateRangeFilter from '@/components/dateRange/DateRangeFilter';
 import { AlertDetailModal, AlertsTable } from '@/components/alerts/AlertsTable';
 import {
   ALERT_STATUSES, ALERT_TYPES, DEFAULT_ALERT_FILTERS, alertListQuery, alertSummaryQuery, countsFor, countsLine,
   parseAlertFilters, serialiseAlertFilters, type AlertCounts, type AlertFilters, type AlertRow, type AlertType,
 } from '@/lib/alerts';
+
+// The quick choices of the date button; the old "Date range" choice is the button's calendar.
+const DATE_PRESETS = PERIODS.filter((p) => p.key !== 'custom');
 
 // useSearchParams needs a Suspense boundary or a production build fails on this page.
 export default function AlertsPage() {
@@ -83,17 +87,12 @@ function Alerts() {
 
       <Card>
         <div style={{ marginBottom: 12 }}>
-          <FilterChips options={PERIODS} value={filters.period} onChange={(v) => change({ period: v })} />
-          {filters.period === 'custom' && (
-            <div className="row wrap" style={{ gap: 12, marginTop: 10, alignItems: 'center' }}>
-              <label className="muted" style={{ fontSize: 13 }}>From&nbsp;
-                <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => change({ from: e.target.value })} className="input" />
-              </label>
-              <label className="muted" style={{ fontSize: 13 }}>To&nbsp;
-                <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => change({ to: e.target.value })} className="input" />
-              </label>
-            </div>
-          )}
+          <DateRangeFilter
+            value={{ preset: filters.period, from: filters.from, to: filters.to }}
+            onChange={(v) => change({ period: v.preset as AlertFilters['period'], from: v.from, to: v.to })}
+            presets={DATE_PRESETS}
+            defaultPreset="today"
+          />
         </div>
 
         <div className="toolbar">

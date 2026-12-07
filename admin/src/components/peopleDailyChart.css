@@ -1,7 +1,4 @@
 /* Dashboard "Daily activity" graph (was "People per day") (components/PeopleDailyChart.tsx). */
-.pdc-custom { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; font-size: 13px; color: var(--text-dim); }
-.pdc-custom label { display: flex; align-items: center; gap: 8px; }
-.pdc-custom .input { width: auto; }
 .pdc-legend { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 @media (max-width: 1280px) { .pdc-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .pdc-key { text-align: left; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; color: var(--text); transition: opacity .15s ease, border-color .15s ease; }

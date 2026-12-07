@@ -12,10 +12,6 @@
 .adm-dl-seg button:hover { color: var(--text); }
 .adm-dl-seg button[aria-pressed="true"] { background: var(--surface); color: var(--brand-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--border), var(--shadow); }
 .adm-dl-source { min-width: 190px; }
-.adm-dl-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--text-dim); flex-basis: 100%; }
-.adm-dl-dates label { display: flex; align-items: center; gap: 8px; }
-.adm-dl-dates .input { width: auto; }
-.adm-dl-err { color: var(--red); font-size: 12.5px; }
 .adm-dl-reset { margin-left: auto; border: 0; background: none; color: var(--brand); font-weight: 600; font-size: 13px; padding: 6px 4px; }
 .adm-dl-reset:hover { text-decoration: underline; }
 

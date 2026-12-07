@@ -614,6 +614,27 @@ const BASE_TIMINGS: readonly TimingDef[] = [
     warn: 'Each successful lookup is a paid call to Digitap, made for every new sign-in.',
   },
   {
+    key: 'yubi.backgroundCheckEnabled', group: 'tracking', kind: 'boolean', unit: 'none', def: false,
+    label: 'Ask Yubi for the latest status of people sent in the background',
+    help: 'Everyone who checks eligibility is sent to Yubi once. Yubi tells us about changes by itself, but not always. With this on, we ask Yubi for the latest status of each person who has not reached a final answer (disbursed, rejected, no offers), a few at a time. Off = we rely only on what Yubi sends us. People who opened Yubi\'s pages are always checked, with or without this.',
+    warn: 'Each check is one call to Yubi. Keep the pace low.',
+  },
+  {
+    key: 'yubi.backgroundPerMinute', group: 'tracking', kind: 'number', unit: 'count', def: 20, min: 1, max: 20,
+    label: 'Yubi status checks per minute',
+    help: 'How many people are checked each minute, one after another with a gap of about 2.5 seconds. 20 a minute clears about 4,400 people in under 4 hours.',
+  },
+  {
+    key: 'yubi.backgroundEveryHours', group: 'tracking', kind: 'number', unit: 'hours', def: 24, min: 1, max: 720,
+    label: 'Check the same person again after',
+    help: 'After a person is checked, they are not checked again for this long.',
+  },
+  {
+    key: 'yubi.backgroundMaxAgeDays', group: 'tracking', kind: 'number', unit: 'days', def: 45, min: 1, max: 365,
+    label: 'Stop checking a person after',
+    help: 'A person sent to Yubi longer ago than this, with no final answer, is no longer checked. What Yubi sends by itself is still saved.',
+  },
+  {
     key: 'slack.morningAt', group: 'tracking', kind: 'minuteOfDay', unit: 'minuteOfDay', def: 420, min: 0, max: 1439, env: 'SLACK_SNAPSHOT_AT_IST',
     label: 'Slack morning message at (India time)',
     help: 'The first of the three daily Slack messages: all-time totals with YESTERDAY\'s full-day count. Default 7:00am. Keep the three times in order (morning, afternoon, evening).',

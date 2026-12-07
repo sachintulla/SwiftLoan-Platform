@@ -26,6 +26,7 @@ import { nextYubiHistory, yubiStatusAdvances } from './yubiStatus.js';
 import { randomUUID } from 'node:crypto';
 import type { User } from '@prisma/client';
 import { prisma } from './prisma.js';
+import { existingReferralFor } from './yubiPeopleDb.js';
 import { scoped } from './log.js';
 import { recordApiLog } from './apiLog.js';
 
@@ -177,12 +178,20 @@ type Referral = Awaited<ReturnType<typeof prisma.partnerReferral.findFirst>>;
  * referred. Best-effort — on failure it still persists a row (status 'failed')
  * so the on-tap path can retry, and never throws.
  */
-export async function ensureReferral(applicationId: string, userId: string): Promise<Referral> {
+export async function ensureReferral(applicationId: string, userId: string, opts: { fresh?: boolean } = {}): Promise<Referral> {
   const cfg = yubiConfig();
   if (!cfg.enabled) return null;
 
   let ref = await prisma.partnerReferral.findFirst({ where: { applicationId, provider: 'ympl' } });
   if (ref?.ymplReferralId) return ref; // already registered
+
+  // ONE referral per person (owner, 2026-12-07): someone Yubi already holds is never sent again. A new application
+  // reuses the referral they have (1,498 people had been sent 2 to 30 times; of 450 sent again after a "no", 7 got
+  // any further). `fresh` is only for the person's own tap when the referral they have can no longer be opened.
+  if (!opts.fresh) {
+    const existing = await existingReferralFor(userId);
+    if (existing) return existing;
+  }
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return ref;
@@ -262,11 +271,13 @@ export async function ensureReferral(applicationId: string, userId: string): Pro
  * redirect URL. Returns the redirect URL (or null on any failure). This is the
  * authoritative on-tap path (tokens are short-lived, so we always re-mint).
  */
-export async function ensureRedirectUrl(applicationId: string, userId: string): Promise<{ redirectUrl: string | null; status: string }> {
+export async function ensureRedirectUrl(
+  applicationId: string, userId: string, opts: { fresh?: boolean; onTap?: boolean } = {},
+): Promise<{ redirectUrl: string | null; status: string }> {
   const cfg = yubiConfig();
   if (!cfg.enabled) return { redirectUrl: null, status: 'disabled' };
 
-  const ref = await ensureReferral(applicationId, userId);
+  const ref = await ensureReferral(applicationId, userId, { fresh: opts.fresh });
   if (!ref?.clientReferralId) return { redirectUrl: null, status: 'failed' };
   // Not registered with YMPL yet (deferred for missing pincode, or create
   // failed) — don't call /auth/token, it would 404. Surface the pending state.
@@ -278,10 +289,20 @@ export async function ensureRedirectUrl(applicationId: string, userId: string): 
   });
   if (!res.ok) {
     log.warn('auth token failed', { applicationId, status: res.status, error: res.error });
-    await prisma.partnerReferral.update({
-      where: { id: ref.id },
-      data: { status: 'failed', lastError: res.error || `HTTP ${res.status}`, rawAuth: res.body ?? undefined },
-    }).catch(() => {});
+    // A REUSED referral (made for an earlier application) that Yubi will not open any more: when the person
+    // themself tapped, send a fresh referral for this application once, so the tap still opens Yubi. The
+    // background pre-warm never does this (it must not send the person again).
+    if (ref.applicationId !== applicationId && opts.onTap && !opts.fresh) {
+      log.info('reused referral would not open, sending a fresh one', { applicationId });
+      return ensureRedirectUrl(applicationId, userId, { fresh: true, onTap: true });
+    }
+    // A reused row keeps its own state: one failed token must not mark the person's Yubi record "failed".
+    if (ref.applicationId === applicationId) {
+      await prisma.partnerReferral.update({
+        where: { id: ref.id },
+        data: { status: 'failed', lastError: res.error || `HTTP ${res.status}`, rawAuth: res.body ?? undefined },
+      }).catch(() => {});
+    }
     return { redirectUrl: null, status: 'failed' };
   }
 
@@ -316,15 +337,24 @@ export function kickoffRedirect(applicationId: string, userId: string): void {
 }
 
 /**
- * Get Status (POST /api/v1/referral/status) — returns the referral's journey
- * stage (NEW_LEAD, …) and any journeys. Best-effort; persists `lastStatus`.
+ * The referral that stands for this application: its own when Yubi accepted it, otherwise the one the person already
+ * has (a new application reuses it: see ensureReferral), otherwise its own unsent row.
  */
-export async function getReferralStatus(applicationId: string, userId: string): Promise<{ journeyStatus: string | null; raw: unknown }> {
+async function referralOf(applicationId: string, userId: string): Promise<Referral> {
+  const own = await prisma.partnerReferral.findFirst({ where: { applicationId, userId, provider: 'ympl' } });
+  if (own?.ymplReferralId) return own;
+  return (await existingReferralFor(userId)) ?? own;
+}
+
+/**
+ * Get Status (POST /api/v1/referral/status) for one referral row — returns the referral's journey stage
+ * (NEW_LEAD, …) and any journeys. Best-effort; persists `lastStatus`. `asked` is false when nothing was sent to Yubi.
+ */
+export async function refreshReferral(ref: NonNullable<Referral>): Promise<{ journeyStatus: string | null; raw: unknown; asked: boolean }> {
   const cfg = yubiConfig();
-  const ref = await prisma.partnerReferral.findFirst({ where: { applicationId, userId, provider: 'ympl' } });
   // No ymplReferralId = YMPL never created this referral (its create failed or was deferred),
   // so asking for its status can only answer 404 "Referral not found". Don't ask.
-  if (!cfg.enabled || !ref?.clientReferralId || !ref.ymplReferralId) return { journeyStatus: ref?.lastStatus ?? null, raw: null };
+  if (!cfg.enabled || !ref.clientReferralId || !ref.ymplReferralId) return { journeyStatus: ref.lastStatus ?? null, raw: null, asked: false };
   const res = await httpJson(`${cfg.baseUrl}/referral/status`, authHeaders(cfg), { clientReferralId: ref.clientReferralId });
   const journeyStatus: string | null = res.ok ? (res.body?.journeyStatus ?? null) : null;
   if (journeyStatus) {
@@ -339,9 +369,17 @@ export async function getReferralStatus(applicationId: string, userId: string): 
         ...(moves ? { lastStatus: journeyStatus } : {}),
       },
     }).catch(() => {});
-    if (!moves) return { journeyStatus: ref.lastStatus ?? journeyStatus, raw: res.body };
+    if (!moves) return { journeyStatus: ref.lastStatus ?? journeyStatus, raw: res.body, asked: true };
   }
-  return { journeyStatus, raw: res.body };
+  return { journeyStatus, raw: res.body, asked: true };
+}
+
+/** Get Status for the referral that stands for this application (see referralOf). */
+export async function getReferralStatus(applicationId: string, userId: string): Promise<{ journeyStatus: string | null; raw: unknown }> {
+  const ref = await referralOf(applicationId, userId);
+  if (!ref) return { journeyStatus: null, raw: null };
+  const { journeyStatus, raw } = await refreshReferral(ref);
+  return { journeyStatus, raw };
 }
 
 /**
@@ -351,7 +389,7 @@ export async function getReferralStatus(applicationId: string, userId: string): 
  * surfaces the referral as an application in My Loans.
  */
 export async function markReferralApplied(applicationId: string, userId: string, lender?: string | null) {
-  const ref = await prisma.partnerReferral.findFirst({ where: { applicationId, userId, provider: 'ympl' } });
+  const ref = await referralOf(applicationId, userId);
   if (!ref) return null;
   const updated = await prisma.partnerReferral.update({
     where: { id: ref.id },

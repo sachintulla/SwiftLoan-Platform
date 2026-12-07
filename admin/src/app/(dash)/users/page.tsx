@@ -7,6 +7,7 @@ import { Card, SearchBox, StatusBadge, FilterChips, Pagination, TableSkeleton, E
 import { inr, inrCompact, dateTimeStr, humanStatus } from '@/lib/format';
 import { STAGES, stageLabel } from '@/components/journey';
 import { PERIODS, computeRange, type Period } from '@/lib/period';
+import DateRangeFilter from '@/components/dateRange/DateRangeFilter';
 
 interface U {
   id: string; fullName?: string; phone?: string; email?: string; pincode?: string;
@@ -14,6 +15,8 @@ interface U {
   stage?: string | null; _count?: { applications: number; loans: number };
 }
 
+// Quick choices of the Joined filter: the page's own period keys; 'custom' is the calendar itself.
+const DATE_PRESETS = PERIODS.filter((p) => p.key !== 'custom');
 const STAGE_OPTIONS = [{ key: '', label: 'All stages' }, ...STAGES.map((s) => ({ key: s.key, label: s.label }))];
 
 export default function UsersPage() {
@@ -52,17 +55,17 @@ export default function UsersPage() {
 
         <div style={{ marginBottom: 10 }}>
           <div className="muted" style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Joined</div>
-          <FilterChips options={PERIODS} value={period} onChange={(v) => reset(() => setPeriod(v))} />
-          {period === 'custom' && (
-            <div className="row wrap" style={{ gap: 12, marginTop: 10, alignItems: 'center' }}>
-              <label className="muted" style={{ fontSize: 13 }}>From&nbsp;
-                <input type="date" value={cFrom} max={cTo || undefined} onChange={(e) => reset(() => setCFrom(e.target.value))} className="input" />
-              </label>
-              <label className="muted" style={{ fontSize: 13 }}>To&nbsp;
-                <input type="date" value={cTo} min={cFrom || undefined} onChange={(e) => reset(() => setCTo(e.target.value))} className="input" />
-              </label>
-            </div>
-          )}
+          <DateRangeFilter
+            value={{ preset: period, from: cFrom, to: cTo }}
+            presets={DATE_PRESETS}
+            defaultPreset="all"
+            ariaLabel="Joined dates"
+            onChange={(v) => reset(() => {
+              setPeriod(PERIODS.some((x) => x.key === v.preset) ? (v.preset as Period) : 'all');
+              setCFrom(v.from);
+              setCTo(v.to);
+            })}
+          />
         </div>
 
         <div style={{ marginBottom: 14 }}>

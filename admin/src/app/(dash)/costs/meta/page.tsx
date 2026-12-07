@@ -5,17 +5,22 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { apiFetch, swrFetcher } from '@/lib/api';
-import { Card, Callout, FilterChips } from '@/components/ui';
+import { Card, Callout } from '@/components/ui';
+import DateRangeFilter from '@/components/dateRange/DateRangeFilter';
+import { presetRange } from '@/lib/dateRange';
 import CostTabs from '@/components/costs/CostTabs';
 import MetaDailyChart from '@/components/costs/MetaDailyChart';
 import MetaCampaigns from '@/components/costs/MetaCampaigns';
 import MetaBreakdowns from '@/components/costs/MetaBreakdowns';
 import MetaTwoCounts from '@/components/costs/MetaTwoCounts';
 import {
-  DEFAULT_META_FILTERS, META_PERIODS, count, customProblem, dayText, headline, metaQuery, ourCountFoot, rate, reachNote, rupees,
-  syncText, times, windowText, type Change, type MetaFilters, type MetaOverview,
+  DEFAULT_META_FILTERS, META_PERIODS, count, dayText, headline, metaQuery, ourCountFoot, rate, reachNote, rupees,
+  syncText, times, windowText, type Change, type MetaFilters, type MetaOverview, type MetaPeriod,
 } from '@/lib/metaCosts';
 import '@/components/costs/metaCosts.css';
+
+// The quick choices of the date button. "Custom dates" is the button's calendar, so it is not listed.
+const QUICK_PERIODS = META_PERIODS.filter((p) => p.key !== 'custom');
 
 /** A change line; for a cost, going down is good. */
 function ChangeLine({ c, lowerIsBetter }: { c: Change | null | undefined; lowerIsBetter?: boolean }) {
@@ -41,13 +46,19 @@ export default function MetaCostsPage() {
   const [f, setF] = useState<MetaFilters>(DEFAULT_META_FILTERS);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const problem = customProblem(f);
   const query = metaQuery(f);
-  const { data, error, mutate } = useSWR(problem ? null : `/api/admin/costs/meta/overview?${query}`, swrFetcher, { keepPreviousData: true, refreshInterval: 60_000 });
+  const { data, error, mutate } = useSWR(`/api/admin/costs/meta/overview?${query}`, swrFetcher, { keepPreviousData: true, refreshInterval: 60_000 });
   const o = data?.data as MetaOverview | undefined;
   const t = o?.totals;
   const sync = o ? syncText(o) : null;
   const oneDay = o ? o.window.from === o.window.to : false;
+  // The days of a quick choice, for the grey text on the date button. "All time" starts on the first day with spend,
+  // which only the server knows: no days are shown for it until the page has loaded.
+  const firstDay = o?.firstDay ?? null;
+  const rangeOf = (key: string, today: string) => {
+    if (key !== 'all') return presetRange(key, today);
+    return firstDay ? { from: firstDay <= today ? firstDay : today, to: today } : null;
+  };
 
   const syncNow = async () => {
     setSyncing(true); setSyncMsg(null);
@@ -114,14 +125,9 @@ export default function MetaCostsPage() {
         </div>
 
         <div className="adm-mc-filters" role="group" aria-label="Period for everything below">
-          <FilterChips options={META_PERIODS} value={f.period} onChange={(period) => setF((cur) => ({ ...cur, period }))} />
-          {f.period === 'custom' && (
-            <div className="adm-mc-dates">
-              <label>From <input type="date" className="input" value={f.from} max={f.to || undefined} onChange={(e) => setF((c) => ({ ...c, from: e.target.value }))} /></label>
-              <label>To <input type="date" className="input" value={f.to} min={f.from || undefined} onChange={(e) => setF((c) => ({ ...c, to: e.target.value }))} /></label>
-              {problem && <span className="adm-mc-err" role="alert">{problem}</span>}
-            </div>
-          )}
+          <DateRangeFilter value={{ preset: f.period, from: f.from, to: f.to }} presets={QUICK_PERIODS} defaultPreset={DEFAULT_META_FILTERS.period}
+            today={o?.window.today} rangeOf={rangeOf} ariaLabel="Period for everything below"
+            onChange={(v) => setF({ period: v.preset as MetaPeriod, from: v.from, to: v.to })} />
           {o && <span className="adm-mc-window">Showing {windowText(o.window)}, India days</span>}
         </div>
 
