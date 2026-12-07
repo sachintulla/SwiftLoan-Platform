@@ -220,6 +220,26 @@ export function windowBuckets(w: Pick<InstallWindow, 'from' | 'to' | 'unit'>): s
 /** One counted group from the database. `bucket` is omitted where only totals are needed. */
 export interface CountedInstalls { bucket?: string; platform: string; campaignId: string | null; linked: boolean; n: number }
 
+/**
+ * Installs from Meta ads, two counts (owner, 2026-12-04: the team compared App Downloads with Ads Manager and saw a "mismatch").
+ *   - Meta's count = what Ads Manager shows: installs within Meta's attribution window (1 day after a click or view on our ad sets).
+ *   - Our count = installs Google Play said came from a Meta ad, whenever they installed, plus the estimated rows for 18-26 Nov.
+ * Shown side by side only where they cover the same installs: every source (or all ads), and not iPhone only.
+ */
+export const META_PLAY_CAMPAIGNS = ['meta_instagram', 'meta_facebook', 'meta_whatsapp', 'meta_messenger'];
+export function showsMetaCompare(source: string, platform: string): boolean {
+  return (source === '' || source === 'ads') && platform !== 'ios';
+}
+export function ourMetaInstalls(rows: CountedInstalls[]): { ours: number; estimated: number } {
+  let ours = 0, estimated = 0;
+  for (const r of rows) {
+    if (r.linked) continue;
+    if (r.campaignId === 'meta_ads_estimated') estimated += Number(r.n);
+    else if (r.campaignId && META_PLAY_CAMPAIGNS.includes(r.campaignId)) ours += Number(r.n);
+  }
+  return { ours, estimated };
+}
+
 export type SourceCounts = Record<InstallSourceKey, number>;
 const zeroCounts = (): SourceCounts => ({ instagram: 0, facebook: 0, whatsapp: 0, google: 0, other_ads: 0, estimated: 0, organic: 0, links: 0 });
 

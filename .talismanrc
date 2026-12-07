@@ -1,4 +1,58 @@
 fileignoreconfig:
+- filename: server/prisma/migrations/20261204120000_meta_ad_costs/migration.sql
+  checksum: 27ab2fe44d33c119ddd8be4015abf7257a47b8876ec25485cecb6d626f00b635
+- filename: server/prisma/migrations/20261204130000_app_download_referrer_hash/migration.sql
+  checksum: 3a10eb8cb63ccacb072a81564ef4835a2161a02b4350983f82f38ea4dbcdd3e6
+- filename: server/prisma/migrations/20261204140000_wa_campaigns/migration.sql
+  checksum: 2e612f8c265f3798d1cf4d979a03573a523b7d47c46c16fc4e99cf29276f6e9c
+- filename: server/scripts/journey/run-meta-costs.sh
+  checksum: 9a361af3b07dc42534c105cc242c3f36b7ef62327a1eaafc1c5a76c01d5b9049
+- filename: server/scripts/journey/run-wa-campaign.sh
+  checksum: f46df7a10544e456563c78c331589483114b59c94a13779fbb76c27346a4e051
+- filename: admin/src/components/costs/MetaDailyChart.tsx
+  checksum: 635312795e9d713b3e14f15792131256380dcd536dda289325976a8eb7b41251
+- filename: admin/src/components/costs/MetaTwoCounts.tsx
+  checksum: e96025661c97cea686f2751b78dc56bfde16d694c63362e369f8fd4864e37200
+- filename: admin/src/components/costs/MetaBreakdowns.tsx
+  checksum: bf3683098536624f3096da9daa626108bba3714a3b70983679111e4142c70e97
+- filename: server/scripts/journey/wa-campaign-check.mts
+  checksum: 807e8d906d10c0ee17bc5334c419b03f2c5cf2253d322fa747a87ebdf7809d03
+- filename: server/src/lib/waCampaign.test.ts
+  checksum: 5d0b7ed6c38e21a4943f4a97013a961eaf486f962eb740184d057606aaf29c9d
+- filename: server/src/lib/metaAds.ts
+  checksum: f778b11bf1c1fc10d1d45b5b51a9f9a0183852f68e769470894fafd744ff7d36
+- filename: admin/src/components/costs/MetaAdsStrip.tsx
+  checksum: 4233e2c7c332d2ed3b6e391a0cd85623765a8e73287a3a02a8da766bcfe0b6fa
+- filename: admin/src/lib/metaCosts.ts
+  checksum: c4764631ba0b4efe342aa469ea858ab1bfb12fb20ae49c3fa04813695fdc2519
+- filename: server/scripts/journey/meta-costs-check.mts
+  checksum: 2f2fb651178c3af7832b002efdd397bdd67001f4b879b15a6f59b23070da5045
+- filename: server/src/lib/waCampaign.ts
+  checksum: 92286ffd67dd003b33cc680103ef6263d58237f706f9920dcfabcccdb08e1852
+- filename: prompts/ello-explore-lenders-prompt.md
+  checksum: 15bb956b90ef68cf75397e00ab35a7fb2789d7c335cc075e504dab1fa48a78d4
+- filename: server/src/lib/metaAdsRead.ts
+  checksum: 560f349c848df57f7a352314275ecd4a67863d7a2c1d06b040cfe5e2a1a6008b
+- filename: admin/src/app/(dash)/costs/meta/page.tsx
+  checksum: 7046dcc8f923bc2ecbd404af199ff4319f164e7dab6330ac6e44bacb30ae2bce
+- filename: server/src/modules/adminCampaigns.routes.ts
+  checksum: 34dbe02a6d708bbc0f272d13b95b37b50e10dd60e9a47fcbb246aaee2d13dd09
+- filename: server/src/lib/metaAds.test.ts
+  checksum: 568eee8d0d4b67a22676d87aaddc2be61145adc61e9a7493a6aa234d1694ce92
+- filename: admin/src/components/costs/MetaCampaigns.tsx
+  checksum: c2f0059afe350d6aca6bfe41dcba0a1a008b597a5d582f3979e33ba29c4f2800
+- filename: admin/src/components/costs/CostTabs.tsx
+  checksum: 09f988d6961b65e3c46566f036979d2430dd8666e97229af0f57f4752925f7a3
+- filename: admin/src/app/(dash)/campaigns/page.tsx
+  checksum: fdb8bda8018e259ac95b3be0fef4bcaf8e969e8b586a639ad052e21fb0a34f3c
+- filename: admin/src/lib/campaigns.ts
+  checksum: 8baa1ed584ee781d12cb7d8656059ab8801ce4ed162b96ff817d9ac418236f37
+- filename: server/src/lib/metaAdsSync.ts
+  checksum: 6acd481ee17e1e1ec21e89a20c36447a24bbe4abb1156357017de55f03d4fee4
+- filename: admin/src/app/(dash)/campaigns/\[id\]/page.tsx
+  checksum: 11f0d516cd305b660cd4623f9f3578dcc4c2023edaac26fd37015e5538ba96cd
+- filename: admin/src/app/(dash)/campaigns/new/page.tsx
+  checksum: 14efb9a23c17b334adfb935f9749bf3ead0c575ce860239c40aceb8d6a9eba33
 - filename: __tests__/voice.test.tsx
   checksum: 7b0541b9a2ea73541b83d14f7b5b5ffac612a230aeb1c7a9aaba2d5596164b75
 - filename: prompts/ello-inapp-copilot-prompt.md
@@ -138,7 +192,7 @@ fileignoreconfig:
 - filename: server/src/lib/agentLink.ts
   checksum: fcf18115aa7c416894914f9aa0631a49a9f17e385987d5309b990bf1826924aa
 - filename: server/src/lib/timings.ts
-  checksum: 2eacf2ea93c8998566c2e7ff0f29209363af2a463e279e38fb1082f3e7558e30
+  checksum: 3a6df0cfe77f172c98c096e07dbdabb081011f4bfc9c39706ab2c5544a351608
 - filename: server/src/lib/digitap.test.ts
   checksum: 53d22cdd56180aabff48048c08c00035ae4c222747199b343d908155f59fc030
 - filename: server/scripts/journey/mobile-prefill-check.mts
@@ -176,7 +230,7 @@ fileignoreconfig:
 - filename: admin/src/components/alerts/AlertsTable.tsx
   checksum: af0ec95eb02e4c7ed57d37227dbd9b04807bf4ec7fbce8823348dc9d9809e066
 - filename: CLAUDE.md
-  checksum: beeb16b4033d7cfe4a22a67a4c1972a2bf9cf06ff821eccd34c36838107d949b
+  checksum: d3584a138d1965c8ca2cbd6c25a39a7e5c58a1a4747994c8ea27d4c99cda3df7
 - filename: server/src/modules/adminAlerts.routes.ts
   checksum: cb1ca6f0fd427f23991aa80401e524933975b9c551d179c2af1f2b1c6793f1fc
 - filename: server/src/lib/customerStatus.ts

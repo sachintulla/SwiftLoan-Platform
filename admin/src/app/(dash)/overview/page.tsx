@@ -7,6 +7,7 @@ import PeopleDailyChart from '@/components/PeopleDailyChart';
 import LenderBars from '@/components/LenderBars';
 import OutcomePie from '@/components/OutcomePie';
 import DashboardTables from '@/components/DashboardTables';
+import MetaAdsStrip from '@/components/costs/MetaAdsStrip';
 
 /** People counted once, by the shared rules (server lib/peopleMetrics.ts). The Customers page shows the same numbers. */
 interface People {
@@ -46,6 +47,9 @@ export default function OverviewPage() {
           </>
         )}
       </div></div>
+
+      {/* What Meta ads cost (owner, 2026-12-04): today, yesterday, all time, cost per install and per new customer. */}
+      <MetaAdsStrip />
 
       <div style={{ marginTop: 16 }}>
         <PeopleDailyChart />

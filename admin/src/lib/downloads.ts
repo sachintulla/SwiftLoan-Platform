@@ -23,6 +23,8 @@ export interface DownloadsOverview {
   series: SeriesPoint[];
   /** Meta ad installs by campaign, ad set and ad. Null when the Source filter shows no Meta ad installs. */
   ads: AdBreakdown | null;
+  /** Installs from Meta ads, Meta's count beside ours, same India days. Null when the filters cover only part of them. */
+  metaCompare?: { meta: number | null; ours: number; estimated: number } | null;
 }
 
 export interface AdBreakdown {

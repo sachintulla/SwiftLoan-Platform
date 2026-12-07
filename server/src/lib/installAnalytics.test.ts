@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   INSTALL_SOURCES, INSTALL_SOURCE_FILTERS, installSourceOf, installSourceLabel, parseSourceFilter, parsePlatformFilter, matchesSourceFilter, sourceWhere, metaCampaignIdsFor,
-  installWindow, windowBuckets, weekStart, bucketOf, indiaDay, indiaDayStart, dbTime, buildInstallOverview, installEvidence, DAY_BARS_MAX,
+  installWindow, windowBuckets, weekStart, bucketOf, indiaDay, indiaDayStart, dbTime, buildInstallOverview, installEvidence, DAY_BARS_MAX, ourMetaInstalls, showsMetaCompare,
   type CountedInstalls, type InstallSourceKey,
 } from './installAnalytics.js';
 
@@ -230,5 +230,22 @@ describe('the numbers', () => {
   it('has eight sources, each named once', () => {
     const keys: InstallSourceKey[] = INSTALL_SOURCES.map((s) => s.key);
     expect(new Set(keys).size).toBe(8);
+  });
+});
+
+describe('Meta ad installs: our count beside Meta\'s', () => {
+  const row = (campaignId: string | null, n: number, linked = false): CountedInstalls => ({ platform: 'android', campaignId, linked, n });
+  it('counts only Google Play-named Meta installs, estimates apart, never our links or other ads', () => {
+    const rows = [row('meta_instagram', 10), row('meta_facebook', 5), row('meta_whatsapp', 1), row('meta_messenger', 1),
+      row('meta_ads_estimated', 7), row('meta_instagram', 3, true), row('google_ads', 4), row(null, 9)];
+    expect(ourMetaInstalls(rows)).toEqual({ ours: 17, estimated: 7 });
+    expect(ourMetaInstalls([])).toEqual({ ours: 0, estimated: 0 });
+  });
+  it('is shown only when the filters cover every Meta install', () => {
+    expect(showsMetaCompare('', '')).toBe(true);
+    expect(showsMetaCompare('ads', 'android')).toBe(true);
+    expect(showsMetaCompare('', 'ios')).toBe(false);
+    expect(showsMetaCompare('instagram', '')).toBe(false);
+    expect(showsMetaCompare('organic', '')).toBe(false);
   });
 });
