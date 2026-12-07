@@ -149,8 +149,8 @@ function Customers() {
               foot={`${num(cards.noOffers)} of ${num(cards.checked)} who checked`} />
             <StatCard label="Applied with a lender" value={`${cards.appliedLenderPct}%`} icon="➜" tone="teal"
               foot={`${num(cards.appliedLender)} confirmed by the lender · ${num(cards.tappedApply)} only tapped Apply`} />
-            <StatCard label="Rejected by a lender" value={num(cards.rejected)} icon="✕" tone="red"
-              foot={`Of ${num(cards.appliedLender)} who applied with a lender`} />
+            <StatCard label="Rejected" value={num(cards.rejected)} icon="✕" tone="red"
+              foot={`Of ${num(cards.checked)} who checked · no lender accepted them`} />
           </>
         )}
       </div></div>
