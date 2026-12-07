@@ -12,7 +12,7 @@ import { num } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 import { buildListQuery, dayBoundIso, dateRangeProblem } from '@/lib/lists';
 import {
-  AURIX_CHIPS, REVASURE_CHIPS, AurixRowView, YubiRowView, RevasureRowView, yubiChipLabel,
+  AURIX_CHIPS, REVASURE_CHIPS, YUBI_OPENED, AurixRowView, YubiRowView, RevasureRowView, yubiChipLabel,
   type LenderKey, type ChipDef, type Summary, type AurixRow, type YubiRow, type RevasureRow,
 } from './lenders';
 
@@ -28,6 +28,8 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
   const setup = SETUP[lender];
   const router = useRouter();
   const [status, setStatus] = useState('');
+  // Yubi only: everyone / opened Yubi's pages / sent in the background.
+  const [opened, setOpened] = useState<'' | '1' | '0'>('');
   const [search, setSearch] = useState('');
   const [fromDay, setFromDay] = useState('');
   const [toDay, setToDay] = useState('');
@@ -48,8 +50,9 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
     const to = dayBoundIso(toDay, 'end');
     if (from) f.from = from;
     if (to) f.to = to;
+    if (lender === 'yubi' && opened) f.opened = opened;
     return f;
-  }, [debounced, fromDay, toDay]);
+  }, [debounced, fromDay, toDay, lender, opened]);
   const filters = useMemo<Record<string, string>>(() => {
     const f = { ...base };
     if (status) f.status = status;
@@ -72,8 +75,8 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
   ];
   const countOf = (key: string) => (key ? summary?.counts[key] ?? 0 : summary?.total ?? 0);
 
-  const filtered = Boolean(status || search.trim() || fromDay || toDay);
-  const reset = () => { setStatus(''); setSearch(''); setFromDay(''); setToDay(''); setPage(1); setOpen(null); };
+  const filtered = Boolean(status || opened || search.trim() || fromDay || toDay);
+  const reset = () => { setStatus(''); setOpened(''); setSearch(''); setFromDay(''); setToDay(''); setPage(1); setOpen(null); };
   const set = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); setOpen(null); };
   const canUpload = role === 'super_admin' || role === 'admin';
 
@@ -98,6 +101,19 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
         </div>
         {rangeProblem && <p className="adm-fieldmsg" role="alert">{rangeProblem}</p>}
 
+        {lender === 'yubi' && (
+          <div className="ap-chips" role="group" aria-label="How they reached Yubi">
+            {YUBI_OPENED.map((o) => {
+              const n = !summary ? null : o.key === '1' ? summary.opened : o.key === '0' ? summary.background : summary.everyone;
+              return (
+                <button key={o.key || 'all'} type="button" className={`ap-chip${opened === o.key ? ' on' : ''}`} aria-pressed={opened === o.key}
+                  onClick={() => { setOpened(o.key); setStatus(''); setPage(1); }}>
+                  {o.label} <b>{n == null ? '…' : num(n)}</b>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="ap-chips" role="group" aria-label="Filter by status">
           {/* A status nobody is in is left out (unless it is the one picked). */}
           {chips.filter((c) => !c.key || c.key === status || !summary || countOf(c.key) > 0).map((c) => (
@@ -112,7 +128,7 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
         ) : isLoading && !data ? (
           <div aria-busy="true"><TableSkeleton rows={8} cols={5} /></div>
         ) : rows.length === 0 ? (
-          <ListEmpty filtered={filtered} filteredText={`No ${setup.noun} match these filters.`} noneTitle={`No ${setup.noun} yet.`} noneBody="They appear here as customers apply." onClear={reset} />
+          <ListEmpty filtered={filtered} filteredText={`No ${setup.noun} match these filters.`} noneTitle={`No ${setup.noun} yet.`} noneBody={lender === 'yubi' ? 'Everyone sent to Yubi appears here.' : 'They appear here as customers apply.'} onClear={reset} />
         ) : (
           <div className="table-wrap">
             <table className="data adm-table ap-table">

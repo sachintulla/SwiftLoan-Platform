@@ -5,6 +5,8 @@
  * they have done across website / voice / app, where they are stuck, and what
  * the operator should do about it.
  */
+import { pickPrimary } from '../lib/yubiPeople.js';
+import { AT_YUBI } from '../lib/yubiPeopleDb.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { JourneyStage, Prisma } from '@prisma/client';
@@ -421,17 +423,20 @@ customersRouter.get('/:id', ah(async (req, res) => {
   // Where they really are, from stored data (lib/customerStatus.ts): the same status the list shows.
   const status = (await loadCustomerStatuses([customer])).get(customer.id) ?? null;
 
-  // Yubi referrals this person went to (not the background pre-check rows), each with its status in plain words and
-  // every step Yubi reported. Yubi tells us the lender's decision, so this is where an approval or a disbursal shows.
+  // Every referral Yubi holds for this person (opened Yubi's pages, or sent in the background at the eligibility
+  // check), each with its status in plain words and every step Yubi reported. `primary` marks the one that speaks for
+  // the person (the furthest: lib/yubiPeople.ts). Yubi tells us the lender's decision, so an approval shows here.
   const yubiRows = appUserId
     ? await prisma.partnerReferral.findMany({
-        where: { userId: appUserId, provider: 'ympl', appliedAt: { not: null } },
-        orderBy: { appliedAt: 'desc' },
-        select: { id: true, applicationId: true, lastStatus: true, appliedAt: true, appliedLender: true, statusHistory: true, updatedAt: true },
+        where: { ...AT_YUBI, userId: appUserId },
+        orderBy: [{ appliedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+        select: { id: true, userId: true, applicationId: true, lastStatus: true, appliedAt: true, appliedLender: true, statusHistory: true, updatedAt: true, createdAt: true },
       }).catch(() => [])
     : [];
+  const yubiPrimaryId = pickPrimary(yubiRows)?.id ?? null;
   const yubiReferrals = yubiRows.map((r) => ({
     id: r.id, applicationId: r.applicationId, appliedAt: r.appliedAt, appliedLender: r.appliedLender, updatedAt: r.updatedAt,
+    sentAt: r.createdAt, opened: !!r.appliedAt, primary: r.id === yubiPrimaryId,
     status: r.lastStatus, label: yubiStatusLabel(r.lastStatus), outcome: yubiOutcome(r.lastStatus),
     history: readYubiHistory(r.statusHistory).map((h) => ({ ...h, label: yubiStatusLabel(h.status) })),
   }));

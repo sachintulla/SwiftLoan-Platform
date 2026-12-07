@@ -11,7 +11,10 @@
  * Order of evidence, strongest first:
  *   1. do-not-contact (`lost`), set by an admin or an opt-out: always shown.
  *   2. a lender application: the best state across every lender the person applied with.
- *   3. the person's MOST RECENT application: how its offers check ended.
+ *   3. the person's MOST RECENT application: how its offers check ended, read TOGETHER with what Yubi said about the
+ *      person (owner, 2026-12-07: every lender counts the same and the best answer wins). Aurix found nothing and Yubi
+ *      made an offer = "offers ready"; Aurix found nothing and Yubi also said no = "Rejected" (every lender we asked
+ *      said no); Aurix found nothing and Yubi has not answered (or only took the lead) = "No offers found".
  *   4. the account alone: PAN on file, or just a verified number.
  *   5. no account: the journey stage (website enquiry, called, app installed), or "account deleted" when the customer
  *      was linked to an account that no longer exists.
@@ -22,7 +25,7 @@ export type StatusTone = 'green' | 'blue' | 'amber' | 'red' | 'grey' | 'teal';
 export type CustomerStatusKey =
   | 'lead_captured' | 'contacted' | 'app_installed' | 'otp_pending'
   | 'otp_verified' | 'pan_verified' | 'filling_details' | 'checking_offers'
-  | 'no_offers' | 'offers_failed' | 'offers_ready'
+  | 'no_offers' | 'rejected' | 'offers_failed' | 'offers_ready'
   | 'applied' | 'under_review' | 'approved' | 'lender_rejected' | 'lender_failed' | 'disbursed'
   | 'account_deleted' | 'lost';
 
@@ -37,6 +40,7 @@ export const CUSTOMER_STATUSES: ReadonlyArray<{ key: CustomerStatusKey; label: s
   { key: 'filling_details', label: 'Filling details', tone: 'amber' },
   { key: 'checking_offers', label: 'Checking offers', tone: 'amber' },
   { key: 'no_offers', label: 'No offers found', tone: 'red' },
+  { key: 'rejected', label: 'Rejected', tone: 'red' },
   { key: 'offers_failed', label: 'Offers check failed', tone: 'red' },
   { key: 'offers_ready', label: 'Offers ready, not applied', tone: 'blue' },
   { key: 'applied', label: 'Tapped Apply, not confirmed', tone: 'teal' },
@@ -82,6 +86,12 @@ export interface CustomerFacts {
     application: null | { status: string; prequalifyReason: string | null; offerCount: number };
     /** Every lender application the person has, across all their applications. */
     lenderApplications: LenderApplicationFact[];
+    /**
+     * The furthest thing Yubi has said about the person, over every referral we sent (lib/yubiPeople.ts
+     * bestYubiOutcome). Only `offer` and `no_offers` are read here: an application at a Yubi lender is already in
+     * `lenderApplications`, and a lead Yubi merely took says nothing. Absent = Yubi left out, or never asked.
+     */
+    yubi?: 'disbursed' | 'approved' | 'in_progress' | 'rejected' | 'offer' | 'no_offers' | 'lead' | null;
   };
 }
 
@@ -151,6 +161,9 @@ function fromApplication(a: NonNullable<NonNullable<CustomerFacts['account']>['a
   return null;
 }
 
+/** Results of the offers check that an offer from another lender beats. */
+const BELOW_OFFERS = new Set<CustomerStatusKey>(['filling_details', 'checking_offers', 'no_offers', 'offers_failed']);
+
 /** Stages that describe someone who has no account yet. */
 const PRE_ACCOUNT_STAGES = new Set<string>(['lead_captured', 'contacted', 'app_installed']);
 
@@ -165,6 +178,11 @@ export function deriveCustomerStatus(f: CustomerFacts): CustomerStatus {
   const lender = fromLenderApplications(acc.lenderApplications);
   if (lender) return lender;
   const application = acc.application ? fromApplication(acc.application) : null;
+  // Yubi is a lender like the others: its answer is read with the offers check, and the better of the two wins.
+  if (acc.yubi === 'offer' && (!application || BELOW_OFFERS.has(application.key))) return make('offers_ready', 'Yubi offer');
+  if (acc.yubi === 'no_offers' && application?.key === 'no_offers') {
+    return make('rejected', `Aurix: ${(application.detail ?? 'no offers').toLowerCase()} · Yubi: not accepted`);
+  }
   if (application) return application;
   if (acc.panOnFile) return make('pan_verified');
   if (acc.phoneVerified) return make('otp_verified');

@@ -1,4 +1,8 @@
 fileignoreconfig:
+- filename: server/src/lib/yubiBackground.ts
+  checksum: b68ab724cf59e96ac377df1fc1d49b00c8ce8925a6d8b1d7fcf0a53e762e2c15
+- filename: server/scripts/yubi-refresh.ts
+  checksum: 9f97cbf9f298c93cc075d09199e3bfaa78545beeb0de2b7aad555506a6d1cef3
 - filename: server/prisma/migrations/20261204120000_meta_ad_costs/migration.sql
   checksum: 27ab2fe44d33c119ddd8be4015abf7257a47b8876ec25485cecb6d626f00b635
 - filename: server/prisma/migrations/20261204130000_app_download_referrer_hash/migration.sql
@@ -118,7 +122,7 @@ fileignoreconfig:
 - filename: admin/src/app/globals.css
   checksum: 2c0505c26755627f2f14f815da64347cf5386935c3aa8218f5139830aefad53e
 - filename: admin/src/app/(dash)/loans/page.tsx
-  checksum: 8e5148b452ce19ecb7a6f6facdd2d53b3ad6a2a6bc9f6c9bd2b1290f51a6f9f1
+  checksum: 5fcf66b97ba57939a7dc67475db654f26dc8b83efd5237fc3b2b58be2da6c0bf
 - filename: server/prisma/seed.ws4.ts
   checksum: 54f37f2b87ebe5ec9c610a533b1f0e05b50401fdfec918d6f41b1aa7b08f5306
 - filename: admin/src/app/(dash)/onboarding/\[userId\]/page.tsx
@@ -192,7 +196,7 @@ fileignoreconfig:
 - filename: server/src/lib/agentLink.ts
   checksum: fcf18115aa7c416894914f9aa0631a49a9f17e385987d5309b990bf1826924aa
 - filename: server/src/lib/timings.ts
-  checksum: 3a6df0cfe77f172c98c096e07dbdabb081011f4bfc9c39706ab2c5544a351608
+  checksum: b82b1a982f5c540560f041bd8df2aa8656844f507b3d97e0d578bd1ffab8829e
 - filename: server/src/lib/digitap.test.ts
   checksum: 53d22cdd56180aabff48048c08c00035ae4c222747199b343d908155f59fc030
 - filename: server/scripts/journey/mobile-prefill-check.mts
@@ -230,11 +234,11 @@ fileignoreconfig:
 - filename: admin/src/components/alerts/AlertsTable.tsx
   checksum: af0ec95eb02e4c7ed57d37227dbd9b04807bf4ec7fbce8823348dc9d9809e066
 - filename: CLAUDE.md
-  checksum: d3584a138d1965c8ca2cbd6c25a39a7e5c58a1a4747994c8ea27d4c99cda3df7
+  checksum: a71291c914b9fc3a23ae623c476dbf274ae9c3609619601bcb67df22d440eb5b
 - filename: server/src/modules/adminAlerts.routes.ts
   checksum: cb1ca6f0fd427f23991aa80401e524933975b9c551d179c2af1f2b1c6793f1fc
 - filename: server/src/lib/customerStatus.ts
-  checksum: b2a396df388a4193ac3b1ae62ed79b664a652747ad3d84c5b46ffc22af3bde93
+  checksum: 0da6731a7108957b57e995846a2374c9b5a43062f6137307c664123faaa8ba43
 - filename: website-next/src/components/pages/PurposePageContent.tsx
   checksum: e69247a3db96a99c8f33cc047636e1b0208342eb19c62fb689a2d713607374f3
 - filename: website-next/src/components/MetaPixel.test.tsx
@@ -342,7 +346,7 @@ fileignoreconfig:
 - filename: server/src/lib/dashboardGraphs.test.ts
   checksum: fb96531c0e7c3aed65decabd6e26a1ff6d6a999e93c9ac240f8cbf7bfe410586
 - filename: admin/src/components/applications/LenderList.tsx
-  checksum: b21b8b5ec6c9e70593a2652c3686359277c3dc4f5d7630e6517b9e6ce5cf21f5
+  checksum: e27cf78085bb2730e00bd293fe2c6698e1f68c39d3115b8c90797e34fceeef5e
 - filename: server/src/lib/timings.test.ts
   checksum: 4fd4b2f2d4e61a97caca44a3e21c71c8dfb9d839c1a43f43b6223098c81c5c2e
 - filename: prompts/ello-support-followup-prompt.md
@@ -376,7 +380,7 @@ fileignoreconfig:
 - filename: server/scripts/journey/whatsapp-pacing-check.mts
   checksum: 6d0fd3de7c20a4adb9e857503d14adb441afe083ca56bcf0ba6c403803285bbf
 - filename: admin/src/components/applications/lenders.tsx
-  checksum: 1822fb0521e98514db1f8f1bf547e848a31337e745b6a9312f781a3821753816
+  checksum: ae38083b557f38688adb8e55687c04affa229d0cb222ea09da6f743671484eed
 - filename: server/prisma/migrations/20261126120000_revasure_low_income/migration.sql
   checksum: 1f9de8cf87f4b71e06b69459ed4cee73ede833cc29f7ca1e70a742f6b1fd66d1
 - filename: server/prisma/migrations/20261127120000_partner_referral_status_history/migration.sql

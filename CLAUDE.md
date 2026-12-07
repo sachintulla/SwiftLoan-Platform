@@ -1707,3 +1707,35 @@ uploaded sheet, paced, started now or scheduled. This is NOT the removed outboun
 - Tests: `server/src/lib/waCampaign.test.ts`, `admin/src/lib/campaigns.test.ts`, `cd server && bash scripts/journey/run-wa-campaign.sh` (35 checks: throwaway DB,
   fake sender, a clock moved by hand). Screens walked through locally with a fake list; **no real send has been made through it yet** (local has no Vox connection).
 - Local run with real Vox: launch config `server-campaigns` (sets `NUDGES_DISABLED=true` so the automatic senders stay off once the Vox connection is saved locally).
+
+---
+
+## Yubi: one record per person, counted everywhere (owner, 2026-12-07)
+
+Yubi was sent a new referral for EVERY application (6,582 referrals for 3,576 people on prod; 1,498 people sent 2-30 times), and the admin
+showed only the referrals whose owner opened Yubi's pages (100). Yubi works on every lead (it calls them) and reports by webhook, so every
+person sent counts. This replaces "Yubi counts only customers who went to Yubi" and "no offers is never called rejected" above.
+- **Sent once.** `ensureReferral` (`lib/yubiReferral.ts`) reuses the person's existing accepted referral (`existingReferralFor`) instead of
+  creating one per application. On a tap ("Get more offers"), if Yubi refuses a token for the reused referral, ONE fresh referral is made
+  (`{ fresh: true, onTap: true }`). `referralOf` finds the referral that stands for an application (its own, else the person's).
+- **One record per person** (`lib/yubiPeople.ts` pure + tested, `yubiPeopleDb.ts`): nothing is merged or deleted (each old referral id still
+  receives its webhooks). A person is READ as their primary referral = furthest status, then the one they opened Yubi with, then the newest.
+  `AT_YUBI` = a referral Yubi really holds (has Yubi's id, or was opened).
+- **Overall customer status = best answer across Aurix and Yubi** (`customerStatus.ts`; Revasure is not part of it yet). Every referral of
+  the person is read, opened or not. Aurix no offers + Yubi offer = `offers_ready` ("Yubi offer"); Aurix no offers + Yubi lead rejected / no
+  offers = NEW status **`rejected`** ("Rejected": every lender we asked said no); Aurix no offers + Yubi only took the lead or has not
+  answered = still "No offers found". `peopleMetrics`: `rejected` = `lender_rejected` + `rejected`; `rejected` is in `checked`, never in
+  `gotOffers` / `appliedLender`. Live prod, 7 Dec: Rejected 16 → 1,403, No offers 3,090 → 1,662, Got offers 438 → 480; checked unchanged (3,536).
+  `loadCustomerStatuses(…, { yubi: false })` is still the Aurix side alone (the lender chart's Aurix column).
+- **Admin:** Applications → Yubi lists every person Yubi holds, one row each (3,511: 79 opened, 3,432 background), with a switch
+  All / Opened Yubi / Sent in background (`?opened=1|0`); `GET /api/admin/yubi`, `/applications/summary` (`opened`, `background`, `everyone`)
+  and the CSV export are people-based and filtered in memory (`buildYubiWhere` is gone). The customer page shows the person's primary referral
+  (opened or background) and says how many times they were sent. Dashboard lender chart Yubi column = `loadYubiPeople`.
+  The customer's own My Loans list (`applications.routes.ts`) still shows only referrals they opened.
+- **Background status check** (`lib/yubiBackground.ts`, job `yubi-background` every minute): asks Yubi's Get Status for referrals that were
+  accepted, never opened and not finished (`YUBI_FINISHED_CODES`: disbursed, application rejected, no offers, lead rejected), at most
+  `yubi.backgroundPerMinute` (20, the maximum) a minute, 2.5 s apart, each re-asked after `yubi.backgroundEveryHours` (24) and dropped after
+  `yubi.backgroundMaxAgeDays` (45). Switch `yubi.backgroundCheckEnabled` (Admin → Timings → Tracking, **off**). Every referral is stamped when
+  asked, so a run can stop anywhere. By hand: `cd server && npm run yubi:refresh` (20 once), `-- --limit=5`, `-- --all` (20 a minute until
+  none are left; 4,489 were due on 7 Dec). Opened referrals are still polled by `statusPoller.ts`. Local has no Yubi keys: run it on prod.
+- Tests: `server/src/lib/{yubiPeople,customerStatus,peopleMetrics,yubiReferral,listFilters}.test.ts`. Not yet seen in a browser.

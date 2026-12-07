@@ -13,8 +13,10 @@ import { CHANNEL_LABELS } from '../lib/conversations.js';
 import { getNudgeConfig, setNudgeConfig } from '../lib/appConfig.js';
 import { refreshApplicationStatus } from '../lib/statusRefresh.js';
 import { getReferralStatus, yubiEnabled } from '../lib/yubiReferral.js';
+import { filterYubiPeople, countYubiPeople, yubiChipOf } from '../lib/yubiPeople.js';
+import { AT_YUBI, loadYubiPeople, yubiFilterFrom, yubiPeopleCounts } from '../lib/yubiPeopleDb.js';
 import {
-  buildLoanWhere, buildRevasureWhere, buildYubiWhere, customerOtpWhere, VERIFIED_CUSTOMER_SQL, VERIFIED_USER, findUserIdsBySearch, personsByUserId, redactRevasurePayload, searchTerm, AURIX_CHIP_KEYS,
+  buildLoanWhere, buildRevasureWhere, customerOtpWhere, VERIFIED_CUSTOMER_SQL, VERIFIED_USER, findUserIdsBySearch, personsByUserId, redactRevasurePayload, searchTerm, AURIX_CHIP_KEYS,
 } from '../lib/listFilters.js';
 import { scoped } from '../lib/log.js';
 import { attachLenderNotes } from '../lib/lenderNote.js';
@@ -454,22 +456,18 @@ adminRouter.get('/dashboard/partners', ah(async (_req, res) => {
     // Aurix side only: Yubi has its own column in the chart, so its outcomes must not be counted in both.
     loadCustomerStatuses(customers, { yubi: false }),
     // Revasure and Yubi: PEOPLE too, each by their latest lead / referral (several leads for one person were counted
-    // once per lead until 2026-12-02). Yubi = only customers who went to Yubi (appliedAt set, buildYubiWhere).
+    // once per lead until 2026-12-02). Yubi = EVERY person Yubi holds, once, by the referral that got furthest
+    // (lib/yubiPeople.ts; until 2026-12-07 only the people who opened Yubi's pages were counted).
     prisma.$queryRaw<{ status: string; count: bigint }[]>`
       SELECT status, count(*) AS count FROM (
         SELECT DISTINCT ON ("userId") status FROM "RevasureLead" ORDER BY "userId", "createdAt" DESC) x
       GROUP BY 1`,
-    prisma.$queryRaw<{ status: string | null; lastStatus: string | null; count: bigint }[]>`
-      SELECT status, "lastStatus", count(*) AS count FROM (
-        SELECT DISTINCT ON ("userId") status, "lastStatus" FROM "PartnerReferral"
-        WHERE provider = 'ympl' AND "appliedAt" IS NOT NULL
-        ORDER BY "userId", "appliedAt" DESC) x
-      GROUP BY 1, 2`,
+    loadYubiPeople().then(yubiPeopleCounts),
   ]);
   const counts: Record<string, number> = {};
   for (const s of aurixOnly.values()) counts[s.key] = (counts[s.key] ?? 0) + 1;
   const aurix = aurixPeopleSlices(counts);
-  const yubiPart = yubiSlices(yubi.map((r) => ({ status: r.status, lastStatus: r.lastStatus, count: Number(r.count) })));
+  const yubiPart = yubiSlices(yubi);
   const revPart = revasureSlices(rev.map((r) => ({ status: String(r.status), count: Number(r.count) })));
   const parts = {
     aurix: { ...aurix, people: aurix.total },
@@ -546,7 +544,8 @@ adminRouter.get('/dashboard/active-today', ah(async (req, res) => {
 // the page's search and dates (never its status chip). The cards on top call it with no filters.
 //   aurix    = SwiftLoan applications (the offers check). Chips: listFilters AURIX_CHIP_KEYS (an application with an applied
 //              offer by its lender's furthest progress, otherwise by its stored status); zero chips are left out.
-//   yubi     = customers who went to Yubi (same rule as the Yubi list: appliedAt set). Chips: Yubi's own latest status, or "waiting".
+//   yubi     = PEOPLE Yubi holds, once each (lib/yubiPeople.ts), opened Yubi's pages or sent in the background; `opened`
+//              = 1 / 0 narrows it. Chips: Yubi's own latest status on the person's furthest referral, or "waiting".
 //   revasure = leads sent to Revasure. Chips: success, ineligible, low_income (saved, not sent: income below 10,000), duplicate, failed, pending.
 adminRouter.get('/applications/summary', ah(async (req, res) => {
   const q = { ...(req.query as Record<string, unknown>), status: undefined, allStatuses: '1' };
@@ -555,20 +554,24 @@ adminRouter.get('/applications/summary', ah(async (req, res) => {
     // One count per chip, with the SAME where the list uses for that chip (listFilters aurixChipWhere), so a chip's
     // count is its list's total and the chips add up to All (each application is in exactly one chip).
     Promise.all(AURIX_CHIP_KEYS.map(async (k) => [k, await prisma.loanApplication.count({ where: buildLoanWhere({ ...q, status: k }) })] as const)),
-    prisma.partnerReferral.groupBy({ by: ['lastStatus'], where: buildYubiWhere(q, matchedUserIds), _count: { _all: true } }),
+    loadYubiPeople().then((all) => {
+      const f = yubiFilterFrom(q, matchedUserIds, !!searchTerm(q));
+      // Chips follow the Opened / Background switch; the switch's own two counts do not.
+      const whole = countYubiPeople(filterYubiPeople(all, { ...f, opened: null }, { ignoreStatus: true }));
+      return { ...countYubiPeople(filterYubiPeople(all, f, { ignoreStatus: true })), opened: whole.opened, background: whole.background, everyone: whole.total };
+    }),
     prisma.revasureLead.groupBy({ by: ['status'], where: buildRevasureWhere(q, matchedUserIds), _count: { _all: true } }),
   ]);
   const add = (m: Record<string, number>, k: string, n: number) => { m[k] = (m[k] ?? 0) + n; };
   const a: Record<string, number> = {};
   for (const [k, n] of aurix) if (n > 0) a[k] = n;
-  const y: Record<string, number> = {};
-  for (const g of yubi) add(y, g.lastStatus || 'waiting', g._count._all);
+  const y = yubi.byStatus;
   const r: Record<string, number> = {};
   for (const g of revasure) add(r, g.status, g._count._all);
   const total = (m: Record<string, number>) => Object.values(m).reduce((s, n) => s + n, 0);
   return ok(res, {
     aurix: { total: total(a), counts: a },
-    yubi: { total: total(y), counts: y },
+    yubi: { total: yubi.total, counts: y, opened: yubi.opened, background: yubi.background, everyone: yubi.everyone },
     revasure: { total: total(r), counts: r },
   }, 'Applications summary');
 }));
@@ -732,7 +735,7 @@ adminRouter.post('/loans/:id/refresh-status', requireRole(...CAN_WRITE), ah(asyn
   // admin's manual refresh covers every lender on the loan, not just Aurix.
   if (yubiEnabled()) {
     const refs = await prisma.partnerReferral.findMany({
-      where: { applicationId: req.params.id, provider: 'ympl', appliedAt: { not: null } },
+      where: { applicationId: req.params.id, provider: 'ympl' },
       select: { id: true, applicationId: true, userId: true },
     });
     for (const ref of refs) {
@@ -1042,53 +1045,56 @@ adminRouter.get('/revasure/:id', ah(async (req, res) => {
 
 // ─────────────────────────── yubi (YMPL) referrals ───────────────────────────
 
-// GET /api/admin/yubi?applied=1&status=&search=&from=&to=&page=&pageSize=
-// Yubi partner referrals. applied=1 (default) = only those the customer actually
-// proceeded with (appliedAt set) — the ones that count as an application. search
-// matches the customer's name or mobile; from/to filter on appliedAt. Joins the
-// customer so the operator can see who applied via Yubi, and returns customerId so
-// the page can link to /customers/{id}. byStatus follows search and dates but not
-// the status param. The stored create/auth payloads and the short-lived redirect
-// URL are left out of the rows: they can hold tokens and the page never shows them.
+// GET /api/admin/yubi?opened=&status=&search=&from=&to=&page=&pageSize=
+// Yubi, ONE row per person (owner, 2026-12-07; rules lib/yubiPeople.ts). Everyone Yubi holds is listed: people who
+// opened Yubi's pages from our app or website (`opened=1`) and people we sent in the background at the eligibility
+// check (`opened=0`), because Yubi works on every lead (it calls them) and reports by webhook. A person's row is the
+// referral that got FURTHEST; `referrals` says how many we sent for them. search matches name or mobile; from/to
+// filter on the person's latest Yubi activity (opened, or sent). byStatus follows everything but the status param.
+// The stored create/auth payloads and the short-lived redirect URL are left out: they can hold tokens.
 adminRouter.get('/yubi', ah(async (req, res) => {
   const { page, pageSize, skip, take } = pageParams(req.query as Record<string, unknown>);
   const q = req.query as Record<string, unknown>;
   const matchedUserIds = await findUserIdsBySearch(searchTerm(q));
-  const where = buildYubiWhere(q, matchedUserIds);
+  const f = yubiFilterFrom(q, matchedUserIds, !!searchTerm(q));
+  const all = await loadYubiPeople();
+  const slice = filterYubiPeople(all, f, { ignoreStatus: true });
+  const counts = countYubiPeople(slice);
+  const matched = f.status ? slice.filter((p) => yubiChipOf(p) === f.status) : slice;
+  const pagePeople = matched.slice(skip, skip + take);
 
-  const [rows, total, byStatus, allAppIds] = await Promise.all([
+  const [full, people, requestedTotal, apps] = await Promise.all([
     prisma.partnerReferral.findMany({
-      where, orderBy: { updatedAt: 'desc' }, skip, take,
+      where: { id: { in: pagePeople.map((p) => p.primary.id) } },
       omit: { rawCreate: true, rawAuth: true, redirectUrl: true },
     }),
-    prisma.partnerReferral.count({ where }),
-    prisma.partnerReferral.groupBy({
-      by: ['lastStatus'],
-      where: buildYubiWhere({ ...q, status: undefined, applied: '1' }, matchedUserIds),
-      _count: { _all: true },
-    }),
-    // Application worth across the WHOLE filtered set (not just this page).
-    prisma.partnerReferral.findMany({ where, select: { applicationId: true } }),
+    personsByUserId(pagePeople.map((p) => p.userId)),
+    // Application worth across the WHOLE filtered set (not just this page): each person's primary referral.
+    linkedAppWorth(matched.map((p) => ({ applicationId: p.primary.applicationId }))),
+    appRefsById(pagePeople.map((p) => p.primary.applicationId)),
   ]);
-  // Attach the customer (plain-FK model, no relation).
-  const [people, requestedTotal, apps] = await Promise.all([
-    personsByUserId(rows.map((r) => r.userId)),
-    linkedAppWorth(allAppIds),
-    appRefsById(rows.map((r) => r.applicationId)),
-  ]);
-  const withUser = rows.map((r) => {
-    const p = people.get(r.userId);
-    return {
+  const fullById = new Map(full.map((r) => [r.id, r]));
+  const rows = pagePeople.flatMap((p) => {
+    const r = fullById.get(p.primary.id);
+    if (!r) return [];
+    const who = people.get(p.userId);
+    return [{
       ...r,
+      opened: p.opened,
+      referrals: p.referrals,
+      firstSentAt: p.firstSentAt,
+      activityAt: p.activityAt,
       application: apps.get(r.applicationId) ?? null,
-      customerId: p?.id ?? null,
-      user: p ? { id: r.userId, fullName: p.name, phone: p.phone } : null,
-    };
+      customerId: who?.id ?? null,
+      user: who ? { id: p.userId, fullName: who.name, phone: who.phone } : null,
+    }];
   });
   return ok(res, {
-    rows: withUser,
-    byStatus: byStatus.map((g) => ({ status: g.lastStatus || 'applied', count: g._count._all })),
-  }, 'Yubi referrals', { ...paginate(page, pageSize, total), requestedTotal });
+    rows,
+    opened: counts.opened,
+    background: counts.background,
+    byStatus: Object.entries(counts.byStatus).map(([status, count]) => ({ status, count })),
+  }, 'Yubi people', { ...paginate(page, pageSize, matched.length), requestedTotal });
 }));
 
 // ─────────────────────────── users ───────────────────────────
@@ -1171,10 +1177,11 @@ adminRouter.get('/users/:id', ah(async (req, res) => {
       include: { offer: { select: { lenderName: true, apr: true, amount: true } } },
       omit: { lenderNote: false, lenderNoteAt: false }, // admin-only columns, hidden everywhere else
     }),
-    // Yubi: referrals the customer actually proceeded with (appliedAt set).
+    // Yubi: every referral Yubi holds for this person (opened Yubi's pages or sent in the background).
     prisma.partnerReferral.findMany({
-      where: { userId, appliedAt: { not: null } },
-      orderBy: { appliedAt: 'desc' },
+      where: { ...AT_YUBI, userId },
+      orderBy: [{ appliedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+      omit: { rawCreate: true, rawAuth: true, redirectUrl: true },
     }),
     // Revasure: every lead created for this customer.
     prisma.revasureLead.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' } }),

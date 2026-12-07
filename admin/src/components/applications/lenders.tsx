@@ -13,7 +13,8 @@ import { yubiStatusLabel, yubiStatusTone, REVASURE_STATUS_LABEL } from '@/lib/li
 export type LenderKey = 'aurix' | 'yubi' | 'revasure';
 
 export interface ChipDef { key: string; label: string }
-export interface Summary { total: number; counts: Record<string, number> }
+/** `opened` / `background` / `everyone`: Yubi only (people who opened Yubi's pages, sent in the background, both). */
+export interface Summary { total: number; counts: Record<string, number>; opened?: number; background?: number; everyone?: number }
 
 /* ─────────────────────────── shared cells ─────────────────────────── */
 
@@ -126,11 +127,29 @@ export interface YubiRow {
   customerId: string | null;
   user: { id: string; fullName: string | null; phone: string | null } | null;
   application: { id: string; ref: string; amount: number } | null;
+  /** The person opened Yubi's pages from our app or website (on any of their referrals). */
+  opened?: boolean;
+  /** How many times we sent this person to Yubi (more than 1 only for people sent before one-per-person). */
+  referrals?: number;
+  firstSentAt?: string; activityAt?: string;
 }
+
+/** The switch above Yubi's chips: everyone we sent, only people who opened Yubi's pages, or only the background ones. */
+export const YUBI_OPENED: { key: '' | '1' | '0'; label: string }[] = [
+  { key: '', label: 'All' },
+  { key: '1', label: 'Opened Yubi' },
+  { key: '0', label: 'Sent in background' },
+];
 
 /** Yubi's own status codes are shown in plain words; "waiting" = Yubi has not reported anything yet. */
 export function yubiChipLabel(code: string): string {
   return code === 'waiting' ? 'Waiting for Yubi' : yubiStatusLabel(code);
+}
+
+/** How the person reached Yubi, in a few words (shown under the lender). */
+export function yubiHowText(r: { opened?: boolean; appliedAt?: string | null; referrals?: number }): string {
+  const how = (r.opened ?? !!r.appliedAt) ? 'Opened Yubi' : 'Sent in background';
+  return (r.referrals ?? 1) > 1 ? `${how} · sent ${r.referrals} times` : how;
 }
 
 // Yubi's raw codes → the admin's status colours (lib/lists.ts yubiStatusTone, shared with the customer page).
@@ -143,8 +162,11 @@ export function YubiRowView({ r }: { r: YubiRow }) {
       <CustomerCell customerId={r.customerId} name={r.user?.fullName} phone={r.user?.phone} appId={r.application?.id} appRef={r.application?.ref} />
       {amountCell(r.application?.amount)}
       <td data-label="Status"><StatusBadge status={yubiTone(code)} label={yubiChipLabel(code)} /></td>
-      <td data-label="Lender">{r.appliedLender || '—'}</td>
-      {dateCell(r.appliedAt ?? r.updatedAt)}
+      <td data-label="Lender">
+        {r.appliedLender || '—'}
+        <div className="muted" style={{ fontSize: 12 }}>{yubiHowText(r)}</div>
+      </td>
+      {dateCell(r.activityAt ?? r.appliedAt ?? r.updatedAt)}
     </tr>
   );
 }

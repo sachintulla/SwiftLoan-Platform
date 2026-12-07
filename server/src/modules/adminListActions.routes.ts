@@ -6,6 +6,8 @@
  *
  * Every route needs CAN_WRITE. Exports are audited as `export.<list>`.
  */
+import { filterYubiPeople } from '../lib/yubiPeople.js';
+import { loadYubiPeople, yubiFilterFrom } from '../lib/yubiPeopleDb.js';
 import { Router, type Request, type Response } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { ah } from '../middleware/error.js';
@@ -16,7 +18,7 @@ import { toCsv } from '../lib/csv.js';
 import { auditExport, sendCsv, csvFilename } from '../lib/exportAudit.js';
 import {
   EXPORT_LIMIT,
-  buildLoanWhere, buildRevasureWhere, buildYubiWhere, findUserIdsBySearch, personsByUserId, searchTerm,
+  buildLoanWhere, buildRevasureWhere, findUserIdsBySearch, personsByUserId, searchTerm,
   LOAN_CSV_HEADERS, REVASURE_CSV_HEADERS, YUBI_CSV_HEADERS,
   loanCsvRow, revasureCsvRow, yubiCsvRow,
   pickFilters,
@@ -79,16 +81,11 @@ const SOURCES: Record<ListKind, ListSource> = {
 
   yubi: {
     async exportRows(f) {
-      const where = buildYubiWhere(f, await findUserIdsBySearch(searchTerm(f)));
-      const rows = await prisma.partnerReferral.findMany({
-        where,
-        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-        take: EXPORT_LIMIT + 1,
-        // Explicit select: rawCreate, rawAuth and redirectUrl can hold tokens.
-        select: { userId: true, appliedLender: true, lastStatus: true, status: true, appliedAt: true },
-      });
-      const truncated = rows.length > EXPORT_LIMIT;
-      const kept = rows.slice(0, EXPORT_LIMIT);
+      // One row per person, the same people and order as the Yubi list (lib/yubiPeople.ts).
+      const filter = yubiFilterFrom(f, await findUserIdsBySearch(searchTerm(f)), !!searchTerm(f));
+      const people = filterYubiPeople(await loadYubiPeople(), filter);
+      const truncated = people.length > EXPORT_LIMIT;
+      const kept = people.slice(0, EXPORT_LIMIT).map((p) => ({ ...p.primary, opened: p.opened, firstSentAt: p.firstSentAt }));
       const users = await personsByUserId(kept.map((r) => r.userId));
       return {
         headers: YUBI_CSV_HEADERS,

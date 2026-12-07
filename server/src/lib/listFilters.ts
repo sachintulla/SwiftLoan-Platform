@@ -322,32 +322,7 @@ export function buildRevasureWhere(q: Query, matchedUserIds?: string[]): Prisma.
   return where;
 }
 
-/**
- * GET /api/admin/yubi filters: applied (default on: only referrals the customer
- * proceeded with), status, search (customer name or mobile), and an applied-on
- * date range.
- */
-export function buildYubiWhere(q: Query, matchedUserIds?: string[]): Prisma.PartnerReferralWhereInput {
-  // Yubi only, and genuine Yubi applicants only. A PartnerReferral is pre-warmed
-  // on EVERY prequalify (one dormant row per Aurix application, status 'created',
-  // appliedAt null), so without these two guards the Yubi list would surface
-  // every Aurix application as a "Yubi lead". provider is always 'ympl' here and
-  // appliedAt is set only when the customer actually tapped Proceed on YMPL, so a
-  // row counts as a Yubi lead only once appliedAt is stamped. The old `applied=0`
-  // escape hatch is gone on purpose — a partner page must show only its own leads.
-  const where: Prisma.PartnerReferralWhereInput = { provider: 'ympl' };
-  const range = dateRange(q);
-  where.appliedAt = { not: null, ...(range ?? {}) };
-
-  const status = qStr(q.status);
-  // "waiting" = the customer went to Yubi and Yubi has not reported anything yet.
-  if (status === 'waiting') where.lastStatus = null;
-  else if (status) where.lastStatus = status;
-
-  const search = searchTerm(q);
-  if (search) where.userId = { in: matchedUserIds ?? [] };
-  return where;
-}
+// The Yubi list is one row per PERSON and is filtered in memory: lib/yubiPeople.ts (filterYubiPeople).
 
 /* ─────────────────────────── Customers export ─────────────────────────── */
 
@@ -449,7 +424,7 @@ export function redactRevasurePayload(json: unknown, depth = 0): unknown {
  */
 export const LOAN_CSV_HEADERS = ['ref', 'name', 'phone', 'loanType', 'amountRupees', 'status', 'lenderSummary', 'appliedAt'];
 export const REVASURE_CSV_HEADERS = ['sourceLeadId', 'revasureLeadId', 'customerName', 'phone', 'status', 'httpStatus', 'message', 'updatedAt'];
-export const YUBI_CSV_HEADERS = ['customerName', 'phone', 'appliedLender', 'status', 'appliedAt'];
+export const YUBI_CSV_HEADERS = ['customerName', 'phone', 'appliedLender', 'status', 'openedYubi', 'openedAt', 'firstSentAt'];
 
 export const FORBIDDEN_EXPORT_COLUMN = /pan|aadhaar|aadhar|otp|password|token|requestBody|responseBody|secret/i;
 
@@ -471,8 +446,9 @@ export function revasureCsvRow(r: {
 
 export function yubiCsvRow(r: {
   appliedLender: string | null; lastStatus: string | null; status: string; appliedAt: Date | null;
+  opened?: boolean; firstSentAt?: Date | null;
 }, who: { name?: string | null; phone?: string | null } | null): unknown[] {
-  return [who?.name, who?.phone, r.appliedLender, r.lastStatus || r.status, r.appliedAt];
+  return [who?.name, who?.phone, r.appliedLender, r.lastStatus || r.status, (r.opened ?? !!r.appliedAt) ? 'yes' : 'no', r.appliedAt, r.firstSentAt ?? null];
 }
 
 /* ─────────────────────────── list names ─────────────────────────── */
@@ -484,7 +460,7 @@ export const LIST_KINDS: ListKind[] = ['loans', 'revasure', 'yubi'];
 export const LIST_FILTER_KEYS: Record<ListKind, string[]> = {
   loans: ['status', 'search', 'lenderResult', 'from', 'to', 'allStatuses'],
   revasure: ['status', 'search', 'from', 'to', 'allStatuses'],
-  yubi: ['applied', 'status', 'search', 'from', 'to'],
+  yubi: ['opened', 'status', 'search', 'from', 'to'],
 };
 
 export function pickFilters(kind: ListKind, raw: Query): Record<string, string> {

@@ -62,8 +62,8 @@ interface Detail {
   customer?: Customer;
   /** Where they really are, read from stored data by the server (lib/customerStatus.ts). */
   status?: { key: string; label: string; tone: string; detail?: string | null } | null;
-  /** Yubi referrals this person went to, with every step Yubi reported (server lib/yubiStatus.ts). */
-  yubiReferrals?: { id: string; applicationId: string; appliedAt?: string | null; appliedLender?: string | null; status?: string | null; label: string; outcome?: string | null; history: { status: string; label: string; at: string; source: string }[] }[];
+  /** Every referral Yubi holds for this person (opened Yubi's pages or sent in the background); `primary` = the one that got furthest. */
+  yubiReferrals?: { id: string; applicationId: string; sentAt?: string | null; opened?: boolean; primary?: boolean; appliedAt?: string | null; appliedLender?: string | null; status?: string | null; label: string; outcome?: string | null; history: { status: string; label: string; at: string; source: string }[] }[];
   timeline?: TimelineEntry[];
   stageProgress?: StageProgress[];
   dropOff?: { stage: string; label?: string; stalledMinutes?: number; isTerminal?: boolean } | null;
@@ -504,7 +504,12 @@ export default function CustomerDetail() {
               )}
               {withLender.map((a) => (a.offers ?? []).filter((o) => o.applied).map((o) => <LenderTrack key={o.id} offer={{ ...o, applicationId: a.id }} />))}
               {/* Through Yubi: the lender's decision arrives here (sanction, signing, disbursal), each step with its time. */}
-              {(d.yubiReferrals ?? []).map((y) => {
+              {(d.yubiReferrals ?? []).length > 1 && (
+                <div className="muted" style={{ fontSize: 12, margin: '0 0 8px' }}>
+                  This person was sent to Yubi {(d.yubiReferrals ?? []).length} times (before one-per-person). The one that got furthest is shown; the others are kept as history.
+                </div>
+              )}
+              {(d.yubiReferrals ?? []).filter((y, _i, all) => y.primary ?? all.length === 1).map((y) => {
                 const appRef = applications.find((a) => a.id === y.applicationId)?.ref;
                 return (
                   <div key={y.id} className="yubi-track" style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, marginBottom: 12 }}>
@@ -512,7 +517,7 @@ export default function CustomerDetail() {
                       <div>
                         <b>{y.appliedLender ? `${y.appliedLender} (through Yubi)` : 'Through Yubi'}</b>
                         <div className="muted" style={{ fontSize: 12 }}>
-                          {appRef ? `${appRef} · ` : ''}{y.appliedAt ? `Went to Yubi ${dateTimeStr(y.appliedAt)}` : ''}
+                          {appRef ? `${appRef} · ` : ''}{y.appliedAt ? `Opened Yubi ${dateTimeStr(y.appliedAt)}` : y.sentAt ? `Sent to Yubi in the background ${dateTimeStr(y.sentAt)} (has not opened Yubi's pages)` : 'Sent to Yubi in the background'}
                         </div>
                       </div>
                       <StatusBadge status={yubiStatusTone(y.status)} label={y.label} />

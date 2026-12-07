@@ -16,6 +16,7 @@
     "smoke": "tsx src/smoke.ts",
     "pan:encrypt": "tsx scripts/encrypt-existing-pan.ts",
     "ads:decode": "tsx scripts/decode-ad-installs.ts",
+    "yubi:refresh": "tsx scripts/yubi-refresh.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:status": "prisma migrate status",

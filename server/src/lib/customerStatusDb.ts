@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
 import { deriveCustomerStatus, type CustomerFacts, type CustomerStatus, type CustomerStatusKey, type LenderApplicationFact } from './customerStatus.js';
 import { yubiAsLenderFact } from './yubiStatus.js';
+import { bestYubiOutcome } from './yubiPeople.js';
 
 /**
  * An application whose eligibility check ended with NO offers, in SQL (alias `a`): the same states customerStatus.ts
@@ -68,14 +69,15 @@ export async function loadCustomerFacts(customers: StatusSubject[], opts: Status
           JOIN "LoanApplication" a ON a.id = la."applicationId"
           WHERE a."userId" = ANY(${ids}::text[])
           ORDER BY la."appliedAt" DESC`),
-        // Yubi referrals of people who WENT to Yubi (appliedAt set; the background pre-check rows are not journeys).
-        // Yubi reports the lender's decision, so a disbursed / approved / rejected referral is a lender outcome too.
+        // EVERY Yubi referral of the person (owner, 2026-12-07), whether they opened Yubi's pages or were only sent in
+        // the background: Yubi works on every lead (it calls them) and reports the lender's decision, so a disbursed /
+        // approved / rejected referral is a lender outcome, and an offer or a "no" is read with the offers check.
         opts.yubi === false
           ? Promise.resolve([] as YubiRow[])
           : prisma.$queryRaw<YubiRow[]>(Prisma.sql`
               SELECT r."userId", r."lastStatus", r."appliedLender"
               FROM "PartnerReferral" r
-              WHERE r."userId" = ANY(${ids}::text[]) AND r."appliedAt" IS NOT NULL AND r."lastStatus" IS NOT NULL`),
+              WHERE r."userId" = ANY(${ids}::text[]) AND r.provider = 'ympl' AND r."lastStatus" IS NOT NULL`),
       ])
     : [[], [], []];
 
@@ -88,7 +90,11 @@ export async function loadCustomerFacts(customers: StatusSubject[], opts: Status
     list.push({ status: la.status, lenderName: la.lenderName });
     lenderByUser.set(la.userId, list);
   }
+  const yubiByUser = new Map<string, (string | null)[]>();
   for (const y of yubiRows) {
+    const said = yubiByUser.get(y.userId) ?? [];
+    said.push(y.lastStatus);
+    yubiByUser.set(y.userId, said);
     const fact = yubiAsLenderFact(y.lastStatus, y.appliedLender);
     if (!fact) continue;
     const list = lenderByUser.get(y.userId) ?? [];
@@ -126,6 +132,7 @@ export async function loadCustomerFacts(customers: StatusSubject[], opts: Status
         panOnFile: u.panOnFile,
         application: a ? { status: a.status, prequalifyReason: a.prequalifyReason, offerCount: Number(a.offerCount) || 0 } : null,
         lenderApplications: lenderByUser.get(u.id) ?? [],
+        yubi: yubiByUser.has(u.id) ? bestYubiOutcome(yubiByUser.get(u.id)!) : null,
       },
     });
   }
