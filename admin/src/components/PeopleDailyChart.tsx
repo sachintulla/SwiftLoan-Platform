@@ -1,13 +1,16 @@
 'use client';
 // Dashboard: daily activity (users, applied to offers, got offers, no offers; the data keys are `registered` / `appliedOffers` / `gotOffers` / `rejected`) as ONE line graph, each line with its colour
-// filled underneath up to its value. A range picker (7 days, 1 month, 3 months, custom dates). Hover a day to read all
+// filled underneath up to its value. One date button (today, yesterday, 7 days, 1 month, 3 months, or days picked on
+// the calendar). Hover a day to read all
 // four; click a name to hide or show its line. Numbers: GET /api/admin/dashboard/people-daily (India days, people
 // counted once per day).
 import React, { useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { swrFetcher } from '@/lib/api';
-import { Card, FilterChips, Callout, TableSkeleton } from '@/components/ui';
+import { Card, Callout, TableSkeleton } from '@/components/ui';
+import DateRangeFilter, { type DateRangeValue } from '@/components/dateRange/DateRangeFilter';
+import { CUSTOM, isYmd, presetRange } from '@/lib/dateRange';
 import { num } from '@/lib/format';
 import './peopleDailyChart.css';
 import { AXIS_TICK, DS } from '@/lib/palette';
@@ -49,14 +52,23 @@ function newUsersLine(n: NewUsers, users: number): string | null {
   return `${num(users)} new ${users === 1 ? 'user' : 'users'} → ${parts.join(' · ')}`;
 }
 
+// Quick choices of the date button. A number key is sent as `days=<key>`; days picked on the calendar are 'custom'.
 const RANGES = [
   { key: 'today', label: 'Today' },
   { key: 'yesterday', label: 'Yesterday' },
   { key: '7', label: 'Last 7 days' },
   { key: '30', label: 'Last 1 month' },
   { key: '90', label: 'Last 3 months' },
-  { key: 'custom', label: 'Custom dates' },
 ];
+const DEFAULT_RANGE = '7';
+
+/** The request for a choice; null when it names no complete range (nothing is asked then). */
+function queryOf(v: DateRangeValue): string | null {
+  if (v.preset === CUSTOM) return isYmd(v.from) && isYmd(v.to) ? `from=${v.from}&to=${v.to}` : null;
+  if (v.preset === 'today') return 'days=1';
+  if (v.preset === 'yesterday') return 'day=yesterday'; // the server works out India's yesterday
+  return /^\d+$/.test(v.preset) ? `days=${v.preset}` : null;
+}
 
 const AXIS = AXIS_TICK;
 // A one-day range comes per hour: the point is "YYYY-MM-DDTHH:00" (India time) instead of "YYYY-MM-DD".
@@ -87,17 +99,11 @@ function HoverCard({ active, payload, label, today, shown }: { active?: boolean;
 }
 
 export default function PeopleDailyChart() {
-  const [range, setRange] = useState('7');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [range, setRange] = useState<DateRangeValue>({ preset: DEFAULT_RANGE, from: '', to: '' });
   // The graph opens with Users, Got offers and No offers (owner, 2026-12-02); Not checked yet, Applied to offers and Check failed are one click away.
   const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set<SeriesKey>(['notChecked', 'appliedOffers', 'checkFailed']));
 
-  const customReady = range === 'custom' && Boolean(from && to);
-  const qs = range === 'custom' ? (customReady ? `from=${from}&to=${to}` : null)
-    : range === 'today' ? 'days=1'
-    : range === 'yesterday' ? 'day=yesterday' // the server works out India's yesterday
-    : `days=${range}`;
+  const qs = queryOf(range);
   const { data, error, isLoading, mutate } = useSWR(qs ? `/api/admin/dashboard/people-daily?${qs}` : null, swrFetcher, { keepPreviousData: true, refreshInterval: 60_000 });
   const p = data?.data as Payload | undefined;
 
@@ -126,16 +132,8 @@ export default function PeopleDailyChart() {
   return (
     <Card
       title="Daily activity"
-      right={<FilterChips options={RANGES} value={range} onChange={setRange} />}
+      right={<DateRangeFilter value={range} onChange={setRange} presets={RANGES} defaultPreset={DEFAULT_RANGE} today={p?.today} rangeOf={presetRange} />}
     >
-      {range === 'custom' && (
-        <div className="pdc-custom">
-          <label>From <input type="date" className="input" value={from} max={to || p?.today || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label>To <input type="date" className="input" value={to} min={from || undefined} max={p?.today || undefined} onChange={(e) => setTo(e.target.value)} /></label>
-          {!customReady && <span className="muted">Pick both dates to draw the graph.</span>}
-        </div>
-      )}
-
       <div className="pdc-legend" role="group" aria-label="Lines on the graph">
         {SERIES.map((s) => {
           const on = shown.has(s.key);
@@ -167,8 +165,6 @@ export default function PeopleDailyChart() {
 
       {error && !p ? (
         <Callout tone="red">Could not load the graph. <button className="adm-link-btn" onClick={() => mutate()}>Retry</button></Callout>
-      ) : range === 'custom' && !customReady ? (
-        <div className="pdc-empty">Choose a From and a To date above.</div>
       ) : isLoading && !p ? (
         <TableSkeleton rows={6} />
       ) : days.length === 0 ? (

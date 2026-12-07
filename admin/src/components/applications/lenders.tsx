@@ -136,7 +136,7 @@ export interface YubiRow {
 
 /** The switch above Yubi's chips: everyone we sent, only people who opened Yubi's pages, or only the background ones. */
 export const YUBI_OPENED: { key: '' | '1' | '0'; label: string }[] = [
-  { key: '', label: 'All' },
+  { key: '', label: 'Everyone' },
   { key: '1', label: 'Opened Yubi' },
   { key: '0', label: 'Sent in background' },
 ];

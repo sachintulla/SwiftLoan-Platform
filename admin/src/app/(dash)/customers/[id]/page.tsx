@@ -21,6 +21,7 @@ import { ApplicationOffers } from '@/components/ApplicationOffers';
 import { CallList, CallAttemptDetail } from '@/components/callDetail';
 import { ChannelChips, ConversationCard, asConversations, inferredCount, relTime, hasRealSummary } from '@/components/conversation';
 import { ActivityFeed, buildActivityHighlights } from '@/components/activityFeed';
+import { LENDER_COLOR } from '@/lib/palette';
 import { inr, dateStr, dateTimeStr, timeAgo, humanStatus, num } from '@/lib/format';
 import { withoutNudgeEvents } from '@/lib/flags';
 
@@ -49,7 +50,7 @@ interface LinkedUser {
   city?: string | null; state?: string | null; pincode?: string | null; loanPurpose?: string | null; panOnFile?: boolean | null;
   aadhaarLast4?: string | null; phoneVerified?: boolean | null; emailVerified?: boolean | null;
   aurixTokenExpiresAt?: string | null;
-  applications?: { id: string; ref: string; amount: number; tenureMonths?: number | null; status: string; createdAt?: string; updatedAt?: string; offers?: LenderOffer[] }[];
+  applications?: { id: string; ref: string; amount: number; tenureMonths?: number | null; status: string; prequalifyReason?: string | null; _count?: { offers?: number }; createdAt?: string; updatedAt?: string; offers?: LenderOffer[] }[];
   loans?: { id: string; principal: number; outstanding: number; status: string }[];
   // One row per verification method attempted — [] genuinely means "none", not "pending".
   kyc?: { status?: string | null; panVerified?: boolean; aadhaarVerified?: boolean }[] | null;
@@ -62,6 +63,7 @@ interface Detail {
   customer?: Customer;
   /** Where they really are, read from stored data by the server (lib/customerStatus.ts). */
   status?: { key: string; label: string; tone: string; detail?: string | null } | null;
+  aurixStatus?: { key: string; label: string; tone: string; detail?: string | null } | null;
   /** Every referral Yubi holds for this person (opened Yubi's pages or sent in the background); `primary` = the one that got furthest. */
   yubiReferrals?: { id: string; applicationId: string; sentAt?: string | null; opened?: boolean; primary?: boolean; appliedAt?: string | null; appliedLender?: string | null; status?: string | null; label: string; outcome?: string | null; history: { status: string; label: string; at: string; source: string }[] }[];
   timeline?: TimelineEntry[];
@@ -77,6 +79,21 @@ interface Detail {
   notifications?: NotificationRow[];
   leads?: LeadRef[];
   nextAction?: string | null;
+}
+
+const AURIX_REASON: Record<string, string> = { not_eligible: 'Not eligible', duplicate: 'Already registered with the lender', technical: 'Technical error' };
+
+/** How an application's Aurix offers check ended, in the words of the customer status (server lib/customerStatus.ts). */
+function aurixCell(a: { status: string; prequalifyReason?: string | null; _count?: { offers?: number } }): { tone: string; label: string; sub?: string | null } {
+  const reason = (a.prequalifyReason ?? '').toLowerCase();
+  const why = AURIX_REASON[reason] ?? (reason ? reason.replace(/_/g, ' ') : null);
+  const offers = a._count?.offers ?? 0;
+  if (a.status === 'rejected' || reason === 'not_eligible' || reason === 'duplicate') return { tone: 'red', label: 'No offers', sub: why };
+  if (a.status === 'failed') return { tone: 'grey', label: 'Check failed', sub: why };
+  if (a.status === 'offers_ready') return { tone: 'blue', label: 'Offers ready', sub: offers ? `${offers} offer${offers === 1 ? '' : 's'}` : null };
+  if (a.status === 'draft' || a.status === 'pan_pending') return { tone: 'amber', label: 'Filling details' };
+  if (a.status === 'prequalifying') return { tone: 'amber', label: 'Checking offers' };
+  return { tone: 'grey', label: humanStatus(a.status) };
 }
 
 function initials(name?: string | null, phone?: string | null): string {
@@ -358,22 +375,34 @@ export default function CustomerDetail() {
             </div>
           </div>
 
-          {/* Top-right corner: the real status from stored data, as one small coloured card. The status in bold, and
-              what each lender said in a line each under it. */}
-          {d.status && (
-            <div className={`status-corner tone-${d.status.tone}`} role="status" aria-label={`Status: ${d.status.label}`}>
-              <div className="status-corner-kicker">Status</div>
-              <div className="status-corner-label">{d.status.label}</div>
-              {d.status.detail && (
-                <div className="status-corner-why">
-                  {d.status.detail.split(' · ').map((part) => {
-                    const at = part.indexOf(': ');
-                    return <div key={part}>{at > 0 ? <><b>{part.slice(0, at)}</b> {part.slice(at + 2)}</> : part}</div>;
-                  })}
+          {/* Top-right corner: the overall status, then what EACH lender said, each in its own colour (a rejection is
+              red, an offer is blue), so "offers ready" never hides that one of the two said no. */}
+          {d.status && (() => {
+            const refs = d.yubiReferrals ?? [];
+            const y = refs.find((r) => r.primary) ?? refs[0] ?? null;
+            const YUBI_TONE: Record<string, string> = { rejected: 'red', failed: 'red', approved: 'green', disbursed: 'green', in_progress: 'blue', pending: 'amber' };
+            const yubi = y ? { tone: YUBI_TONE[yubiStatusTone(y.status)] ?? 'grey', label: y.status ? y.label : 'Waiting' } : { tone: 'grey', label: 'Not sent' };
+            // Aurix: the server sends `aurixStatus` only when the person went to one of its lenders; otherwise the latest
+            // application's own offers result.
+            const aurix = d.aurixStatus ? { tone: d.aurixStatus.tone, label: d.aurixStatus.label }
+              : applications[0] ? aurixCell(applications[0]) : { tone: 'grey', label: 'No application' };
+            return (
+              <div className="status-corner" role="status" aria-label={`Status: ${d.status.label}. Aurix: ${aurix.label}. Yubi: ${yubi.label}.`}>
+                <div className="status-corner-cell">
+                  <div className="status-corner-kicker">Status</div>
+                  <span className={`badge tone-${d.status.tone}`}>{d.status.label}</span>
                 </div>
-              )}
-            </div>
-          )}
+                <div className="status-corner-cell status-corner-lender">
+                  <div className="status-corner-kicker">Aurix</div>
+                  <span className={`badge tone-${aurix.tone}`}>{aurix.label}</span>
+                </div>
+                <div className="status-corner-cell status-corner-lender">
+                  <div className="status-corner-kicker">Yubi</div>
+                  <span className={`badge tone-${yubi.tone}`}>{yubi.label}</span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* profile — four groups in the one card, split by whitespace */}
@@ -505,81 +534,103 @@ export default function CustomerDetail() {
 
       {/* ── applications (the single, consolidated list) ────────────────── */}
       {activeTab === 'applications' && applications.length > 0 && (() => {
-        const withLender = applications.filter((a) => (a.offers ?? []).some((o) => o.applied));
-        const plain = applications.filter((a) => !(a.offers ?? []).some((o) => o.applied));
         const submittedRef = applications.find((a) => a.id === submittedAppId)?.ref;
         return (
           <div style={{ marginTop: 18 }}>
             <Card
               title="Applications"
-              sub="Each lender application runs its own journey after submission. Tap any to open its full detail."
+              sub="Aurix: every application the person made. Yubi: their one record. Side by side."
             >
               {d.applicationSummary && d.applicationSummary.submitted > 0 && (
                 <div style={{ marginBottom: 14 }}><LenderRollup s={d.applicationSummary} /></div>
               )}
-              {withLender.map((a) => (a.offers ?? []).filter((o) => o.applied).map((o) => <LenderTrack key={o.id} offer={{ ...o, applicationId: a.id }} />))}
-              {/* Through Yubi: the lender's decision arrives here (sanction, signing, disbursal), each step with its time. */}
-              {(d.yubiReferrals ?? []).length > 1 && (
-                <div className="muted" style={{ fontSize: 12, margin: '0 0 8px' }}>
-                  This person was sent to Yubi {(d.yubiReferrals ?? []).length} times (before one-per-person). The one that got furthest is shown; the others are kept as history.
-                </div>
-              )}
-              {(d.yubiReferrals ?? []).filter((y, _i, all) => y.primary ?? all.length === 1).map((y) => {
-                const appRef = applications.find((a) => a.id === y.applicationId)?.ref;
+              {/* Yubi holds ONE record per person; Aurix has one application per try (each with its own SL number). So the
+                  two sit side by side at the person's level: every Aurix application on the left, the one Yubi record on
+                  the right, and the person's overall status on top. */}
+              {(() => {
+                const refs = d.yubiReferrals ?? [];
+                const y = refs.find((r) => r.primary) ?? refs[0] ?? null;
+                const yb = y ? { status: yubiStatusTone(y.status), label: y.status ? y.label : 'Waiting for Yubi' } : null;
                 return (
-                  <div key={y.id} className="yubi-track" style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, marginBottom: 12 }}>
-                    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <div>
-                        <b>{y.appliedLender ? `${y.appliedLender} (through Yubi)` : 'Through Yubi'}</b>
-                        <div className="muted" style={{ fontSize: 12 }}>
-                          {appRef ? `${appRef} · ` : ''}{y.appliedAt ? `Opened Yubi ${dateTimeStr(y.appliedAt)}` : y.sentAt ? `Sent to Yubi in the background ${dateTimeStr(y.sentAt)} (has not opened Yubi's pages)` : 'Sent to Yubi in the background'}
-                        </div>
+                  <>
+                    {d.status && (
+                      <div className="app-overall">
+                        <span className="muted">Overall status</span>
+                        <span className={`app-block-status tone-${d.status.tone}`}>{d.status.label}</span>
                       </div>
-                      <StatusBadge status={yubiStatusTone(y.status)} label={y.label} />
-                    </div>
-                    {y.history.length > 0 ? (
-                      <ol style={{ margin: '12px 0 0', paddingLeft: 18, fontSize: 13, lineHeight: 1.7 }}>
-                        {y.history.map((h) => (
-                          <li key={`${h.status}-${h.at}`}><b>{h.label}</b> <span className="muted">· {dateTimeStr(h.at)}</span></li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Steps before 27 Nov 2026 were not recorded; only the latest status is known.</div>
                     )}
-                    {y.outcome === 'disbursed' && <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Yubi does not report the amount or the lender with this status.</div>}
-                  </div>
+                    <div className="lender-pair">
+                      <div className="lender-panel">
+                        <div className="lender-panel-head">
+                          <span className="lender-logo" style={{ background: LENDER_COLOR.aurix }} aria-hidden>A</span>
+                          <div>
+                            <div className="lender-panel-name">Aurix</div>
+                            <div className="muted" style={{ fontSize: 12 }}>{applications.length} application{applications.length === 1 ? '' : 's'} · newest first</div>
+                          </div>
+                        </div>
+                        {applications.map((a, i) => {
+                          const ax = aurixCell(a);
+                          const applied = (a.offers ?? []).filter((o) => o.applied);
+                          return (
+                            <div key={a.id} className={`aurix-app${i === 0 ? ' latest' : ''}`}>
+                              <div className="aurix-app-top">
+                                <div style={{ minWidth: 0 }}>
+                                  <button type="button" className="app-block-ref mono" onClick={() => router.push(`/loans/${a.id}`)} title="Open this application">{a.ref}</button>
+                                  {i === 0 && applications.length > 1 && <span className="aurix-app-tag">Latest</span>}
+                                  <div className="muted" style={{ fontSize: 12 }}>
+                                    {inr(a.amount)}{a.tenureMonths ? ` · ${a.tenureMonths} mo` : ''}{a.createdAt ? ` · ${dateTimeStr(a.createdAt)}` : ''}
+                                  </div>
+                                </div>
+                                <div style={{ textAlign: 'right' }}>
+                                  <span className={`badge tone-${ax.tone}`}>{ax.label}</span>
+                                  {ax.sub && <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>{ax.sub}</div>}
+                                </div>
+                              </div>
+                              {applied.length > 0 && (
+                                <div style={{ marginTop: 10 }}>
+                                  {applied.map((o) => <LenderTrack key={o.id} offer={{ ...o, applicationId: a.id }} />)}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="lender-panel">
+                        <div className="lender-panel-head">
+                          <span className="lender-logo" style={{ background: LENDER_COLOR.yubi }} aria-hidden>Y</span>
+                          <div>
+                            <div className="lender-panel-name">Yubi{y?.appliedLender ? ` · ${y.appliedLender}` : ''}</div>
+                            <div className="muted" style={{ fontSize: 12 }}>One record per person{y ? ` · ${y.opened ? 'opened Yubi' : 'sent in background'}` : ''}</div>
+                          </div>
+                          <span style={{ marginLeft: 'auto' }}>{yb ? <StatusBadge status={yb.status} label={yb.label} /> : <span className="badge tone-grey">Not sent</span>}</span>
+                        </div>
+                        {!y && <div className="muted" style={{ fontSize: 12.5 }}>This person has not been sent to Yubi.</div>}
+                        {y && (y.appliedAt || y.sentAt) && (
+                          <div className="lender-panel-line"><span>{y.appliedAt ? 'Opened' : 'Sent'}</span><b>{dateTimeStr((y.appliedAt ?? y.sentAt)!)}</b></div>
+                        )}
+                        {y && applications.find((a) => a.id === y.applicationId) && (
+                          <div className="lender-panel-line"><span>Sent with</span><b className="mono">{applications.find((a) => a.id === y.applicationId)!.ref}</b></div>
+                        )}
+                        {y && y.history.length > 0 && (
+                          <ol className="lender-steps">
+                            {y.history.map((h, i) => (
+                              <li key={`${h.status}-${h.at}`} className={i === y.history.length - 1 ? 'last' : undefined}>
+                                <b>{h.label}</b><span className="muted">{dateTimeStr(h.at)}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                        {y && y.history.length === 0 && y.status && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Steps before 27 Nov 2026 were not recorded; only the latest status is known.</div>}
+                        {y?.outcome === 'disbursed' && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Yubi does not report the amount or the lender with this status.</div>}
+                        {refs.length > 1 && (
+                          <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Sent {refs.length} times before one-per-person; Yubi's latest answer is shown.</div>
+                        )}
+                      </div>
+                    </div>
+                  </>
                 );
-              })}
-              {plain.length > 0 && (
-                <div className="table-wrap">
-                  <table className="data">
-                    <thead><tr><th>Reference</th><th>Amount</th><th>Tenure</th><th>Status</th><th>Note</th></tr></thead>
-                    <tbody>
-                      {plain.map((a) => {
-                        const isSubmitted = a.id === submittedAppId;
-                        const note = isSubmitted
-                          ? `Submitted, awaiting lender${a.createdAt ? ` · ${dateTimeStr(a.createdAt)}` : ''}`
-                          : submittedAppId
-                            ? `Abandoned${a.updatedAt ? ` · ${dateTimeStr(a.updatedAt)}` : ''}`
-                            : a.updatedAt ? `Last updated ${dateTimeStr(a.updatedAt)}` : '—';
-                        return (
-                          <tr key={a.id} onClick={() => router.push(`/loans/${a.id}`)}>
-                            <td className="mono">{a.ref}</td>
-                            <td className="mono">{inr(a.amount)}</td>
-                            <td>{a.tenureMonths ? `${a.tenureMonths} mo` : '—'}</td>
-                            {/* These rows have no lender application, so the stored status "rejected" means the offers check found
-                                nothing: "No offers", never "Rejected" (that word is only for a lender turning an application down). */}
-                            <td>{isSubmitted || !submittedAppId
-                              ? (a.status === 'rejected' ? <StatusBadge status="rejected" label="No offers" /> : <LoanStatusBadge status={a.status} />)
-                              : <span className="badge tone-grey">Abandoned</span>}</td>
-                            <td className="muted" style={{ fontSize: 12 }}>{note}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              })()}
               {applications.length > 1 && appliedLenderCount === 0 && (
                 <Callout>
                   {submittedRef

@@ -87,7 +87,7 @@ export interface CustomerFacts {
     /** Every lender application the person has, across all their applications. */
     lenderApplications: LenderApplicationFact[];
     /**
-     * The furthest thing Yubi has said about the person, over every referral we sent (lib/yubiPeople.ts
+     * What Yubi says about the person, over every referral we sent: lender progress first, else its LATEST answer (lib/yubiPeople.ts
      * bestYubiOutcome). Only `offer` and `no_offers` are read here: an application at a Yubi lender is already in
      * `lenderApplications`, and a lead Yubi merely took says nothing. Absent = Yubi left out, or never asked.
      */

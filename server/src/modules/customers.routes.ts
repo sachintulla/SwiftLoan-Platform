@@ -25,7 +25,7 @@ import { attachLenderNotes } from '../lib/lenderNote.js';
 import { customerOtpWhere } from '../lib/listFilters.js';
 import { CUSTOMER_STATUSES, isCustomerStatusKey } from '../lib/customerStatus.js';
 import { customerIdsByStatus, loadCustomerStatuses } from '../lib/customerStatusDb.js';
-import { peopleMetrics } from '../lib/peopleMetrics.js';
+import { METRIC_STATUSES, peopleMetrics } from '../lib/peopleMetrics.js';
 import { readYubiHistory, yubiOutcome, yubiStatusLabel } from '../lib/yubiStatus.js';
 
 const log = scoped('customers');
@@ -422,6 +422,12 @@ customersRouter.get('/:id', ah(async (req, res) => {
 
   // Where they really are, from stored data (lib/customerStatus.ts): the same status the list shows.
   const status = (await loadCustomerStatuses([customer])).get(customer.id) ?? null;
+  // What the Aurix side alone says (Yubi left out), for the page's per-lender cells: only when the person has gone to
+  // one of its lenders (tapped Apply or beyond, the shared groups of lib/peopleMetrics.ts). Null = the page shows the
+  // latest application's own offers result instead.
+  const aurixAlone = (await loadCustomerStatuses([customer], { yubi: false })).get(customer.id) ?? null;
+  const AT_LENDER: readonly string[] = [...METRIC_STATUSES.tappedApply, ...METRIC_STATUSES.appliedLender];
+  const aurixStatus = aurixAlone && AT_LENDER.includes(aurixAlone.key) ? aurixAlone : null;
 
   // Every referral Yubi holds for this person (opened Yubi's pages, or sent in the background at the eligibility
   // check), each with its status in plain words and every step Yubi reported. `primary` marks the one that speaks for
@@ -444,6 +450,7 @@ customersRouter.get('/:id', ah(async (req, res) => {
   return ok(res, {
     customer,
     status,
+    aurixStatus,
     yubiReferrals,
     timeline,
     stageProgress,

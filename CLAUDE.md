@@ -1719,13 +1719,13 @@ person sent counts. This replaces "Yubi counts only customers who went to Yubi" 
   creating one per application. On a tap ("Get more offers"), if Yubi refuses a token for the reused referral, ONE fresh referral is made
   (`{ fresh: true, onTap: true }`). `referralOf` finds the referral that stands for an application (its own, else the person's).
 - **One record per person** (`lib/yubiPeople.ts` pure + tested, `yubiPeopleDb.ts`): nothing is merged or deleted (each old referral id still
-  receives its webhooks). A person is READ as their primary referral = furthest status, then the one they opened Yubi with, then the newest.
+  receives its webhooks). A person is READ as their primary referral (`pickPrimary`, **latest wins**): a referral that reached a lender application or beyond always speaks, furthest first; otherwise the newest referral Yubi has answered (an old offer does not outrank today's "lead rejected").
   `AT_YUBI` = a referral Yubi really holds (has Yubi's id, or was opened).
 - **Overall customer status = best answer across Aurix and Yubi** (`customerStatus.ts`; Revasure is not part of it yet). Every referral of
   the person is read, opened or not. Aurix no offers + Yubi offer = `offers_ready` ("Yubi offer"); Aurix no offers + Yubi lead rejected / no
   offers = NEW status **`rejected`** ("Rejected": every lender we asked said no); Aurix no offers + Yubi only took the lead or has not
   answered = still "No offers found". `peopleMetrics`: `rejected` = `lender_rejected` + `rejected`; `rejected` is in `checked`, never in
-  `gotOffers` / `appliedLender`. Live prod, 7 Dec: Rejected 16 → 1,403, No offers 3,090 → 1,662, Got offers 438 → 480; checked unchanged (3,536).
+  `gotOffers` / `appliedLender`. Live prod, 7 Dec (latest wins): Rejected 16 → 1,180, No offers 3,090 → 1,904, Got offers 438 → 466; checked unchanged (3,536).
   `loadCustomerStatuses(…, { yubi: false })` is still the Aurix side alone (the lender chart's Aurix column).
 - **Admin:** Applications → Yubi lists every person Yubi holds, one row each (3,511: 79 opened, 3,432 background), with a switch
   All / Opened Yubi / Sent in background (`?opened=1|0`); `GET /api/admin/yubi`, `/applications/summary` (`opened`, `background`, `everyone`)
@@ -1739,3 +1739,14 @@ person sent counts. This replaces "Yubi counts only customers who went to Yubi" 
   asked, so a run can stop anywhere. By hand: `cd server && npm run yubi:refresh` (20 once), `-- --limit=5`, `-- --all` (20 a minute until
   none are left; 4,489 were due on 7 Dec). Opened referrals are still polled by `statusPoller.ts`. Local has no Yubi keys: run it on prod.
 - Tests: `server/src/lib/{yubiPeople,customerStatus,peopleMetrics,yubiReferral,listFilters}.test.ts`. Not yet seen in a browser.
+
+## One date filter for the whole admin (2026-12-07)
+
+`admin/src/components/dateRange/DateRangeFilter.tsx` (rules `admin/src/lib/dateRange.ts`, tested) is the ONLY date filter: one button, quick
+choices, two calendars side by side, each with its own arrows, month list and year list. First click = start day, second click = end day and
+`onChange` fires at once (no Apply button); a quick choice fires in one click. Days are India days (`YYYY-MM-DD`); each page keeps its own
+period keys as `presets` and turns the value into its API params exactly as before. Used by Customers, Users, Alerts, App Downloads, Meta
+costs, the Dashboard's Daily activity graph and the Applications lists (which gained quick choices). Do not add `<input type="date">` pairs
+or period chips to a page: use this component. A range always has both days; future days and years before 2024 cannot be picked.
+The customer page's top-right card shows Status / Aurix / Yubi; the Aurix cell comes from `aurixStatus` on `GET /api/admin/customers/:id`
+(the Aurix side alone, sent only when the person went to one of its lenders). Applications tabs use a status drop-down, not chips.

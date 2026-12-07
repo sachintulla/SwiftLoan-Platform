@@ -7,8 +7,11 @@
  * 6,582). Yubi works on every lead we send (it calls them, and reports by webhook), so every person sent counts.
  *
  * Nothing is merged or deleted: Yubi keeps sending webhooks for each old referral id, and each must still find its
- * row. A person's record is READ as their PRIMARY referral = the one that got furthest (a disbursed loan is never
- * hidden behind a newer "new lead"); the rest stay as history.
+ * row. A person's record is READ as their PRIMARY referral; the rest stay as history. Which one (owner, 2026-12-07):
+ *   - a referral that reached a lender APPLICATION or beyond (application started, rejected, approved, disbursed)
+ *     always speaks, the furthest first: a disbursed loan is never hidden behind a newer "new lead";
+ *   - otherwise Yubi's LATEST answer wins: the newest referral Yubi has said something about. An offer from four days
+ *     ago does not outrank today's "lead rejected" (a person sent six times got both).
  */
 import { yubiOutcome, YUBI_CODES, type YubiOutcome } from './yubiStatus.js';
 
@@ -39,21 +42,33 @@ export interface ReferralLike {
 
 const time = (d: Date | null | undefined) => (d ? d.getTime() : 0);
 
+/** From here on a referral is real progress with a lender, and outranks anything newer that is only a lead answer. */
+const PROGRESS_RANK = OUTCOME_RANK.in_progress;
+
 /**
- * The referral that speaks for the person: furthest status first; between equals the one the person opened Yubi with;
- * then the newest. Null for an empty list.
+ * The referral that speaks for the person. With lender progress on any referral: the furthest (then the one the person
+ * opened Yubi with, then the newest). Without: the newest referral Yubi has answered; if Yubi has answered none, the
+ * newest. Null for an empty list.
  */
 export function pickPrimary<T extends ReferralLike>(list: T[]): T | null {
   let best: T | null = null;
-  for (const r of list) {
-    if (!best) { best = r; continue; }
-    const d = yubiRank(r.lastStatus) - yubiRank(best.lastStatus);
-    if (d > 0) { best = r; continue; }
-    if (d < 0) continue;
-    const opened = Number(!!r.appliedAt) - Number(!!best.appliedAt);
-    if (opened > 0) { best = r; continue; }
-    if (opened < 0) continue;
-    if (time(r.createdAt) > time(best.createdAt)) best = r;
+  const progress = list.filter((r) => yubiRank(r.lastStatus) >= PROGRESS_RANK);
+  if (progress.length) {
+    for (const r of progress) {
+      if (!best) { best = r; continue; }
+      const d = yubiRank(r.lastStatus) - yubiRank(best.lastStatus);
+      if (d > 0) { best = r; continue; }
+      if (d < 0) continue;
+      const opened = Number(!!r.appliedAt) - Number(!!best.appliedAt);
+      if (opened > 0) { best = r; continue; }
+      if (opened < 0) continue;
+      if (time(r.createdAt) > time(best.createdAt)) best = r;
+    }
+    return best;
+  }
+  const answered = list.filter((r) => (r.lastStatus ?? '').trim());
+  for (const r of answered.length ? answered : list) {
+    if (!best || time(r.createdAt) > time(best.createdAt)) best = r;
   }
   return best;
 }
@@ -141,9 +156,11 @@ export function countYubiPeople(people: YubiPerson[]): { total: number; opened: 
   return { total: people.length, opened, background: people.length - opened, byStatus };
 }
 
-/** The furthest thing Yubi has said about a person across all their referrals, in the words of lib/yubiStatus.ts. */
-export function bestYubiOutcome(statuses: (string | null | undefined)[]): YubiOutcome | null {
-  let best: string | null = null;
-  for (const s of statuses) if (yubiRank(s) > yubiRank(best)) best = s ?? null;
-  return yubiOutcome(best);
+/**
+ * What Yubi says about a person across all their referrals, in the words of lib/yubiStatus.ts: the status of their
+ * primary referral (pickPrimary: lender progress first, otherwise Yubi's latest answer).
+ */
+export function bestYubiOutcome(rows: { lastStatus: string | null; createdAt: Date; appliedAt?: Date | null }[]): YubiOutcome | null {
+  const primary = pickPrimary(rows.map((r, i) => ({ id: String(i), userId: '', lastStatus: r.lastStatus, createdAt: r.createdAt, appliedAt: r.appliedAt ?? null })));
+  return yubiOutcome(primary?.lastStatus);
 }

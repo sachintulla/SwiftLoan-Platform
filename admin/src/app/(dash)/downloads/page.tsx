@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { swrFetcher } from '@/lib/api';
-import { Card, Select, FilterChips, Pagination, TableSkeleton, Callout } from '@/components/ui';
+import { Card, Select, Pagination, TableSkeleton, Callout } from '@/components/ui';
 import { num, dateTimeStr, timeAgo } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 import { DS } from '@/lib/palette';
@@ -13,17 +13,20 @@ import { STAGES, stageLabel } from '@/components/journey';
 import AppBuilds from '@/components/AppBuilds';
 import InstallsTable from '@/components/installs/InstallsTable';
 import DownloadsChart from '@/components/installs/DownloadsChart';
+import DateRangeFilter from '@/components/dateRange/DateRangeFilter';
 import MetaTwoCounts from '@/components/costs/MetaTwoCounts';
 import { platformLabel, type InstallRow } from '@/lib/installs';
 import {
-  PERIOD_OPTIONS, PLATFORM_OPTIONS, SOURCE_OPTIONS, DEFAULT_FILTERS, customRangeProblem, filtersChanged, downloadsQuery, windowText,
+  PERIOD_OPTIONS, PLATFORM_OPTIONS, SOURCE_OPTIONS, DEFAULT_FILTERS, DEFAULT_PERIOD, filtersChanged, downloadsQuery, windowText,
   previousLabel, changeFromPrevious, SIGN_IN_LABEL, shareText, perDayText, signInRateText, barWidth, sourceColor, busiest, unitNoun, listSummary, installsTitle,
   AD_LEVEL_OPTIONS, adLevelRows, adBreakdownNotes, adLineText,
-  type DownloadFilters, type DownloadsOverview, type DownloadListRow, type SourceKey, type AdLevel,
+  type DownloadFilters, type DownloadPeriod, type DownloadsOverview, type DownloadListRow, type SourceKey, type AdLevel,
 } from '@/lib/downloads';
 import '@/components/installs/downloads.css';
 
 const PAGE_SIZE = 20;
+// The quick choices of the date button. "Custom dates" is the calendar inside it, so it is not listed.
+const PERIOD_PRESETS = PERIOD_OPTIONS.filter((p) => p.key !== 'custom');
 const STAGE_OPTIONS = [{ value: '', label: 'Any stage' }, ...STAGES.map((s) => ({ value: s.key, label: s.label }))];
 const ARROW = { up: '▲', down: '▼', same: '•', new: '•', none: '' } as const;
 type Tab = 'all' | 'people';
@@ -53,13 +56,12 @@ export default function DownloadsPage() {
   const change = (patch: Partial<DownloadFilters>) => { setF((cur) => ({ ...cur, ...patch })); setPage(1); setPeoplePage(1); };
   useEffect(() => { setPeoplePage(1); }, [search]);
 
-  const problem = customRangeProblem(f);
   const swr = { keepPreviousData: true, refreshInterval: 60_000 };
-  const overview = useSWR(problem ? null : `/api/admin/installs/overview?${downloadsQuery(f)}`, swrFetcher, swr);
-  const list = useSWR(problem || tab !== 'all' ? null : `/api/admin/installs/list?${downloadsQuery(f, { page, pageSize: PAGE_SIZE })}`, swrFetcher, swr);
+  const overview = useSWR(`/api/admin/installs/overview?${downloadsQuery(f)}`, swrFetcher, swr);
+  const list = useSWR(tab !== 'all' ? null : `/api/admin/installs/list?${downloadsQuery(f, { page, pageSize: PAGE_SIZE })}`, swrFetcher, swr);
   // The people list ignores the Source filter: it is the installs we can tie to a person, whatever brought them.
   const people = useSWR(
-    problem ? null : `/api/admin/installs?${downloadsQuery(f, { linked: true, page: peoplePage, pageSize: PAGE_SIZE, search: search.trim(), stage, followUp }, false)}`,
+    `/api/admin/installs?${downloadsQuery(f, { linked: true, page: peoplePage, pageSize: PAGE_SIZE, search: search.trim(), stage, followUp }, false)}`,
     swrFetcher, swr,
   );
 
@@ -97,7 +99,11 @@ export default function DownloadsPage() {
         </div>
 
         <div className="adm-dl-filters" role="group" aria-label="Filters for the whole page">
-          <FilterChips options={PERIOD_OPTIONS} value={f.period} onChange={(period) => change({ period })} />
+          <DateRangeFilter
+            value={{ preset: f.period, from: f.from, to: f.to }}
+            onChange={(v) => change({ period: v.preset as DownloadPeriod, from: v.from, to: v.to })}
+            presets={PERIOD_PRESETS} defaultPreset={DEFAULT_PERIOD} today={w?.today}
+          />
           <span className="adm-dl-filters-sep" aria-hidden="true" />
           <div className="adm-dl-seg" role="group" aria-label="Phone">
             {PLATFORM_OPTIONS.map((p) => (
@@ -108,13 +114,6 @@ export default function DownloadsPage() {
             <Select value={f.source} onChange={(source) => change({ source })} options={SOURCE_OPTIONS} />
           </div>
           {filtersChanged(f) && <button type="button" className="adm-dl-reset" onClick={() => change(DEFAULT_FILTERS)}>Reset filters</button>}
-          {f.period === 'custom' && (
-            <div className="adm-dl-dates">
-              <label>From <input type="date" className="input" value={f.from} max={f.to || undefined} onChange={(e) => change({ from: e.target.value })} /></label>
-              <label>To <input type="date" className="input" value={f.to} min={f.from || undefined} onChange={(e) => change({ to: e.target.value })} /></label>
-              {problem && <span className="adm-dl-err" role="alert">{problem}</span>}
-            </div>
-          )}
         </div>
 
         {overview.error && !o && (
@@ -254,8 +253,7 @@ export default function DownloadsPage() {
           </div>
 
           {tab === 'all' ? (
-            problem ? <div className="empty-state"><p>{problem}</p></div>
-              : list.error && !list.data ? (
+            list.error && !list.data ? (
                 <div className="empty-state" role="alert">
                   <h3>Could not load the list</h3>
                   <button type="button" className="btn" onClick={() => { void list.mutate(); }}>Retry</button>

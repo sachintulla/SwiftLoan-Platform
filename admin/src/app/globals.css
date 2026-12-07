@@ -776,10 +776,36 @@ table.brand-table td { vertical-align: middle; }
 @container (min-width: 620px) { .dash-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 1120px) { .dash-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 
-/* Customer page: the status card in the header's top-right corner. */
-.status-corner { align-self: flex-start; margin-left: auto; min-width: 150px; max-width: 260px; padding: 10px 14px; border-radius: 12px; text-align: right; }
-.status-corner-kicker { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
-.status-corner-label { display: inline-flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 700; line-height: 1.3; }
-.status-corner-label::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-.status-corner-why { margin-top: 5px; padding-top: 5px; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); font-size: 12px; line-height: 1.5; color: var(--sl-ink-2); }
-.status-corner-why b { font-weight: 600; color: var(--sl-ink, inherit); }
+/* Customer page: the status card in the header's top-right corner. One row: Status | Aurix | Yubi, each its own colour. */
+.status-corner { align-self: flex-start; margin-left: auto; display: flex; align-items: stretch; flex-wrap: wrap; padding: 9px 4px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface, #fff); }
+.status-corner-cell { padding: 0 14px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; }
+.status-corner-lender { border-left: 1px solid var(--border); }
+.status-corner-kicker { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+
+/* Customer page → Applications: one block per application, Aurix and Yubi side by side. */
+.app-block { border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; background: var(--surface, #fff); }
+.app-block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.app-block-ref { font-size: 16px; font-weight: 700; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
+.app-block-ref:hover { text-decoration: underline; }
+.app-block-status { font-size: 14px; font-weight: 700; padding: 6px 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 7px; }
+.app-block-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.lender-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .lender-pair { grid-template-columns: 1fr; } }
+.lender-panel { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--bg, #f7faf9); min-width: 0; }
+.lender-panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lender-logo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px; flex: none; }
+.lender-panel-name { font-weight: 700; font-size: 14.5px; }
+.lender-panel-line { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 5px 0; border-top: 1px dashed var(--border); }
+.lender-panel-line span { color: var(--text-dim); }
+.lender-panel-line b { font-weight: 600; text-align: right; }
+.lender-steps { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--border); }
+.lender-steps li { position: relative; display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 4px 0; }
+.lender-steps li::before { content: ''; position: absolute; left: -19px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.lender-steps li.last::before { background: var(--sl-teal-600, #079FA0); }
+.lender-steps li b { font-weight: 600; }
+.app-overall { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 13px; }
+.aurix-app { border-top: 1px dashed var(--border); padding: 10px 0; }
+.aurix-app.latest { border-top: 0; padding-top: 2px; }
+.aurix-app-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.aurix-app .app-block-ref { font-size: 14px; }
+.aurix-app-tag { margin-left: 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 6px; background: var(--teal-bg); color: var(--sl-teal-600); }

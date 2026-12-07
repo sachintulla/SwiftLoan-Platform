@@ -29,7 +29,7 @@ export interface StatusSubject {
 interface UserRow { id: string; phone: string | null; phoneVerified: boolean; panOnFile: boolean }
 interface ApplicationRow { userId: string; status: string; prequalifyReason: string | null; offerCount: number }
 interface LenderRow { userId: string; status: string; lenderName: string | null }
-interface YubiRow { userId: string; lastStatus: string | null; appliedLender: string | null }
+interface YubiRow { userId: string; lastStatus: string | null; appliedLender: string | null; createdAt: Date; appliedAt: Date | null }
 
 /** `yubi: false` reads the Aurix side only (the lender chart shows Yubi in its own column, so it must not be counted twice). */
 export interface StatusOptions { yubi?: boolean }
@@ -75,7 +75,7 @@ export async function loadCustomerFacts(customers: StatusSubject[], opts: Status
         opts.yubi === false
           ? Promise.resolve([] as YubiRow[])
           : prisma.$queryRaw<YubiRow[]>(Prisma.sql`
-              SELECT r."userId", r."lastStatus", r."appliedLender"
+              SELECT r."userId", r."lastStatus", r."appliedLender", r."createdAt", r."appliedAt"
               FROM "PartnerReferral" r
               WHERE r."userId" = ANY(${ids}::text[]) AND r.provider = 'ympl' AND r."lastStatus" IS NOT NULL`),
       ])
@@ -90,10 +90,10 @@ export async function loadCustomerFacts(customers: StatusSubject[], opts: Status
     list.push({ status: la.status, lenderName: la.lenderName });
     lenderByUser.set(la.userId, list);
   }
-  const yubiByUser = new Map<string, (string | null)[]>();
+  const yubiByUser = new Map<string, YubiRow[]>();
   for (const y of yubiRows) {
     const said = yubiByUser.get(y.userId) ?? [];
-    said.push(y.lastStatus);
+    said.push(y);
     yubiByUser.set(y.userId, said);
     const fact = yubiAsLenderFact(y.lastStatus, y.appliedLender);
     if (!fact) continue;

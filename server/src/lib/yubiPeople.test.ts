@@ -19,21 +19,37 @@ describe('one Yubi record per person', () => {
     expect(yubiRank('SOMETHING_NEW')).toBe(0);
   });
 
-  it('the primary referral is the one that got furthest: a disbursed loan is never hidden behind a newer new lead', () => {
+  it('lender progress always speaks: a disbursed loan is never hidden behind a newer new lead', () => {
     const old = ref('u1', 'DISBURSED', 1);
     const newer = ref('u1', 'NEW_LEAD', 5);
     expect(pickPrimary([newer, old])).toBe(old);
     expect(pickPrimary([old, newer])).toBe(old);
+    const started = ref('u2', 'NEW_APPLICATION', 1);
+    expect(pickPrimary([started, ref('u2', 'LEAD_REJECTED', 6)])).toBe(started);
   });
 
-  it('between equals the one the person opened Yubi with wins, then the newest', () => {
-    const background = ref('u1', 'NEW_LEAD', 6);
-    const opened = ref('u1', 'NEW_LEAD', 2, 3);
-    expect(pickPrimary([background, opened])).toBe(opened);
+  it('without lender progress Yubi\'s LATEST answer wins: an old offer does not outrank today\'s lead rejected', () => {
+    const offer = ref('u1', 'OFFER_GENERATED', 3);
+    const rejected = ref('u1', 'LEAD_REJECTED', 7);
+    expect(pickPrimary([ref('u1', 'NEW_LEAD', 1), offer, rejected])).toBe(rejected);
+    // ...and a newer offer replaces an older rejection.
+    const laterOffer = ref('u1', 'OFFER_GENERATED', 9);
+    expect(pickPrimary([rejected, laterOffer])).toBe(laterOffer);
+  });
+
+  it('a newer referral Yubi has not answered yet does not hide its last answer; with no answer at all the newest speaks', () => {
+    const answered = ref('u1', 'LEAD_REJECTED', 2);
+    expect(pickPrimary([answered, ref('u1', null, 6)])).toBe(answered);
     const a = ref('u2', null, 1);
     const b = ref('u2', null, 4);
     expect(pickPrimary([a, b])).toBe(b);
     expect(pickPrimary([])).toBeNull();
+  });
+
+  it('between equal lender progress the one the person opened Yubi with wins', () => {
+    const background = ref('u1', 'NEW_APPLICATION', 6);
+    const opened = ref('u1', 'NEW_APPLICATION', 2, 3);
+    expect(pickPrimary([background, opened])).toBe(opened);
   });
 
   it('groups referrals into people, once each, newest activity first', () => {
@@ -83,11 +99,14 @@ describe('one Yubi record per person', () => {
     expect([...YUBI_FINISHED_CODES].sort()).toEqual(['APPLICATION_REJECTED', 'DISBURSED', 'LEAD_REJECTED', 'NO_OFFERS']);
   });
 
-  it('the best outcome across a person\'s referrals', () => {
-    expect(bestYubiOutcome(['NEW_LEAD', 'LEAD_REJECTED', null])).toBe('no_offers');
-    expect(bestYubiOutcome(['LEAD_REJECTED', 'OFFER_GENERATED'])).toBe('offer');
-    expect(bestYubiOutcome(['NEW_LEAD'])).toBe('lead');
-    expect(bestYubiOutcome([null])).toBeNull();
+  it('what Yubi says about a person: lender progress first, else the latest answer', () => {
+    const row = (lastStatus: string | null, day: number) => ({ lastStatus, createdAt: d(day) });
+    expect(bestYubiOutcome([row('OFFER_GENERATED', 3), row('LEAD_REJECTED', 7)])).toBe('no_offers');
+    expect(bestYubiOutcome([row('LEAD_REJECTED', 3), row('OFFER_GENERATED', 7)])).toBe('offer');
+    expect(bestYubiOutcome([row('NEW_LEAD', 1), row('LEAD_REJECTED', 2), row(null, 3)])).toBe('no_offers');
+    expect(bestYubiOutcome([row('DISBURSED', 1), row('LEAD_REJECTED', 7)])).toBe('disbursed');
+    expect(bestYubiOutcome([row('NEW_LEAD', 1)])).toBe('lead');
+    expect(bestYubiOutcome([row(null, 1)])).toBeNull();
     expect(bestYubiOutcome([])).toBeNull();
   });
 });
