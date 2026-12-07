@@ -1624,3 +1624,86 @@ The support number (`+91 80654 81266`) is set ONLY in the server env `SUPPORT_PH
 - **App link asked for on a call:** SMS at once, the WhatsApp `calls.linkWhatsappDelayMinutes` (5) later (0 = both at once). Queued as an
   `OutboundRequest` (kind `agent_link_whatsapp`, pending) and sent by job `agent-link-whatsapp` (every minute, not a nudge job); the dispatch
   worker skips that kind. Test: `bash scripts/journey/run-agent-link.sh` (section 9).
+
+---
+
+## Cost analysis → Meta ads (built 2026-12-04; needs `META_ADS_TOKEN` + the migration)
+
+Sidebar **Cost analysis** (`/costs`, one tab per paid service; only **Meta ads** so far, `admin/src/app/(dash)/costs/meta`). Every admin sees it (no
+super-admin gate). Read-only: the server only ever calls the Marketing API with an `ads_read` system-user token.
+- **Fetch, store, read locally.** Job `meta-ads-sync` (`lib/metaAdsSync.ts`, every `meta.syncEveryMinutes` = 30) pulls Insights at ad level per day
+  (`use_unified_attribution_setting=true`, so numbers equal Ads Manager), four breakdowns (age+gender, region, placement, device), reach per preset period
+  (reach cannot be added up across days, so a custom range shows none), campaigns/ad sets/ads with status + budget, and the account's lifetime
+  `amount_spent`. First run backfills from the account's start; then today + 2 days, and once a night after 03:00 the last `meta.restateDays` (28) are
+  re-read because Meta keeps crediting late installs. Each window is REPLACED (delete + insert in one transaction), never added to. Paging by the `after`
+  cursor only; retries on rate limits/5xx; a token or API error is recorded in `MetaSyncRun` + `ApiLog` (`meta_ads`, token stripped) and the stored data stays.
+- **Tables** (migration `20261204120000_meta_ad_costs`, additive, idempotent; deploy with the code): `MetaAdAccount`, `MetaAdObject`, `MetaAdDaily`,
+  `MetaAdBreakdownDaily`, `MetaAdReach`, `MetaSyncRun`. Pure rules: `lib/metaAds.ts` (tested). Reads: `lib/metaAdsRead.ts` (only local tables, 5 s
+  statement timeout, 60 s cache cleared by each sync).
+- **Money:** Insights spend is rupees as Meta sends it (2 decimals, shown with paisa-level decimals); budgets and `amount_spent` come in minor units and are
+  converted ONCE on the server (`budgetToRupees`). Spend is shown WITHOUT GST; "with GST" uses `meta.gstPercent` (18).
+- **Tally on the page** ("Do the numbers add up?"): stored spend vs Meta's lifetime total (match within ₹1), and Meta's installs vs App Downloads' Meta ad
+  installs for the SAME India days (`installWindow`, campaignId `meta_*`, our-link installs excluded; `meta_ads_estimated` shown apart). Meta's count is
+  usually different (view-through, iPhones); the page explains why. Cost per new customer = spend ÷ ALL new verified customers (Meta can't name the person).
+- **API** (`modules/adminCosts.routes.ts`, `/api/admin/costs/meta/…`): `overview`, `campaigns/:id`, `breakdowns`, `dashboard`, `sync` (GET runs; POST = sync
+  now, 409 when not configured, 429 within 2 min of a run). Dashboard strip: `components/costs/MetaAdsStrip.tsx`, three cards under the header cards,
+  all since the ads started: Total spent, Installs (Meta's count), Average cost per install (owner, 2026-12-04: no today/yesterday on the Dashboard).
+- **Env:** `META_ADS_TOKEN` (required; unset = page says "not connected"), `META_AD_ACCOUNT_ID` (default `1045135878411956`), `META_GRAPH_VERSION`
+  (v23.0), `META_ADS_ENABLED=false` switches it off, `META_GRAPH_BASE_URL` for tests only.
+- Tests: `server/src/lib/metaAds.test.ts`, `admin/src/lib/metaCosts.test.ts`, `cd server && bash scripts/journey/run-meta-costs.sh` (throwaway DB, fake
+  Graph server: tally, replace-not-add, paging, rate-limit retry, bad token, sync 202/409/429). The check sets `META_ADS_TOKEN=''` (not deleted), because
+  dotenv refills a missing key from `server/.env`, which may hold the real token.
+- **Checked against the real account (local, 4 Dec 2026, system user `swiftloan-admin-readonly`, app `swiftloan` 1669156655221818 with the
+  "Measure ad performance data with Marketing API" use case, `ads_read` only):** first sync 2,482 rows / 25 calls / 17 s; every day 4 Nov-4 Dec equals Meta's
+  account-level answer (spend, installs, impressions, clicks) and both campaigns equal Meta's campaign level.
+- **Install reconciliation on LIVE prod (4 Dec 2026 11:54 IST, read-only):** 4,719 installs = 22 our links + 1,378 Play-named Meta + 1,619
+  estimated + 35 Google Ads + 1,665 direct (adds up). Meta vs ours by India day, 18 Nov-4 Dec: Meta 2,448, ours 2,997 (×1.22; every day between ×1.12
+  and ×1.38; 27 Nov-3 Dec 1,002 vs 1,212). All 546 kept Play referrers carry Meta's ad details; 531 distinct, i.e. 15 rows repeat a click.
+- **Earlier pass (prod copy up to 2 Dec 14:35 IST, India days):** every Meta install is Android (Meta reports no iPhone
+  installs). Google Play names Meta on ~22% MORE installs than Meta counts (27 Nov-1 Dec: 825 vs 676; 27-29 Nov: 529 vs 429). All 231 kept Play
+  referrers carry Meta's encrypted ad details, so they are real ad clicks; Meta counts fewer (its attribution window, first installs only, and it dates
+  an install by the ad impression). 5 installs share a referrer with another one minutes apart (reinstalls or a second claim). The 1,619
+  `meta_ads_estimated` rows (18-26 Nov) sit ~15% above Meta's own count for those days, in line with that gap. Per-campaign: not checkable until
+  `META_INSTALL_REFERRER_KEY` is set on prod (0 of 231 decoded). Note: an earlier "518" for 27-29 Nov counted UTC days; `installedAt` is UTC,
+  so India days need `"installedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata'`. Meta's `amount_spent` trails TODAY's live
+  spend (it equalled the days up to yesterday to the paisa), so `spendTally` accepts a total between "up to yesterday" and "with today" (`notBilledYet`).
+  Comparisons with "the period before" are only shown when the ads ran for all of that period.
+- **Two install counts, one wording (owner, 2026-12-04: the team kept comparing App Downloads with Ads Manager).** Every page that shows
+  Meta installs names them the same way (`admin/src/lib/metaCosts.ts` `META_COUNT_LABEL` / `OUR_COUNT_LABEL` / `twoCountsText`, tested;
+  component `components/costs/MetaTwoCounts.tsx`): **Meta's count (Ads Manager)** = installs within 1 day of the ad (our ad sets'
+  attribution window; use it for cost per install) and **We recorded from Meta ads (Google Play)** = every install Play named a Meta ad on,
+  even days later, plus the 18-26 Nov estimates. Shown on App Downloads (card "Installs from Meta ads: two counts", from
+  `GET /api/admin/installs/overview` → `metaCompare {meta, ours, estimated}`, only when the filters cover every Meta install: all sources
+  or "ads", not iPhone only; rules `showsMetaCompare` / `ourMetaInstalls` in `installAnalytics.ts`, Meta's number from `metaInstallsBetween`),
+  on Cost analysis (KPI foot + "Two counts" check) and on the Dashboard strip (`/costs/meta/dashboard` → `ourInstalls`). Ours is usually higher.
+- **A repeated ad click is counted once.** Google Play gives a reinstall the same referrer text, and each claim used to add a row (15 repeats on
+  prod). `AppDownload.playReferrerHash` (md5 of `playReferrer`, migration `20261204130000_app_download_referrer_hash`, additive, backfills the
+  hash; deploy with the code) is looked up in `claimInstall` first, and a known click returns the existing row. Old repeats were not deleted.
+- Not built: Vox (WhatsApp/SMS) and Digitap costs. WhatsApp per-message pricing from Meta needs the WABA, which sits in Vox's portfolio, not ours.
+- **Prod state (2026-12-07):** the three 2026-12-04 migrations (`meta_ad_costs`, `app_download_referrer_hash`, `wa_campaigns`) are ALREADY applied on prod (run by hand
+  before the deploy so a local server could read prod); `migrate deploy` finds nothing left. First run on prod data: "new customers" (`metaAdsRead.ts newCustomers`)
+  took 6.1 s with the per-customer EXISTS form of the verified-customer rule and hit the page's 5 s limit; it now uses two set lookups (same count, ~0.1 s).
+- **`JOBS_DISABLED=true`** (server env) starts no background job at all, not even the seeding of stall rules: for a local server pointed at a shared database
+  (`NUDGES_DISABLED` alone still leaves the dialler, Slack, link and campaign jobs running). Never set it on a real server.
+
+---
+
+## WhatsApp Campaigns in admin (built 2026-12-04; owner asked for it after Vox's campaign upload failed)
+
+Sidebar **WhatsApp Campaigns** (`admin/src/app/(dash)/campaigns`: list, `new` wizard, `[id]` control page). One approved template to an
+uploaded sheet, paced, started now or scheduled. This is NOT the removed outbound-call `Campaign` feature (see "Removed features"); guide: `docs/WHATSAPP_CAMPAIGNS.md`.
+- **Tables** `WaCampaign`, `WaCampaignRecipient` (migration `20261204140000_wa_campaigns`, additive, idempotent; deploy with the code).
+- **Rules: `server/src/lib/waCampaign.ts`** (pure, tested): sheet reading (xlsx/xls/csv, heading row optional), Indian numbers only, rows left out
+  with a reason (missing / invalid / repeated number, empty variable), variable sources (a column or the same text for everyone), allowed actions per status
+  (`draft | scheduled | running | paused | completed | cancelled`). **Pace = every `intervalSeconds`, up to `concurrency` messages** (default 10 s, 1; limits 1-3600 s, 1-50).
+- **Sender: `lib/waCampaignRunner.ts`**, job `wa-campaign` every 2 s (NOT in `NUDGE_JOBS`: an admin starts it by hand, so `NUDGES_DISABLED` does not stop it).
+  A slot is claimed with one UPDATE on `nextSendAt` (set to send time + interval, so two batches are never closer than the interval), recipients with
+  `FOR UPDATE SKIP LOCKED` and marked `sending` BEFORE the send: a crash can lose a message, never send one twice (a row stuck in `sending` for 3 min is closed as failed).
+  Only a "too fast" refusal goes back to `pending`. Five failures in a row pause the campaign with the reason. Do-not-contact (`Customer.currentStage = 'lost'`)
+  is left out at upload and again at send time. Calling hours are respected unless switched off per campaign. Sends go through `sendWhatsAppTemplate`
+  (kind `campaign`, reference `wac:<recipient id>`), so they are in Alerts and follow delivery reports; the test-number list does not apply.
+- **API** `/api/admin/wa-campaigns` (`modules/adminCampaigns.routes.ts`): `POST /parse`, `POST /` (file + `config` JSON → draft), `GET /`, `GET /:id`,
+  `GET /:id/recipients`, `PATCH /:id` (pace, calling hours; also while running), `POST /:id/test|start|pause|resume|cancel|retry-failed`, `DELETE /:id`. Writes need CAN_WRITE.
+- Tests: `server/src/lib/waCampaign.test.ts`, `admin/src/lib/campaigns.test.ts`, `cd server && bash scripts/journey/run-wa-campaign.sh` (35 checks: throwaway DB,
+  fake sender, a clock moved by hand). Screens walked through locally with a fake list; **no real send has been made through it yet** (local has no Vox connection).
+- Local run with real Vox: launch config `server-campaigns` (sets `NUDGES_DISABLED=true` so the automatic senders stay off once the Vox connection is saved locally).

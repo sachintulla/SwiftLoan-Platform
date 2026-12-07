@@ -42,8 +42,8 @@ dlRouter.get('/dl', ah(async (req, res) => {
 }));
 
 // ── POST /api/attribution/claim — the app, once, on first launch ────────────
-// Public (the user has no account yet). Always records exactly one AppDownload,
-// matched or not, so the admin install count is right.
+// Public (the user has no account yet). Records one AppDownload, matched or not, so the admin install count is right;
+// the same ad click claimed again (a reinstall: Google Play gives it the same text) returns the row already there.
 export const attributionRouter = Router();
 
 attributionRouter.post(

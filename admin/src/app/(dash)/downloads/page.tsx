@@ -13,6 +13,7 @@ import { STAGES, stageLabel } from '@/components/journey';
 import AppBuilds from '@/components/AppBuilds';
 import InstallsTable from '@/components/installs/InstallsTable';
 import DownloadsChart from '@/components/installs/DownloadsChart';
+import MetaTwoCounts from '@/components/costs/MetaTwoCounts';
 import { platformLabel, type InstallRow } from '@/lib/installs';
 import {
   PERIOD_OPTIONS, PLATFORM_OPTIONS, SOURCE_OPTIONS, DEFAULT_FILTERS, customRangeProblem, filtersChanged, downloadsQuery, windowText,
@@ -140,6 +141,12 @@ export default function DownloadsPage() {
             foot={!t ? null : t.signIns === null ? 'We cannot tell which source a new user came from. Choose All sources to see it.' : signInRateText(t.signIns, t.installs) ?? 'Signed in on the app for the first time'}
           />
         </div>
+
+        {o?.metaCompare && (
+          <Card title="Installs from Meta ads: two counts" sub="Ads Manager and this page count Meta installs differently. Both are right; they answer different questions.">
+            <MetaTwoCounts counts={o.metaCompare} />
+          </Card>
+        )}
 
         <div className="adm-dl-main">
           <Card

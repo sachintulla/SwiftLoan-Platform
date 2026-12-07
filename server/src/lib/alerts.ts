@@ -86,6 +86,7 @@ const KIND_NAME: Record<string, string> = {
   agent_link: 'App link',
   missed_call_note: 'Missed call note',
   stall: 'Stuck-step reminder',
+  campaign: 'Campaign message',
   admin: 'Sent by admin',
   test: 'Test message',
 };

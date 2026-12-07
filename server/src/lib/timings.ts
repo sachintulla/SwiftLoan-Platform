@@ -572,6 +572,21 @@ const BASE_TIMINGS: readonly TimingDef[] = [
     help: 'Admin → API & Webhook Errors. Only failed calls are saved (successful ones are not); older failures are deleted every hour.',
   },
   {
+    key: 'meta.syncEveryMinutes', group: 'tracking', kind: 'number', unit: 'minutes', def: 30, min: 15, max: 360,
+    label: 'Copy the Meta ad account every',
+    help: 'Admin → Cost analysis → Meta ads. How often the server reads spend, installs and campaigns from Meta (read-only). Meta itself updates about every 15 minutes.',
+  },
+  {
+    key: 'meta.restateDays', group: 'tracking', kind: 'number', unit: 'days', def: 28, min: 7, max: 37,
+    label: 'Re-read this many recent days of Meta ads once a night',
+    help: 'Meta keeps crediting late installs to ads for a few weeks, so recent days are read again every night after 03:00.',
+  },
+  {
+    key: 'meta.gstPercent', group: 'tracking', kind: 'number', unit: 'count', def: 18, min: 0, max: 28,
+    label: 'GST added to Meta ad spend (%)',
+    help: 'Meta reports spend without GST; the invoice adds it. Used only for the "with GST" amounts on Cost analysis.',
+  },
+  {
     key: 'tracking.clickTtlHours', group: 'tracking', kind: 'number', unit: 'hours', def: 48, min: 1, max: 168, env: 'ATTRIBUTION_CLICK_TTL_HOURS',
     label: 'An install link click can be claimed for',
     help: 'After this long a tapped link can no longer be matched to an install.',

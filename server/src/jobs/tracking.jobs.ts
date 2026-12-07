@@ -1,3 +1,4 @@
+import { waCampaignTick } from '../lib/waCampaignRunner.js';
 import { prisma } from '../lib/prisma.js';
 import type { ApplicationStatus } from '@prisma/client';
 import { TERMINAL_STAGES, recordJourneyEvent, JOURNEY_EVENTS } from '../lib/journey.js';
@@ -7,6 +8,7 @@ import { stepStallDetector, seedStallRules } from '../lib/stallRules.js';
 import { reconcileStaleCalls } from '../lib/callReconcile.js';
 import { purgeExpiredClicks } from '../lib/referral.js';
 import { decodePendingAdInstalls } from '../lib/adInstallDecode.js';
+import { metaSyncTick } from '../lib/metaAdsSync.js';
 import { installReminderTickThrottled } from '../lib/installReminder.js';
 import { statusPoller } from '../lib/statusPoller.js';
 import { runDailyStatusCalls } from '../lib/statusCall.js';
@@ -177,6 +179,10 @@ const JOBS: Array<{ name: string; fn: () => Promise<void>; everyMs: number }> = 
   { name: 'click-purge', fn: async () => { await purgeExpiredClicks(); }, everyMs: 60 * 60_000 },
   // App Downloads: read the campaign of ad installs whose Play text is still waiting for Meta's key. No key = nothing to do.
   { name: 'ad-install-decode', fn: async () => { await decodePendingAdInstalls(); }, everyMs: 60 * 60_000 },
+  // Cost analysis → Meta ads: copy the ad account (read-only) every meta.syncEveryMinutes. No META_ADS_TOKEN = nothing to do.
+  // WhatsApp campaigns made in Admin → WhatsApp Campaigns: sends the next batch of each running campaign when its slot comes.
+  { name: 'wa-campaign', fn: async () => { await waCampaignTick(); }, everyMs: 2_000 },
+  { name: 'meta-ads-sync', fn: async () => { await metaSyncTick(); }, everyMs: 5 * 60_000 },
   // Lender status poller: pulls each in-progress application's latest status
   // from the lender. The 10-min tick only checks which applications are DUE;
   // the actual cadence (default every 2h) and the 9am–7pm IST window are read
@@ -250,6 +256,11 @@ async function runJobTracked(job: { name: string; fn: () => Promise<void>; every
 // Start the maintenance jobs. Uses BullMQ if REDIS_URL is set, otherwise a simple
 // setInterval scheduler in-process (fine for a single API node / dev).
 export async function startJobs() {
+  // JOBS_DISABLED=true starts no job at all (e.g. a local server pointed at a shared database).
+  if (/^(1|true|yes)$/i.test(process.env.JOBS_DISABLED ?? '')) {
+    console.log('[jobs] JOBS_DISABLED — no background job is started');
+    return;
+  }
   const jobs = nudgesDisabled() ? JOBS.filter((j) => !NUDGE_JOBS.has(j.name)) : JOBS;
   if (nudgesDisabled()) console.log('[jobs] NUDGES_DISABLED — stall detectors and dispatch worker are off');
   // Install the starter stall rules once, so a fresh database has working

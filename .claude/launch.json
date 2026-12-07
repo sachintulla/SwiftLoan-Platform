@@ -63,6 +63,11 @@
         "SMTP_HOST=",
         "SMTP_USER=",
         "SMTP_PASS=",
+        "AURIX_FETCH_LEADS_BASE_URL=",
+        "AURIX_AUDIENCE_SECRET_CODE=",
+        "REVASURE_ENABLED=false",
+        "MAIL_FROM=",
+        "SUPPORT_NOTIFY_TO=",
         "npm",
         "run",
         "dev",
@@ -197,6 +202,20 @@
         "start"
       ],
       "port": 8081
+    },
+    {
+      "name": "server-campaigns",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NUDGES_DISABLED=true",
+        "SMS_PROVIDER=none",
+        "npm",
+        "run",
+        "dev",
+        "--prefix",
+        "server"
+      ],
+      "port": 4000
     }
   ]
 }
