@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { prisma } from './prisma.js';
 import { scoped } from './log.js';
 import { decodeAdReferrer, referrerKey } from './metaInstallReferrer.js';
@@ -74,6 +75,11 @@ async function consumeClick(id: string): Promise<boolean> {
   return count === 1;
 }
 
+/** md5 of Google Play's text, the same value the migration backfills with Postgres md5(). Used only to find a repeat. */
+export function playReferrerHashOf(text: string): string {
+  return createHash('md5').update(text, 'utf8').digest('hex');
+}
+
 export async function claimInstall(input: ClaimInput): Promise<ClaimResult> {
   let click: Awaited<ReturnType<typeof prisma.appClick.findUnique>> = null;
   let method: MatchMethod | null = null;
@@ -114,6 +120,18 @@ export async function claimInstall(input: ClaimInput): Promise<ClaimResult> {
   // An ad install: keep Google Play's text, and the campaign / ad set / ad it names when Meta's key is set
   // (lib/metaInstallReferrer.ts). Without the key the text waits and the hourly job reads it later.
   const playReferrer = ad && input.playReferrer ? input.playReferrer.slice(0, MAX_PLAY_REFERRER) : null;
+  const playReferrerHash = playReferrer ? playReferrerHashOf(playReferrer) : null;
+  // The same ad click claimed again (a reinstall, or the app data cleared): Google Play gives the same text, so it is the
+  // install we already have. Return that row; counting it twice made our "from Meta ads" number look bigger than it is.
+  if (playReferrerHash) {
+    const seen = await prisma.appDownload.findFirst({
+      where: { playReferrerHash, playReferrer }, orderBy: { installedAt: 'asc' }, select: { id: true, source: true },
+    });
+    if (seen) {
+      log.info('install claimed again for a known ad click', { platform: input.platform, source: seen.source });
+      return { matched: false, method: null, downloadId: seen.id, clickId: null, clickRef: null, source: seen.source };
+    }
+  }
   const adDetails = playReferrer ? decodeAdReferrer(playReferrer, referrerKey()) : null;
   const download = await prisma.appDownload.create({
     data: {
@@ -124,6 +142,7 @@ export async function claimInstall(input: ClaimInput): Promise<ClaimResult> {
       clickId: click?.id ?? null,
       matchMethod: method,
       playReferrer,
+      playReferrerHash,
       ...(adDetails ? { ...adDetails, adDecodedAt: new Date() } : {}),
     },
   });

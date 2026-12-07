@@ -25,6 +25,13 @@ const NAV: { section?: string; items: NavDef[] }[] = [
     ],
   },
   {
+    // What outside services cost us. One page per service (tabs on the page); Meta ads today.
+    section: 'Cost analysis',
+    items: [
+      { href: '/costs/meta', label: 'Meta ads', icon: 'ⓜ' },
+    ],
+  },
+  {
     section: 'People & Insight',
     items: [
       // All Users folded into Customers (one list; its "Unverified numbers" toggle shows the people who never
@@ -34,6 +41,8 @@ const NAV: { section?: string; items: NavDef[] }[] = [
       { href: '/alerts', label: 'Alerts', icon: '✆' },
       { href: '/api-errors', label: 'API & Webhook Errors', icon: '⚠' },
       { href: '/notify', label: 'Send Notification', icon: '➤' },
+      // One approved WhatsApp template to an uploaded list, paced and scheduled.
+      { href: '/campaigns', label: 'WhatsApp Campaigns', icon: '✈' },
       { href: '/notifications', label: 'Notifications', icon: '◈', badgeKey: 'unreadNotifs' },
     ],
   },

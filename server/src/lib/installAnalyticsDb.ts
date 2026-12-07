@@ -8,10 +8,11 @@ import { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
 import {
   bucketOf, buildInstallOverview, dbTime, metaCampaignIdsFor, indiaDay, installEvidence, installSourceLabel, installSourceOf, installWindow, parsePlatformFilter,
-  parseSourceFilter, sourceWhere, windowBuckets,
+  parseSourceFilter, sourceWhere, windowBuckets, showsMetaCompare, ourMetaInstalls,
   type CountedInstalls, type InstallOverview, type InstallSourceKey, type InstallUnit, type InstallWindow,
 } from './installAnalytics.js';
 import { buildAdBreakdown, type AdBreakdown, type CountedAdInstalls } from './metaInstallReferrer.js';
+import { metaInstallsBetween } from './metaAdsRead.js';
 
 /** The window a request covers. "All time" starts at the first install we hold. */
 export async function resolveInstallWindow(q: Record<string, unknown>, now: Date = new Date()): Promise<InstallWindow> {
@@ -31,6 +32,8 @@ export interface InstallOverviewPayload extends InstallOverview {
   filters: { platform: string; source: string };
   /** Meta ad installs by campaign, ad set and ad. Null when the Source filter shows no Meta ad installs. */
   ads: AdBreakdown | null;
+  /** Installs from Meta ads, Meta's count beside ours, for the same India days. Null when the filters do not cover them all. */
+  metaCompare: { meta: number | null; ours: number; estimated: number } | null;
 }
 
 export async function loadInstallOverview(q: Record<string, unknown>, now: Date = new Date()): Promise<InstallOverviewPayload> {
@@ -43,7 +46,8 @@ export async function loadInstallOverview(q: Record<string, unknown>, now: Date 
 
   const metaIds = metaCampaignIdsFor(source);
 
-  const [rows, previous, signIns, adRows] = await Promise.all([
+  const compare = showsMetaCompare(source, platform);
+  const [rows, previous, signIns, adRows, metaCount] = await Promise.all([
     prisma.$queryRaw<CountedInstalls[]>`
       SELECT ${BUCKET(w.unit, installedAt)} AS "bucket", "platform", "campaignId", ${LINKED} AS "linked", count(*)::int AS "n"
       FROM "AppDownload"
@@ -81,6 +85,7 @@ export async function loadInstallOverview(q: Record<string, unknown>, now: Date 
             AND "clickId" IS NULL AND "referrer" IS NULL AND "campaignId" IN (${Prisma.join(metaIds)})
           GROUP BY 1, 2, 3, 4, 5`
       : Promise.resolve(null),
+    compare ? metaInstallsBetween(w.from, w.to) : Promise.resolve(null),
   ]);
 
   return {
@@ -88,6 +93,7 @@ export async function loadInstallOverview(q: Record<string, unknown>, now: Date 
     filters: { platform, source },
     ...buildInstallOverview({ rows, buckets: windowBuckets(w), source, previous, signIns, nowBucket: bucketOf(now, w.unit) }),
     ads: adRows ? buildAdBreakdown(adRows) : null,
+    metaCompare: compare ? { meta: metaCount, ...ourMetaInstalls(rows) } : null,
   };
 }
 

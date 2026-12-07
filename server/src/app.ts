@@ -62,6 +62,8 @@ import { journeyRouter } from './modules/journey.routes.js';
 import { metaRouter } from './modules/meta.routes.js';
 import { adminOutreachRouter } from './modules/adminOutreach.routes.js';
 import { adminInstallsRouter } from './modules/adminInstalls.routes.js';
+import { adminCostsRouter } from './modules/adminCosts.routes.js';
+import { adminCampaignsRouter } from './modules/adminCampaigns.routes.js';
 import { adminNotificationCenterRouter } from './modules/adminNotificationCenter.routes.js';
 import { adminApiErrorsRouter } from './modules/adminApiErrors.routes.js';
 
@@ -217,6 +219,8 @@ export function createApp() {
   app.use('/api/webhooks', webhookLimiter, webhooksRouter); // PUBLIC — Ello posts here
   app.use('/api/slack', webhookLimiter, slackBotRouter); // PUBLIC — Slack Events API posts here (signature-verified)
 
+  app.use('/api/admin/costs', adminCostsRouter); // Cost analysis (Meta ads today): read-only copy kept by the meta-ads-sync job
+  app.use('/api/admin/wa-campaigns', adminCampaignsRouter); // WhatsApp campaigns: upload a list, pick a template, pace, schedule (job wa-campaign sends)
   app.use('/api/admin/installs', adminInstallsRouter); // App Downloads: installs with the context that travelled with the link
   app.use('/api/admin/notification-center', adminNotificationCenterRouter); // Notifications page: filters, counts, scoped mark-as-read
   app.use('/api/admin/outreach', adminOutreachRouter); // Manual WhatsApp, SMS and push from the customer page

@@ -45,32 +45,32 @@ enum Lang {
 }
 
 model User {
-  id             String          @id @default(uuid())
-  phone          String          @unique
-  email          String?         @unique
-  passwordHash   String?
-  firstName      String?
-  lastName       String?
-  fullName       String?
-  dob            DateTime?
-  gender         Gender?
-  pincode        String?
-  residenceType  ResidenceType?
-  employment     EmploymentType?
-  monthlyIncome  Int?
-  company        String?
+  id            String          @id @default(uuid())
+  phone         String          @unique
+  email         String?         @unique
+  passwordHash  String?
+  firstName     String?
+  lastName      String?
+  fullName      String?
+  dob           DateTime?
+  gender        Gender?
+  pincode       String?
+  residenceType ResidenceType?
+  employment    EmploymentType?
+  monthlyIncome Int?
+  company       String?
   /// DEPRECATED plaintext PAN — never written any more; `npm run pan:encrypt` moves existing values into panEnc and
   /// nulls this, after which the column can be dropped. Omitted from every query by the client (lib/prisma.ts).
-  panNumber      String?
+  panNumber     String?
   /// The PAN, AES-256-GCM encrypted with the env-only PII_ENCRYPTION_KEY (lib/storedPan.ts). Never returned by an API.
-  panEnc         String?
+  panEnc        String?
   /// Plain flag the UI/API can show instead of the PAN itself.
-  panOnFile      Boolean         @default(false)
-  aadhaarLast4   String?
-  avatarUrl      String?
+  panOnFile     Boolean         @default(false)
+  aadhaarLast4  String?
+  avatarUrl     String?
   /// Bureau score as returned by Digitap Mobile to Prefill at login (lib/mobilePrefill.ts). Re-added 2026-11-18 on the
   /// owner's decision. Omitted from every query by default (lib/prisma.ts): no customer payload carries it.
-  creditScore    Int?
+  creditScore   Int?
 
   // Aurix (Knight Fintech) integration: cached X-Aurix-Token (generated at OTP
   // verify) + the extra applicant fields the eligible_offers request requires
@@ -100,16 +100,16 @@ model User {
   // whole rupees, same as LoanApplication.amount.
   draftLoanAmount     Int?
 
-  lang           Lang            @default(en)
+  lang           Lang    @default(en)
   // The language the user has spoken to the voice agent, distinct from `lang`
   // (the app's UI-copy language set on the language-selection screen /
   // Profile). Null until the user has explicitly stated a spoken-language
   // preference during a call; `preferred_language` in page_context falls
   // back to `lang` until then.
   voiceLang      Lang?
-  phoneVerified  Boolean         @default(false)
-  emailVerified  Boolean         @default(false)
-  memberVerified Boolean         @default(false)
+  phoneVerified  Boolean @default(false)
+  emailVerified  Boolean @default(false)
+  memberVerified Boolean @default(false)
 
   // notification preferences
   notifyLoanUpdates    Boolean @default(true)
@@ -132,20 +132,18 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  applications LoanApplication[]
-  loans        Loan[]
-  kyc          KycVerification[]
-  consents     Consent[]
-  otps         OtpToken[]
+  applications       LoanApplication[]
+  loans              Loan[]
+  kyc                KycVerification[]
+  consents           Consent[]
+  otps               OtpToken[]
   emailVerifications EmailVerification[]
-  tickets      SupportTicket[]
-  sessions     RefreshToken[]
-  journeyReminders JourneyReminder[]
-
-  @@index([createdAt])
-  lenderNudges LenderNudge[]
-  appDropoffs AppDropoff[]
-  mobilePrefill MobilePrefill?
+  tickets            SupportTicket[]
+  sessions           RefreshToken[]
+  journeyReminders   JourneyReminder[]
+  lenderNudges       LenderNudge[]
+  appDropoffs        AppDropoff[]
+  mobilePrefill      MobilePrefill?
 
   // Rows in other tables that point at this account (real foreign keys since 2026-12-02).
   customer         Customer?          @relation("customers")
@@ -157,6 +155,8 @@ model User {
   partnerReferrals PartnerReferral[]  @relation("partnerReferrals")
   revasureLeads    RevasureLead[]     @relation("revasureLeads")
   panRecords       PanRecord[]        @relation("panRecords")
+
+  @@index([createdAt])
 }
 
 /// What Digitap "Mobile to Prefill" returned for this user's verified mobile number (lib/mobilePrefill.ts).
@@ -289,15 +289,15 @@ enum LoanType {
 }
 
 model LoanApplication {
-  id           String            @id @default(uuid())
-  ref          String            @unique // e.g. SL-884021
-  userId       String
-  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  loanType     LoanType          @default(personal)
-  amount       Int
-  tenureMonths Int               @default(12)
-  purpose      String?
-  status       ApplicationStatus @default(draft)
+  id               String            @id @default(uuid())
+  ref              String            @unique // e.g. SL-884021
+  userId           String
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  loanType         LoanType          @default(personal)
+  amount           Int
+  tenureMonths     Int               @default(12)
+  purpose          String?
+  status           ApplicationStatus @default(draft)
   // Why prequalify landed on zero offers — Aurix's own decline message when
   // status=rejected (a real, informative lender answer), or a generic retry
   // prompt when status=failed (a technical error, never the raw exception
@@ -460,16 +460,16 @@ model LenderApplication {
 
   // This application's own status + canonical stage timestamps (independent of
   // the parent application and of any sibling application to the same lender).
-  status        ApplicationStatus @default(handoff)
+  status           ApplicationStatus @default(handoff)
   // App-side hand-off outcome (see InternalStatus). Set by the app as the user
   // moves through the lender web flow; NOT driven by the KFT webhook — the
   // webhook still drives `status` above.
-  internalStatus InternalStatus   @default(just_applied)
-  appliedAt     DateTime          @default(now())
-  underReviewAt DateTime?
-  approvedAt    DateTime?
-  rejectedAt    DateTime?
-  disbursedAt   DateTime?
+  internalStatus   InternalStatus    @default(just_applied)
+  appliedAt        DateTime          @default(now())
+  underReviewAt    DateTime?
+  approvedAt       DateTime?
+  rejectedAt       DateTime?
+  disbursedAt      DateTime?
   // KFT/Aurix ids used to match inbound status webhooks to THIS application.
   kftApplicationId String?
   failureReason    String?
@@ -497,17 +497,17 @@ model LenderApplication {
 /// touches no existing model. Secrets (X-Api-Key, x-referrer-id) live in env,
 /// never here and never in the app bundle.
 model PartnerReferral {
-  id                   String   @id @default(uuid())
+  id                   String    @id @default(uuid())
   applicationId        String // parent LoanApplication (plain FK, no relation)
   userId               String // SwiftLoan User.id
   user                 User      @relation("partnerReferrals", fields: [userId], references: [id], onDelete: Cascade)
-  provider             String   @default("ympl")
+  provider             String    @default("ympl")
   // UUID we generate and send as clientReferralId — our idempotent handle on
   // the referral across create / auth-token / status calls.
-  clientReferralId     String   @unique
+  clientReferralId     String    @unique
   ymplReferralId       String? // id returned by Create Referral
   // created | referred | token_issued | failed | pending_data
-  status               String   @default("created")
+  status               String    @default("created")
   redirectUrl          String? // last auth-token redirect (short-lived)
   returnRedirectionUrl String? // where YMPL sends the user back to
   lastError            String?
@@ -522,8 +522,8 @@ model PartnerReferral {
   lastStatusCheckedAt  DateTime? // last time the status poller pulled this from YMPL (throttle)
   rawStatus            Json? // the latest full webhook body / Get Status answer from YMPL, as it came (lib/yubiStatus.ts)
   statusHistory        Json? // every status it went through: [{ status, at, source: 'webhook' | 'poll' }], oldest first
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   @@index([applicationId])
   @@index([userId])
@@ -704,29 +704,29 @@ enum TicketStatus {
 }
 
 model SupportTicket {
-  id        String       @id @default(uuid())
+  id             String               @id @default(uuid())
   // Human-friendly sequence number; the public reference is "SL-T-00042".
-  ticketNo  Int          @unique @default(autoincrement())
-  userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      TicketType   @default(query)
+  ticketNo       Int                  @unique @default(autoincrement())
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           TicketType           @default(query)
   // repayments | documents | privacy | disbursement | fees | application | other
-  category  String       @default("other")
-  subject   String
-  body      String?
+  category       String               @default("other")
+  subject        String
+  body           String?
   // Optional: the loan application the ticket is about (not a hard FK, so a
   // ticket outlives a deleted application).
-  applicationId String?
-  status    TicketStatus @default(open)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @default(now()) @updatedAt
-  resolvedAt DateTime?
+  applicationId  String?
+  status         TicketStatus         @default(open)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @default(now()) @updatedAt
+  resolvedAt     DateTime?
   // The team's LATEST reply to the customer. Kept for older website builds; the whole
   // conversation is in TicketMessage.
-  adminNote String?
+  adminNote      String?
   // Notification email to the support team: when it went out, or why it didn't.
-  emailSentAt DateTime?
-  emailError  String?
+  emailSentAt    DateTime?
+  emailError     String?
   // Where the customer wants our emails about this ticket (typed on the form, else the
   // account's email). Not proven to be theirs: never send account details to it.
   contactEmail   String?
@@ -937,11 +937,15 @@ model AppDownload {
   adId           String?
   adName         String?
   adDecodedAt    DateTime?
+  /// md5 of `playReferrer`. Google Play hands a reinstall the SAME text as the first install of that ad click, so a second
+  /// claim with a known hash returns the first row instead of counting the click twice (lib/referral.ts claimInstall).
+  playReferrerHash String?
 
   @@index([source])
   @@index([platform])
   @@index([installedAt])
   @@index([matchedUserId])
+  @@index([playReferrerHash])
 }
 
 // ─────────────────────── Admin users & notifications ───────────────────────
@@ -1095,37 +1099,37 @@ enum JourneyStage {
 /// normalisation: the website form validates a 10-digit number starting 6-9 and
 /// the app OTP schema validates 10 digits, so string equality is safe.
 model Customer {
-  id             String       @id @default(uuid())
+  id                    String          @id @default(uuid())
   /// Required, not just conventional: phone is the one identity every
   /// Customer must resolve to, on both the app and website side. See
   /// resolveCustomer() in lib/journey.ts, the single place Customer rows are
   /// created — it now backfills phone from the linked User when a caller only
   /// has a userId, and refuses to create a Customer if no phone can be found.
-  phone          String       @unique
-  email          String?
-  name           String?
-  city           String?
+  phone                 String          @unique
+  email                 String?
+  name                  String?
+  city                  String?
   /// Set once at creation and never overwritten: "where did they come from".
-  firstSource    String       @default("website") // website | campaign | app | phone_call | organic
-  userId         String?      @unique // linked at OTP verify
+  firstSource           String          @default("website") // website | campaign | app | phone_call | organic
+  userId                String?         @unique // linked at OTP verify
   user                  User?           @relation("customers", fields: [userId], references: [id], onDelete: SetNull)
-  campaignId     String?
-  utmSource      String?
-  utmMedium      String?
-  utmCampaign    String?
-  referrer       String?
-  currentStage   JourneyStage @default(lead_captured)
-  stageEnteredAt DateTime     @default(now())
-  firstSeenAt    DateTime     @default(now())
+  campaignId            String?
+  utmSource             String?
+  utmMedium             String?
+  utmCampaign           String?
+  referrer              String?
+  currentStage          JourneyStage    @default(lead_captured)
+  stageEnteredAt        DateTime        @default(now())
+  firstSeenAt           DateTime        @default(now())
   /// Drives drop-off detection and re-engagement scans.
-  lastActivityAt DateTime     @default(now())
+  lastActivityAt        DateTime        @default(now())
   /// Set when a re-engagement nudge fires, so a scan cannot spam the customer.
-  lastNudgedAt   DateTime?
+  lastNudgedAt          DateTime?
   /// Proven via a website OTP challenge (see OtpToken, purpose "verify_phone").
   /// Set once and checked by every calling job from then on — never re-verified
   /// per call, so a lead's number is only ever validated a single time.
-  phoneVerified       Boolean   @default(false)
-  phoneVerifiedAt     DateTime?
+  phoneVerified         Boolean         @default(false)
+  phoneVerifiedAt       DateTime?
   /// Visitor explicitly opted into an immediate callback after verifying their
   /// phone. lib/immediateCallback.ts owns the retry state machine below:
   /// requested (waiting for callbackNextAttemptAt) -> in_progress (dialled,
@@ -1141,8 +1145,8 @@ model Customer {
   /// Visitor was offered a callback and declined. Recorded so a future
   /// re-engagement campaign can target this group; no automated action yet.
   callbackDeclinedAt    DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
 
   events        JourneyEvent[]
   conversations CallAttempt[]
@@ -1157,9 +1161,9 @@ model Customer {
 /// Lifecycle of one visitor's "call me back" opt-in — see Customer's
 /// callback* fields and lib/immediateCallback.ts.
 enum CallbackStatus {
-  requested   // waiting for callbackNextAttemptAt
+  requested // waiting for callbackNextAttemptAt
   in_progress // dialled, awaiting the call's webhook outcome
-  connected   // answered — done
+  connected // answered — done
   not_answered // exhausted every retry without connecting — done
 }
 
@@ -1228,10 +1232,10 @@ model CallAttempt {
 
   /// Which surface this happened on.
   /// phone_outbound | phone_inbound | website_widget | mobile_app | admin | whatsapp
-  channel   String
+  channel                String
   /// Which agent role handled it (leadCallback, companion,
   /// websiteCompanion, adminNavigator) — null for non-agent conversations.
-  agentRole String?
+  agentRole              String?
   /// Ello's conversation id. For a phone call this is the SAME identifier that
   /// used to be CallAttempt.providerCallId — one provider-side id, one column.
   providerConversationId String? @unique
@@ -1543,34 +1547,34 @@ model PrequalifyingOffer {
 // (AES-256-GCM, see lib/pii.ts). Only the non-identifying verification flags
 // eligible_offers needs are plain columns.
 model PanRecord {
-  id                String    @id @default(uuid())
+  id              String    @id @default(uuid())
   /// HMAC-SHA256 of the normalised PAN — the lookup key.
-  panHash           String    @unique
+  panHash         String    @unique
   /// Always "verified" — see lib/panVerification.ts. A "not found" or a real
   /// Aurix error is never written here at all; those live on User instead
   /// (panVerifyLastStatus etc.) so a retry is always a fresh paid call.
-  status            String
-  verified          Boolean   @default(false)
+  status          String
+  verified        Boolean   @default(false)
   /// Aurix Category, e.g. "Individual".
-  category          String?
-  aadhaarLinked     Boolean?
+  category        String?
+  aadhaarLinked   Boolean?
   /// When Aurix verified the PAN (sent as PanVerificationDTO.VerificationDate).
-  verifiedAt        DateTime?
+  verifiedAt      DateTime?
   /// AES-256-GCM JSON: { pan, prefill: {...}, raw } — see lib/pii.ts.
-  dataEnc           String?
-  keyVersion        Int       @default(1)
+  dataEnc         String?
+  keyVersion      Int       @default(1)
   /// The account whose PartnerCustomerId was used for the paid Aurix call.
-  ownerUserId       String?
+  ownerUserId     String?
   ownerUser       User?     @relation("panRecords", fields: [ownerUserId], references: [id], onDelete: SetNull)
   /// Unused by current writes (nothing here is ever negative-cached) — kept
   /// nullable rather than dropped, in case a future need for it returns.
-  expiresAt         DateTime?
+  expiresAt       DateTime?
   /// Times this PAN was answered from here instead of calling Aurix.
-  cacheHits         Int       @default(0)
+  cacheHits       Int       @default(0)
   /// Last PAID pan_comprehensive call that verified this PAN.
-  lastAurixCallAt   DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  lastAurixCallAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([ownerUserId, lastAurixCallAt])
 }
@@ -1614,11 +1618,11 @@ model ApiLog {
   id           String          @id @default(uuid())
   createdAt    DateTime        @default(now())
   direction    ApiLogDirection
-  source       String          // caller, e.g. "app" or "swiftloan-api"
-  target       String          // callee, e.g. "swiftloan-api" or "aurix"
+  source       String // caller, e.g. "app" or "swiftloan-api"
+  target       String // callee, e.g. "swiftloan-api" or "aurix"
   method       String
   url          String
-  status       Int?            // HTTP status; null if the request errored before a response
+  status       Int? // HTTP status; null if the request errored before a response
   durationMs   Int?
   requestBody  String?         @db.Text
   responseBody String?         @db.Text
@@ -1636,8 +1640,8 @@ model ApiLog {
 // them not to put personal details in it.
 model AccountDeletionFeedback {
   id             String   @id @default(uuid())
-  reasonCode     String   // see lib/accountDeletion.ts DELETION_REASONS
-  details        String?  // max 500 chars
+  reasonCode     String // see lib/accountDeletion.ts DELETION_REASONS
+  details        String? // max 500 chars
   source         String   @default("app") // app | website
   hadApplication Boolean  @default(false)
   hadActiveLoan  Boolean  @default(false)
@@ -1690,30 +1694,30 @@ model LenderNudge {
 /// drop point; a person who moves on gets their old row stopped and a new one for the new point. Phase 1 is log-only.
 /// Also in the DB, migration-only (Prisma can't express a partial index): UNIQUE (userId) WHERE status = 'active'.
 model AppDropoff {
-  id         String    @id @default(uuid())
-  userId     String
-  customerId String?
-  phone      String
-  firstName  String?
+  id          String    @id @default(uuid())
+  userId      String
+  customerId  String?
+  phone       String
+  firstName   String?
   /// pan_verified | application_filled | rejected | offers_not_applied (see lib/dropoffSteps.ts)
-  dropStatus String
+  dropStatus  String
   /// Why the offers lookup found none (rejected only). For the admin; never shown to the customer.
-  reason     String?
+  reason      String?
   /// The visitor's website reference ID, used as /dl?ref=<token>, only for someone who is not in the app yet.
-  token      String?
+  token       String?
   /// active | stopped | completed
-  status     String    @default("active")
+  status      String    @default("active")
   /// progressed | applied | finished | do_not_contact | review_phone
-  stopReason String?
+  stopReason  String?
   /// When they reached dropStatus: the schedule's offsets are counted from here.
-  startAt    DateTime
-  stepsSent  Int       @default(0)
-  lastSentAt DateTime?
-  nextCheckAt DateTime @default(now())
+  startAt     DateTime
+  stepsSent   Int       @default(0)
+  lastSentAt  DateTime?
+  nextCheckAt DateTime  @default(now())
   /// One entry per handled step: { step, channel, label, at, outcome: logged|sent|failed|skipped, reason?, message, withLink }.
-  history    Json      @default("[]")
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  history     Json      @default("[]")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1723,47 +1727,47 @@ model AppDropoff {
 }
 
 model JourneyReminder {
-  id         String    @id @default(uuid())
-  userId     String
-  customerId String?
-  phone      String
+  id          String    @id @default(uuid())
+  userId      String
+  customerId  String?
+  phone       String
   /// Reference ID carried in the app link (/dl?ref=<token>); ties an install back to this visitor.
-  token      String    @unique
-  firstName  String?
+  token       String    @unique
+  firstName   String?
   /// otp_requested | otp_only | pan_done | application_started
-  lastStep   String    @default("otp_only")
+  lastStep    String    @default("otp_only")
   /// True for someone who asked for an OTP on the website but never entered it (a short sequence; the number is unproven).
-  unverified Boolean   @default(false)
+  unverified  Boolean   @default(false)
   /// active | stopped | completed
-  status     String    @default("active")
+  status      String    @default("active")
   /// installed | app_login | application_finished | do_not_contact | returned
-  stopReason String?
+  stopReason  String?
   /// 1 for the first run; a visitor who returns and goes idle again starts the next cycle.
-  cycle      Int       @default(1)
+  cycle       Int       @default(1)
   /// The schedule's offsets are counted from here.
-  startAt    DateTime
+  startAt     DateTime
   /// Last time the website tab pinged us.
-  lastSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
   /// Set once the visitor has been idle long enough that we saved "dropped off at lastStep".
-  droppedAt  DateTime?
+  droppedAt   DateTime?
   /// How many schedule steps have been handled (sent, logged, or skipped).
-  stepsSent  Int       @default(0)
-  lastSentAt DateTime?
+  stepsSent   Int       @default(0)
+  lastSentAt  DateTime?
   /// When this row next needs attention (a step due, or the idle check). The job only picks up rows that are due.
-  nextCheckAt DateTime @default(now())
+  nextCheckAt DateTime  @default(now())
   /// One entry per handled step: { step, channel, at, outcome: logged|sent|failed|skipped, reason? }.
-  history    Json      @default("[]")
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  history     Json      @default("[]")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Also in the DB, migration-only (Prisma can't express a partial index): UNIQUE (userId) WHERE status = 'active' —
+  // "JourneyReminder_one_active_per_user". createReminder() relies on it to stay safe under concurrent pings.
 
   @@index([status, startAt])
   @@index([status, nextCheckAt])
   @@index([userId])
   @@index([phone])
-  // Also in the DB, migration-only (Prisma can't express a partial index): UNIQUE (userId) WHERE status = 'active' —
-  // "JourneyReminder_one_active_per_user". createReminder() relies on it to stay safe under concurrent pings.
 }
 
 // Delivery tracking for outbound WhatsApp (and SMS) messages: one row per message the provider accepted, updated as
@@ -1805,4 +1809,208 @@ model MessageDelivery {
   @@index([referenceId])
   // Vox reports carry WhatsApp's id, kept in gtrid once linked (messageDelivery.ts linkByPhone); every report looks it up.
   @@index([gtrid])
+}
+
+// ───────────────────────── Cost analysis: Meta ads (read-only copy of the ad account) ─────────────────────────
+// Filled only by the sync job (lib/metaAdsSync.ts) from Meta's Marketing API with a read-only (ads_read) token.
+// Every amount is in rupees, with the two decimals Meta reports (spend "19145.40" → 19145.40).
+// Dates are the ad account's own days (its time zone is checked against India time on every sync).
+
+/// The ad account itself, refreshed on every sync.
+model MetaAdAccount {
+  /// Meta's account id without the "act_" prefix.
+  id            String   @id
+  name          String?
+  currency      String?
+  timezoneName  String?
+  accountStatus Int?
+  /// Everything this account has ever spent, as Meta reports it (rupees). Used to check the stored days add up.
+  amountSpent   Decimal? @db.Decimal(14, 2)
+  fetchedAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+/// Campaigns, ad sets and ads: names, status and budgets as Meta shows them now.
+model MetaAdObject {
+  /// Meta's own id of the campaign / ad set / ad.
+  id               String    @id
+  accountId        String
+  /// campaign | adset | ad
+  level            String
+  name             String
+  campaignId       String?
+  adsetId          String?
+  /// What the advertiser set (ACTIVE, PAUSED, ARCHIVED, DELETED).
+  status           String?
+  /// What Meta is really doing (ACTIVE, PAUSED, CAMPAIGN_PAUSED, IN_PROCESS, WITH_ISSUES, DISAPPROVED, …).
+  effectiveStatus  String?
+  objective        String?
+  optimizationGoal String?
+  bidStrategy      String?
+  /// Rupees.
+  dailyBudget      Decimal?  @db.Decimal(14, 2)
+  lifetimeBudget   Decimal?  @db.Decimal(14, 2)
+  startTime        DateTime?
+  stopTime         DateTime?
+  createdTime      DateTime?
+  updatedTime      DateTime?
+  fetchedAt        DateTime  @default(now())
+
+  @@index([accountId, level])
+  @@index([campaignId])
+  @@index([adsetId])
+}
+
+/// One row per ad per day. Every number here can be added up across days and ads (reach cannot: see MetaAdReach).
+model MetaAdDaily {
+  id            String   @id @default(uuid())
+  accountId     String
+  date          DateTime @db.Date
+  campaignId    String
+  campaignName  String?
+  adsetId       String
+  adsetName     String?
+  adId          String
+  adName        String?
+  /// Rupees, as Meta reports it (no GST).
+  spend         Decimal  @db.Decimal(14, 2)
+  impressions   Int      @default(0)
+  clicks        Int      @default(0)
+  linkClicks    Int      @default(0)
+  /// Mobile app installs Meta credits to the ad (its own attribution setting).
+  installs      Int      @default(0)
+  /// "Complete registration" app events Meta credits to the ad (0 until the app reports events to Meta).
+  registrations Int      @default(0)
+  /// Meta's full `actions` list for the day, as sent.
+  actions       Json?
+  fetchedAt     DateTime @default(now())
+
+  @@unique([accountId, adId, date])
+  @@index([date])
+  @@index([campaignId, date])
+}
+
+/// The same numbers split by who saw the ads (age & gender, region, platform & placement, device), per ad set per day.
+model MetaAdBreakdownDaily {
+  id          String   @id @default(uuid())
+  accountId   String
+  date        DateTime @db.Date
+  /// age_gender | region | placement | device
+  kind        String
+  key1        String
+  key2        String   @default("")
+  campaignId  String
+  adsetId     String
+  spend       Decimal  @db.Decimal(14, 2)
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  installs    Int      @default(0)
+  fetchedAt   DateTime @default(now())
+
+  @@unique([accountId, adsetId, date, kind, key1, key2])
+  @@index([kind, date])
+}
+
+/// Reach (unique people) for fixed periods. Reach cannot be added up across days, so Meta is asked for each period.
+model MetaAdReach {
+  id          String   @id @default(uuid())
+  accountId   String
+  /// account | campaign
+  scope       String
+  objectId    String
+  /// today | yesterday | 7d | 30d | all
+  period      String
+  since       DateTime @db.Date
+  until       DateTime @db.Date
+  reach       Int      @default(0)
+  impressions Int      @default(0)
+  frequency   Float?
+  fetchedAt   DateTime @default(now())
+
+  @@unique([scope, objectId, period])
+}
+
+/// One row per sync run: what was pulled, how it ended, and Meta's rate-limit use at the end.
+model MetaSyncRun {
+  id         String    @id @default(uuid())
+  /// regular | restate | backfill
+  kind       String
+  /// running | ok | failed
+  status     String    @default("running")
+  /// manual | job
+  trigger    String    @default("job")
+  since      DateTime? @db.Date
+  until      DateTime? @db.Date
+  rows       Int       @default(0)
+  calls      Int       @default(0)
+  error      String?
+  usage      Json?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([startedAt])
+  @@index([kind, status, startedAt])
+}
+
+/// A WhatsApp campaign an admin builds in the dashboard: one approved template sent to an uploaded list, paced
+/// (`concurrency` messages every `intervalSeconds`). Rules: lib/waCampaign.ts; sender: lib/waCampaignRunner.ts.
+model WaCampaign {
+  id                  String    @id @default(uuid())
+  name                String
+  description         String?
+  templateName        String
+  language            String    @default("en")
+  /// UTILITY | MARKETING | AUTHENTICATION, sent with every message of this campaign (null = the Vox card's default).
+  category            String?
+  /// The template text as recorded when the campaign was made ({{1}}, {{2}}…), for the preview only.
+  templateBody        String?
+  variableCount       Int       @default(0)
+  /// draft | scheduled | running | paused | completed | cancelled
+  status              String    @default("draft")
+  /// Pacing: every `intervalSeconds`, up to `concurrency` messages go out.
+  intervalSeconds     Int       @default(10)
+  concurrency         Int       @default(1)
+  /// Hold sends outside the calling hours (Admin → Timings) and carry on when they open.
+  respectCallingHours Boolean   @default(true)
+  scheduledAt         DateTime?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  /// The earliest moment the next batch may go. Claimed by the runner before it sends, so two servers never send the same batch.
+  nextSendAt          DateTime?
+  /// Why the campaign paused itself (for example several sends failing in a row). Null when an admin paused it.
+  pausedReason        String?
+  fileName            String?
+  totalCount          Int       @default(0)
+  createdBy           String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  recipients WaCampaignRecipient[]
+
+  @@index([status, nextSendAt])
+  @@index([createdAt])
+}
+
+/// One person on a campaign's list. A number appears once per campaign.
+model WaCampaignRecipient {
+  id          String     @id @default(uuid())
+  campaignId  String
+  campaign    WaCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  /// The row of the uploaded sheet (2 = first row under the heading), which is also the sending order.
+  rowNumber   Int
+  /// Digits with the country code, no plus sign (919876543210).
+  phone       String
+  name        String?
+  /// The values for {{1}}, {{2}}… in order.
+  variables   Json       @default("[]")
+  /// pending | sending | sent | failed | skipped
+  status      String     @default("pending")
+  /// The provider's message id (MessageDelivery.providerRef), to follow delivery.
+  messageId   String?
+  error       String?
+  attemptedAt DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@unique([campaignId, phone])
+  @@index([campaignId, status, rowNumber])
 }
