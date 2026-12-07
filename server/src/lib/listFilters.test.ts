@@ -207,35 +207,6 @@ describe('buildRevasureWhere', () => {
   });
 });
 
-describe('buildYubiWhere', () => {
-  it('is always Yubi-only and genuine applicants only', () => {
-    expect(f.buildYubiWhere({})).toEqual({ provider: 'ympl', appliedAt: { not: null } });
-    expect(f.buildYubiWhere({ applied: '1' })).toEqual({ provider: 'ympl', appliedAt: { not: null } });
-  });
-
-  it('cannot be relaxed to show pre-warm (Aurix-application) rows via applied=0', () => {
-    // The pre-warm rows are dormant Aurix applications, not Yubi leads, so the
-    // escape hatch is gone: the guard holds whatever `applied` is passed.
-    expect(f.buildYubiWhere({ applied: '0' })).toEqual({ provider: 'ympl', appliedAt: { not: null } });
-    expect(f.buildYubiWhere({ applied: 'false' })).toEqual({ provider: 'ympl', appliedAt: { not: null } });
-  });
-
-  it('filters status on lastStatus', () => {
-    expect(f.buildYubiWhere({ status: 'REJECTED' }).lastStatus).toBe('REJECTED');
-  });
-
-  it('combines the applied rule with the date range on appliedAt', () => {
-    expect(f.buildYubiWhere({ from: '2026-10-01T00:00:00.000Z' }).appliedAt)
-      .toEqual({ not: null, gte: new Date('2026-10-01T00:00:00.000Z') });
-  });
-
-  it('searches by the customers the caller resolved, and matches nobody when none did', () => {
-    expect(f.buildYubiWhere({ search: 'asha' }, ['u9']).userId).toEqual({ in: ['u9'] });
-    expect(f.buildYubiWhere({ search: 'asha' }, []).userId).toEqual({ in: [] });
-    expect(f.buildYubiWhere({ search: 'asha' }).userId).toEqual({ in: [] });
-  });
-});
-
 describe('buildCustomerExportWhere', () => {
   it('accepts every funnel stage plus rejected and lost', () => {
     for (const stage of ['lead_captured', 'kyc_started', 'disbursed', 'rejected', 'lost']) {
@@ -354,7 +325,7 @@ describe('pickFilters', () => {
   it('keeps only the keys a list understands and drops blanks', () => {
     expect(f.pickFilters('loans', { status: 'approved', search: ' ', lenderResult: 'rejected', applied: '1', evil: 'x' }))
       .toEqual({ status: 'approved', lenderResult: 'rejected' });
-    expect(f.pickFilters('yubi', { applied: '0', lenderResult: 'rejected' })).toEqual({ applied: '0' });
+    expect(f.pickFilters('yubi', { opened: '0', applied: '0', lenderResult: 'rejected' })).toEqual({ opened: '0' });
     expect(f.pickFilters('revasure', { status: 'failed', applied: '0' })).toEqual({ status: 'failed' });
   });
 

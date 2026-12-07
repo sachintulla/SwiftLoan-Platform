@@ -14,12 +14,17 @@ describe('peopleMetrics', () => {
     expect(m.checkedPct).toBe(83.7); // the one share that is out of everyone
   });
 
-  it('"rejected" is only a lender turning an application down: no offers is never added to it', () => {
-    const m = peopleMetrics({ no_offers: 500, lender_rejected: 3 });
-    expect(m.rejected).toBe(3);
+  it('"rejected" = a lender turned an application down, or every lender we asked said no; one "no offers" alone is never added to it', () => {
+    const m = peopleMetrics({ no_offers: 500, lender_rejected: 3, rejected: 40 });
+    expect(m.rejected).toBe(43);
     expect(m.noOffers).toBe(500);
-    expect(METRIC_STATUSES.rejected).toEqual(['lender_rejected']);
+    expect(m.checked).toBe(543);
+    expect(m.gotOffers).toBe(3);
+    expect(METRIC_STATUSES.rejected).toEqual(['lender_rejected', 'rejected']);
     expect(METRIC_STATUSES.noOffers).toEqual(['no_offers']);
+    // "Rejected by every lender" never got an offer and never applied with a lender.
+    expect(METRIC_STATUSES.gotOffers as readonly string[]).not.toContain('rejected');
+    expect(METRIC_STATUSES.appliedLender as readonly string[]).not.toContain('rejected');
   });
 
   it('a tap on Apply is not an application with a lender until the lender confirms it', () => {
@@ -35,7 +40,7 @@ describe('peopleMetrics', () => {
     expect(inside(METRIC_STATUSES.noOffers, METRIC_STATUSES.checked)).toBe(true);
     expect(inside(METRIC_STATUSES.tappedApply, METRIC_STATUSES.gotOffers)).toBe(true);
     expect(inside(METRIC_STATUSES.appliedLender, METRIC_STATUSES.gotOffers)).toBe(true);
-    expect(inside(METRIC_STATUSES.rejected, METRIC_STATUSES.appliedLender)).toBe(true);
+    expect(inside(METRIC_STATUSES.rejected, METRIC_STATUSES.checked)).toBe(true);
     // Nobody is both "no offers" and "got offers", or both "tapped Apply" and "applied with a lender".
     expect(METRIC_STATUSES.noOffers.some((k) => (METRIC_STATUSES.gotOffers as readonly string[]).includes(k))).toBe(false);
     expect(METRIC_STATUSES.tappedApply.some((k) => (METRIC_STATUSES.appliedLender as readonly string[]).includes(k))).toBe(false);

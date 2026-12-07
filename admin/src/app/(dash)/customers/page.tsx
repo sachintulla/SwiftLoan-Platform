@@ -7,14 +7,18 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
 import { swrFetcher, downloadFile, getAdmin } from '@/lib/api';
-import { Card, StatCard, Select, StatusBadge, SearchBox, FilterChips, Pagination, TableSkeleton } from '@/components/ui';
+import { Card, StatCard, Select, StatusBadge, SearchBox, Pagination, TableSkeleton } from '@/components/ui';
 import { dateTimeStr, timeAgo, num, inr } from '@/lib/format';
 import { stageLabel, stalledLabel } from '@/components/journey';
 import { PERIODS, computeRange } from '@/lib/period';
 import {
   parseCustomerFilters, serialiseCustomerFilters, hasCustomerFilters, customerListQuery, customerExportQuery, customerFilterParams,
-  stalledOptionsFor, canExport, type CustomerFilters,
+  stalledOptionsFor, canExport, type CustomerFilters, type CustomerPeriod,
 } from '@/lib/customerFilters';
+import DateRangeFilter from '@/components/dateRange/DateRangeFilter';
+
+// The quick choices of the date filter: the page's own period keys. 'custom' is the calendar itself.
+const QUICK_PERIODS = PERIODS.filter((p) => p.key !== 'custom');
 
 const SOURCES = [
   { key: '', label: 'All sources' }, { key: 'website', label: 'Website' },
@@ -149,8 +153,8 @@ function Customers() {
               foot={`${num(cards.noOffers)} of ${num(cards.checked)} who checked`} />
             <StatCard label="Applied with a lender" value={`${cards.appliedLenderPct}%`} icon="➜" tone="teal"
               foot={`${num(cards.appliedLender)} confirmed by the lender · ${num(cards.tappedApply)} only tapped Apply`} />
-            <StatCard label="Rejected by a lender" value={num(cards.rejected)} icon="✕" tone="red"
-              foot={`Of ${num(cards.appliedLender)} who applied with a lender`} />
+            <StatCard label="Rejected" value={num(cards.rejected)} icon="✕" tone="red"
+              foot={`Of ${num(cards.checked)} who checked · no lender accepted them`} />
           </>
         )}
       </div></div>
@@ -160,17 +164,13 @@ function Customers() {
         {/* Joined date-range filter */}
         <div style={{ marginBottom: 12 }}>
           <div className="muted" style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Joined</div>
-          <FilterChips options={PERIODS} value={period} onChange={(v) => change({ period: v })} />
-          {period === 'custom' && (
-            <div className="row wrap" style={{ gap: 12, marginTop: 10, alignItems: 'center' }}>
-              <label className="muted" style={{ fontSize: 13 }}>From&nbsp;
-                <input type="date" value={cFrom} max={cTo || undefined} onChange={(e) => change({ from: e.target.value })} className="input" />
-              </label>
-              <label className="muted" style={{ fontSize: 13 }}>To&nbsp;
-                <input type="date" value={cTo} min={cFrom || undefined} onChange={(e) => change({ to: e.target.value })} className="input" />
-              </label>
-            </div>
-          )}
+          <DateRangeFilter
+            value={{ preset: period, from: cFrom, to: cTo }}
+            presets={QUICK_PERIODS}
+            defaultPreset="all"
+            ariaLabel="Joined dates"
+            onChange={(v) => change({ period: v.preset as CustomerPeriod, from: v.from, to: v.to })}
+          />
         </div>
 
         {/* one toolbar: search first (what people reach for), then the

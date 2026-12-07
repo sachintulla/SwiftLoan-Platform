@@ -37,7 +37,7 @@ export default function OverviewPage() {
             <StatCard label="Total applications" value={num(o.stats.totalApplications)} icon="▤" tone="blue" foot={`${num(o.stats.people.checked)} people`} />
             <StatCard label="Amount requested" value={inrCompact(o.stats.requestedAmountPeople)} icon="₹" tone="blue" foot="Latest request per person" />
             <StatCard label="Got offers" value={`${o.stats.people.gotOffersPct}%`} icon="★" tone="green" foot={`${num(o.stats.people.gotOffers)} of ${num(o.stats.people.checked)} checked`} />
-            <StatCard label="Rejected by a lender" value={num(o.stats.people.rejected)} icon="✕" tone="red" foot={`Of ${num(o.stats.people.appliedLender)} who applied`} />
+            <StatCard label="Rejected" value={num(o.stats.people.rejected)} icon="✕" tone="red" foot={`Of ${num(o.stats.people.checked)} checked · no lender accepted them`} />
             {/* Last card (owner, 2026-12-02). Lenders reached through Yubi report a disbursal but not its amount; the Aurix lenders report neither yet.
                 So the card counts LOANS, and shows rupees only when a lender gave an amount. */}
             <StatCard label="Loans disbursed" value={num(o.stats.people.disbursed)} icon="✓" tone="green"

@@ -11,8 +11,10 @@ import RevasureMisUpload from '@/components/RevasureMisUpload';
 import { num } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 import { buildListQuery, dayBoundIso, dateRangeProblem } from '@/lib/lists';
+import DateRangeFilter, { type DatePreset, type DateRangeValue } from '@/components/dateRange/DateRangeFilter';
+import { CUSTOM, istToday, presetRange } from '@/lib/dateRange';
 import {
-  AURIX_CHIPS, REVASURE_CHIPS, AurixRowView, YubiRowView, RevasureRowView, yubiChipLabel,
+  AURIX_CHIPS, REVASURE_CHIPS, YUBI_OPENED, AurixRowView, YubiRowView, RevasureRowView, yubiChipLabel,
   type LenderKey, type ChipDef, type Summary, type AurixRow, type YubiRow, type RevasureRow,
 } from './lenders';
 
@@ -24,13 +26,28 @@ const SETUP: Record<LenderKey, { endpoint: string; kind: 'loans' | 'yubi' | 'rev
   revasure: { endpoint: '/api/admin/revasure', kind: 'revasure', search: 'Search name, mobile or Revasure lead ID', noun: 'leads', lenderHead: 'Loan status (from sheet)', everything: true },
 };
 
+// Dates: one button. A quick choice becomes the same From / To days the two date boxes used to hold.
+const DATE_PRESETS: DatePreset[] = [
+  { key: 'all', label: 'All time' },
+  { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: '7d', label: 'Last 7 days' },
+  { key: '30d', label: 'Last 30 days' },
+];
+const ALL_TIME: DateRangeValue = { preset: 'all', from: '', to: '' };
+
 export default function LenderList({ lender }: { lender: LenderKey }) {
   const setup = SETUP[lender];
   const router = useRouter();
   const [status, setStatus] = useState('');
+  // Yubi only: everyone / opened Yubi's pages / sent in the background.
+  const [opened, setOpened] = useState<'' | '1' | '0'>('');
   const [search, setSearch] = useState('');
-  const [fromDay, setFromDay] = useState('');
-  const [toDay, setToDay] = useState('');
+  const [dates, setDates] = useState<DateRangeValue>(ALL_TIME);
+  // India days (YYYY-MM-DD); both empty = all time.
+  const picked = dates.preset === CUSTOM ? dates : presetRange(dates.preset, istToday());
+  const fromDay = picked?.from ?? '';
+  const toDay = picked?.to ?? '';
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [showUpload, setShowUpload] = useState(false);
@@ -48,8 +65,9 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
     const to = dayBoundIso(toDay, 'end');
     if (from) f.from = from;
     if (to) f.to = to;
+    if (lender === 'yubi' && opened) f.opened = opened;
     return f;
-  }, [debounced, fromDay, toDay]);
+  }, [debounced, fromDay, toDay, lender, opened]);
   const filters = useMemo<Record<string, string>>(() => {
     const f = { ...base };
     if (status) f.status = status;
@@ -72,8 +90,8 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
   ];
   const countOf = (key: string) => (key ? summary?.counts[key] ?? 0 : summary?.total ?? 0);
 
-  const filtered = Boolean(status || search.trim() || fromDay || toDay);
-  const reset = () => { setStatus(''); setSearch(''); setFromDay(''); setToDay(''); setPage(1); setOpen(null); };
+  const filtered = Boolean(status || opened || search.trim() || fromDay || toDay);
+  const reset = () => { setStatus(''); setOpened(''); setSearch(''); setDates(ALL_TIME); setPage(1); setOpen(null); };
   const set = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); setOpen(null); };
   const canUpload = role === 'super_admin' || role === 'admin';
 
@@ -84,8 +102,16 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
         <div className="ap-bar">
           <input type="search" className="input ap-search" value={search} placeholder={setup.search} aria-label={setup.search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); setOpen(null); }} />
-          <input type="date" className="input ap-dateinput" value={fromDay} max={toDay || undefined} aria-label="From" title="From" onChange={(e) => set(setFromDay)(e.target.value)} />
-          <input type="date" className="input ap-dateinput" value={toDay} min={fromDay || undefined} aria-label="To" title="To" onChange={(e) => set(setToDay)(e.target.value)} />
+          <DateRangeFilter value={dates} onChange={set(setDates)} presets={DATE_PRESETS} defaultPreset="all" />
+          {/* Status: one drop-down for every lender, each choice with its count. A status nobody is in is left out
+              (unless it is the one picked). */}
+          <select className="input ap-status" value={status} aria-label="Filter by status" onChange={(e) => set(setStatus)(e.target.value)}>
+            {chips.filter((c) => !c.key || c.key === status || !summary || countOf(c.key) > 0).map((c) => (
+              <option key={c.key || 'all'} value={c.key}>
+                {c.key ? c.label : 'All statuses'}{summary ? ` (${num(countOf(c.key))})` : ''}
+              </option>
+            ))}
+          </select>
           {filtered && <button type="button" className="adm-link-btn" onClick={reset}>Clear</button>}
           <div className="ap-actions">
             {lender === 'revasure' && canUpload && (
@@ -98,21 +124,29 @@ export default function LenderList({ lender }: { lender: LenderKey }) {
         </div>
         {rangeProblem && <p className="adm-fieldmsg" role="alert">{rangeProblem}</p>}
 
-        <div className="ap-chips" role="group" aria-label="Filter by status">
-          {/* A status nobody is in is left out (unless it is the one picked). */}
-          {chips.filter((c) => !c.key || c.key === status || !summary || countOf(c.key) > 0).map((c) => (
-            <button key={c.key || 'all'} type="button" className={`ap-chip${status === c.key ? ' on' : ''}`} aria-pressed={status === c.key} onClick={() => set(setStatus)(c.key)}>
-              {c.label} <b>{summary ? num(countOf(c.key)) : '…'}</b>
-            </button>
-          ))}
-        </div>
-
+        {/* Yubi only: how the person reached Yubi. A joined three-part switch, so it does not read as more status chips. */}
+        {lender === 'yubi' && (
+          <div className="ap-seg-row">
+            <span className="ap-chips-label">Reached Yubi</span>
+            <div className="ap-seg" role="group" aria-label="How they reached Yubi">
+              {YUBI_OPENED.map((o) => {
+                const n = !summary ? null : o.key === '1' ? summary.opened : o.key === '0' ? summary.background : summary.everyone;
+                return (
+                  <button key={o.key || 'all'} type="button" className={`ap-seg-btn${opened === o.key ? ' on' : ''}`} aria-pressed={opened === o.key}
+                    onClick={() => { setOpened(o.key); setStatus(''); setPage(1); }}>
+                    {o.label}<span className="ap-seg-n">{n == null ? '…' : num(n)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {error ? (
           <ListError what={setup.noun} error={error} onRetry={() => mutate()} />
         ) : isLoading && !data ? (
           <div aria-busy="true"><TableSkeleton rows={8} cols={5} /></div>
         ) : rows.length === 0 ? (
-          <ListEmpty filtered={filtered} filteredText={`No ${setup.noun} match these filters.`} noneTitle={`No ${setup.noun} yet.`} noneBody="They appear here as customers apply." onClear={reset} />
+          <ListEmpty filtered={filtered} filteredText={`No ${setup.noun} match these filters.`} noneTitle={`No ${setup.noun} yet.`} noneBody={lender === 'yubi' ? 'Everyone sent to Yubi appears here.' : 'They appear here as customers apply.'} onClear={reset} />
         ) : (
           <div className="table-wrap">
             <table className="data adm-table ap-table">

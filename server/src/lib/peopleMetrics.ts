@@ -9,10 +9,12 @@
  *   2. The words mean one thing everywhere:
  *        Checked eligibility   asked for offers (sent an application). Never called "applied".
  *        Got offers            at least one lender made an offer.
- *        No offers             the eligibility check found none. Never called "rejected".
+ *        No offers             the eligibility check found none, and Yubi has not said no (yet).
  *        Tapped Apply          opened a lender's page; the lender has not confirmed an application.
  *        Applied with a lender the lender confirmed the application (it is under review or further).
- *        Rejected              a lender turned down an application the customer made. Nothing else.
+ *        Rejected              a lender turned down an application the customer made, OR every lender we asked said
+ *                              no (owner, 2026-12-07: Aurix found no offers and Yubi did not accept the person either).
+ *                              One lender's "no" alone is still "No offers", never "rejected".
  *        Approved / Disbursed  a lender said yes / paid the loan out. Lenders reached through Yubi count too
  *                              (Yubi reports decisions; the Aurix lenders do not yet): lib/yubiStatus.ts.
  *   3. Every percentage is out of the people who checked eligibility (`checked`), except `checkedPct`, which is out
@@ -22,12 +24,12 @@ import type { CustomerStatusKey } from './customerStatus.js';
 
 /** Which statuses each word covers. The single source: no page keeps its own list. */
 export const METRIC_STATUSES = {
-  checked: ['checking_offers', 'no_offers', 'offers_failed', 'offers_ready', 'applied', 'lender_failed', 'under_review', 'approved', 'lender_rejected', 'disbursed'],
+  checked: ['checking_offers', 'no_offers', 'rejected', 'offers_failed', 'offers_ready', 'applied', 'lender_failed', 'under_review', 'approved', 'lender_rejected', 'disbursed'],
   gotOffers: ['offers_ready', 'applied', 'lender_failed', 'under_review', 'approved', 'lender_rejected', 'disbursed'],
   noOffers: ['no_offers'],
   tappedApply: ['applied', 'lender_failed'],
   appliedLender: ['under_review', 'approved', 'lender_rejected', 'disbursed'],
-  rejected: ['lender_rejected'],
+  rejected: ['lender_rejected', 'rejected'],
   approved: ['approved'],
   disbursed: ['disbursed'],
 } as const satisfies Record<string, readonly CustomerStatusKey[]>;
@@ -41,7 +43,7 @@ export const METRIC_LABELS: Record<MetricKey, string> = {
   noOffers: 'No offers',
   tappedApply: 'Tapped Apply, not confirmed',
   appliedLender: 'Applied with a lender',
-  rejected: 'Rejected by a lender',
+  rejected: 'Rejected',
   approved: 'Approved by a lender',
   disbursed: 'Disbursed',
 };

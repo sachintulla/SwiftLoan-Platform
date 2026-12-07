@@ -134,3 +134,38 @@ describe('a lender reached through Yubi decides the status too', () => {
     expect(s).toMatchObject({ key: 'disbursed', detail: 'Yubi +1 more' });
   });
 });
+
+describe('Yubi is a lender like the others: the best answer wins (owner, 2026-12-07)', () => {
+  const noOffers = app('rejected', 'not_eligible');
+
+  it('Aurix found nothing and Yubi also said no = Rejected', () => {
+    const s = status({ account: account({ panOnFile: true, application: noOffers, yubi: 'no_offers' }) });
+    expect(s.key).toBe('rejected');
+    expect(s.label).toBe('Rejected');
+    expect(s.detail).toContain('Yubi');
+  });
+
+  it('Aurix found nothing and Yubi only took the lead, or has not answered = still No offers found', () => {
+    expect(status({ account: account({ application: noOffers, yubi: 'lead' }) }).key).toBe('no_offers');
+    expect(status({ account: account({ application: noOffers, yubi: null }) }).key).toBe('no_offers');
+    expect(status({ account: account({ application: noOffers }) }).key).toBe('no_offers');
+  });
+
+  it('Aurix found nothing and Yubi made an offer = offers ready', () => {
+    const s = status({ account: account({ application: noOffers, yubi: 'offer' }) });
+    expect(s.key).toBe('offers_ready');
+    expect(s.detail).toBe('Yubi offer');
+  });
+
+  it('a Yubi "no" never hides Aurix offers, a failed check or an unfinished form', () => {
+    expect(status({ account: account({ application: app('offers_ready', null, 3), yubi: 'no_offers' }) }).key).toBe('offers_ready');
+    expect(status({ account: account({ application: app('failed', 'technical'), yubi: 'no_offers' }) }).key).toBe('offers_failed');
+    expect(status({ account: account({ panOnFile: true, yubi: 'no_offers' }) }).key).toBe('pan_verified');
+  });
+
+  it('a lender application still beats everything read from the offers check', () => {
+    const s = status({ account: account({ application: noOffers, yubi: 'no_offers', lenderApplications: [{ status: 'disbursed', lenderName: 'Yubi' }] }) });
+    expect(s.key).toBe('disbursed');
+  });
+});
+

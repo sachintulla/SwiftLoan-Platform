@@ -16,7 +16,7 @@ import { DS, LENDER_COLOR } from '@/lib/palette';
 
 const LENDERS: { key: LenderKey; name: string; what: string; dot: string }[] = [
   { key: 'aurix', name: 'Aurix', what: 'Offers check', dot: LENDER_COLOR.aurix },
-  { key: 'yubi', name: 'Yubi', what: 'Went to Yubi', dot: LENDER_COLOR.yubi },
+  { key: 'yubi', name: 'Yubi', what: 'Everyone sent to Yubi', dot: LENDER_COLOR.yubi },
   { key: 'revasure', name: 'Revasure', what: 'Lead sharing', dot: LENDER_COLOR.revasure },
 ];
 
@@ -43,10 +43,11 @@ function cardParts(key: LenderKey, s: Summary) {
     const won = pick((k) => /APPROV|SANCTION|SIGN|DISBURS/.test(k));
     const offer = pick((k) => /OFFER_GENERATED/.test(k));
     const waiting = c('waiting');
-    const started = s.total - rejected - offer - won - waiting;
+    const lead = pick((k) => /NEW_LEAD/.test(k));
+    const started = s.total - rejected - offer - won - waiting - lead;
     return {
-      bar: [{ n: won, color: 'var(--green, var(--teal))' }, { n: started, color: 'var(--teal)' }, { n: offer, color: 'var(--blue)' }, { n: waiting, color: 'var(--amber)' }, { n: rejected, color: DS.errorSoft }],
-      foot: [[won, 'approved or disbursed'], [started, 'in progress'], [rejected, 'no offers / rejected']] as [number, string][],
+      bar: [{ n: won, color: 'var(--green, var(--teal))' }, { n: started, color: 'var(--teal)' }, { n: offer, color: 'var(--blue)' }, { n: waiting + lead, color: 'var(--amber)' }, { n: rejected, color: DS.errorSoft }],
+      foot: [[won, 'approved or disbursed'], [started + offer, 'offer or in progress'], [rejected, 'no offers / rejected'], [s.opened ?? 0, 'opened Yubi']] as [number, string][],
     };
   }
   const notEligible = sum(['ineligible', 'low_income', 'duplicate']);
