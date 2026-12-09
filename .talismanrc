@@ -1,4 +1,36 @@
 fileignoreconfig:
+- filename: CLAUDE.md
+  checksum: 486ef0ad8f80b2cb43ee997c035a3439aa90354378702e7f453ce7730e2d68af
+- filename: admin/src/app/(dash)/analytics/analytics.css
+  checksum: d5069ede07de54a66c94197702b33add2a1f5b29fb6d6662ca610d3a51d3f9fb
+- filename: admin/src/app/(dash)/analytics/page.tsx
+  checksum: e39e9d474a6c776ddf5c34fcd542082ca6b25e5b1ea78ef83af4ea7e1f622a11
+- filename: admin/src/app/(dash)/costs/meta/page.tsx
+  checksum: 5630b5134f7839ffea2fac684e1f603daa04e0efa5fd451d1dcb8a23ef265bd9
+- filename: admin/src/app/(dash)/loans/page.tsx
+  checksum: d95fba773b7204815b49a88f74d0f4432484301506e68f43438ca04d652ddfd0
+- filename: admin/src/components/OutcomePie.tsx
+  checksum: b5b4cda8eb64e0a0d2084a46757c3c97fc18a3e1748be09bbf6a29610c89540e
+- filename: admin/src/components/costs/MetaFlow.tsx
+  checksum: 7628ecc32ef7367535b0d757c5d1399098989637eb4296e1cdec8d7da8605152
+- filename: admin/src/components/costs/metaCosts.css
+  checksum: 9032c58e61380901e87b921e3a16bb9f7122cd8b7e5423064974272b92d01a19
+- filename: admin/src/lib/metaCosts.ts
+  checksum: 731b562f5477c90957b4f56cfcfbf344270bb56a2ed780f93ce4758db95fb605
+- filename: server/src/lib/dashboardGraphs.ts
+  checksum: 9c70c626bbd4f1df9e55dfe9ce410ee473a11e6ca8f3a774e644a8cc771d2e2d
+- filename: server/src/lib/leadQuality.test.ts
+  checksum: 78aca07087176d140baab24d4618bb00035f6987ecaefd1e82f4f239206d380c
+- filename: server/src/lib/leadQuality.ts
+  checksum: 131b0e6c18918166a42586b8577c83fd652b674b05693df3ed4157a512a808ea
+- filename: server/src/lib/metaAds.test.ts
+  checksum: 02c6471f6f949bfb40084ba906bf5786b500ea8288962f07a6ac0612cf26b7c3
+- filename: server/src/lib/metaAds.ts
+  checksum: 9d7d8e80b25f468b76b1d5831217d8d56a80f28f37d414dcd4f5b944fe0e2967
+- filename: server/src/lib/peopleMetrics.test.ts
+  checksum: 45cc2d31435b0615d602d292c57d39f5bb3e3ea5c18c5699974bcba244ab7464
+- filename: server/src/lib/peopleMetrics.ts
+  checksum: ae997af3d8c95e19c2b93bf15e997990a09d2a3d3878ae0565b518fcb8b9f30f
 - filename: admin/src/components/dateRange/DateRangeFilter.tsx
   checksum: d060fc6f467e111131cbd7ee8b11f3a01b87c5bc21d1b0f6a7dcfd9066481655
 - filename: admin/src/lib/dateRange.ts
@@ -29,12 +61,8 @@ fileignoreconfig:
   checksum: 807e8d906d10c0ee17bc5334c419b03f2c5cf2253d322fa747a87ebdf7809d03
 - filename: server/src/lib/waCampaign.test.ts
   checksum: 5d0b7ed6c38e21a4943f4a97013a961eaf486f962eb740184d057606aaf29c9d
-- filename: server/src/lib/metaAds.ts
-  checksum: f778b11bf1c1fc10d1d45b5b51a9f9a0183852f68e769470894fafd744ff7d36
 - filename: admin/src/components/costs/MetaAdsStrip.tsx
   checksum: 4233e2c7c332d2ed3b6e391a0cd85623765a8e73287a3a02a8da766bcfe0b6fa
-- filename: admin/src/lib/metaCosts.ts
-  checksum: c4764631ba0b4efe342aa469ea858ab1bfb12fb20ae49c3fa04813695fdc2519
 - filename: server/scripts/journey/meta-costs-check.mts
   checksum: 2f2fb651178c3af7832b002efdd397bdd67001f4b879b15a6f59b23070da5045
 - filename: server/src/lib/waCampaign.ts
@@ -43,12 +71,8 @@ fileignoreconfig:
   checksum: 15bb956b90ef68cf75397e00ab35a7fb2789d7c335cc075e504dab1fa48a78d4
 - filename: server/src/lib/metaAdsRead.ts
   checksum: 560f349c848df57f7a352314275ecd4a67863d7a2c1d06b040cfe5e2a1a6008b
-- filename: admin/src/app/(dash)/costs/meta/page.tsx
-  checksum: 8aed67bf963a0cc4dd02ee620e3857e776d8c81d7993beb1279158b470cc9555
 - filename: server/src/modules/adminCampaigns.routes.ts
   checksum: 34dbe02a6d708bbc0f272d13b95b37b50e10dd60e9a47fcbb246aaee2d13dd09
-- filename: server/src/lib/metaAds.test.ts
-  checksum: 568eee8d0d4b67a22676d87aaddc2be61145adc61e9a7493a6aa234d1694ce92
 - filename: admin/src/components/costs/MetaCampaigns.tsx
   checksum: c2f0059afe350d6aca6bfe41dcba0a1a008b597a5d582f3979e33ba29c4f2800
 - filename: admin/src/components/costs/CostTabs.tsx
@@ -127,8 +151,6 @@ fileignoreconfig:
   checksum: 015390ea6161a0f193991cd09995c6b9b6c0540df27fda22c81f5cd5d7359a1d
 - filename: admin/src/app/globals.css
   checksum: 2c0505c26755627f2f14f815da64347cf5386935c3aa8218f5139830aefad53e
-- filename: admin/src/app/(dash)/loans/page.tsx
-  checksum: 5fcf66b97ba57939a7dc67475db654f26dc8b83efd5237fc3b2b58be2da6c0bf
 - filename: server/prisma/seed.ws4.ts
   checksum: 54f37f2b87ebe5ec9c610a533b1f0e05b50401fdfec918d6f41b1aa7b08f5306
 - filename: admin/src/app/(dash)/onboarding/\[userId\]/page.tsx
@@ -153,8 +175,6 @@ fileignoreconfig:
   checksum: 5ed06c5802ad4a6edc951cbbf8be95edf8959897651e2d90e02a7fdc08cf0753
 - filename: admin/src/components/AppBuilds.tsx
   checksum: 81d18dbb59e20fc65f8c672b43d53caf46b99fb04e88c34c1c6f70ee2f519a49
-- filename: admin/src/app/(dash)/analytics/page.tsx
-  checksum: d73d654387740d3aacd2ed22180b99c7cf12505c9cf9de43df1f56ea9c191a15
 - filename: admin/src/components/Shell.tsx
   checksum: 82714a1d841deb5acef492be26889a7b7169c390b9031666f3f0bbc122119b50
 - filename: website/js/core.js
@@ -239,8 +259,6 @@ fileignoreconfig:
   checksum: 026dddc2d8118d15c75d48c27dfdb805f73d4ae9a424afe910d4e49889c3fabb
 - filename: admin/src/components/alerts/AlertsTable.tsx
   checksum: af0ec95eb02e4c7ed57d37227dbd9b04807bf4ec7fbce8823348dc9d9809e066
-- filename: CLAUDE.md
-  checksum: 115a672d9c4e815861b8418c2d9ed0608a1bfea9754b0ceabdd49c7e35cb1064
 - filename: server/src/modules/adminAlerts.routes.ts
   checksum: cb1ca6f0fd427f23991aa80401e524933975b9c551d179c2af1f2b1c6793f1fc
 - filename: server/src/lib/customerStatus.ts
@@ -361,14 +379,10 @@ fileignoreconfig:
   checksum: b2bbc64026ddf9dfe79d9b3acf36acc3328a085316a8e8e3982d8ff705f78b40
 - filename: src/components/PrequalifiedOffers.tsx
   checksum: bfb88bab352b5123f456574b7e97648ad002a39a41314d17f706465ed7e41995
-- filename: server/src/lib/dashboardGraphs.ts
-  checksum: 1b4495b54a0b9346aca489ac19391f7e985ade6b944fa42d48e296927bf1058e
 - filename: admin/src/components/DashboardTables.tsx
   checksum: f8c04ff48c803137c78827746cc5691eb75fd77abb09d7af31e0bb3ca7bec8c8
 - filename: admin/src/components/LenderBars.tsx
   checksum: 0a79ba42ab272d78f2f22e2e4f11f8b5370c94757d74ff3cb1633803928df35f
-- filename: admin/src/components/OutcomePie.tsx
-  checksum: 8e089ed0a10382d91b26e96af497a8d1b8a4e104e35af56592a3b35c9e5ea6b0
 - filename: server/src/lib/messageDelivery.ts
   checksum: 35e42d943558ef70ddb5642b354c9abfa758ca9ec7cb2ebb04cdd6fea4f06caf
 - filename: server/src/lib/messageStatus.test.ts
@@ -397,12 +411,8 @@ fileignoreconfig:
   checksum: d381a43520b1bedb5fb3734a64648edb1644dba583c6a49a64a62693e5444ef2
 - filename: src/screens/basic.tsx
   checksum: 2b651341c8890bb4bb2349147278522f8340a82fd927dd2149bd9077fe92c487
-- filename: server/src/lib/peopleMetrics.test.ts
-  checksum: 504d051022713a2d7747d7409afb8d8cf3423215a564535671a8d3922e391a2c
 - filename: server/src/lib/offersNoticeSend.test.ts
   checksum: 978bc6894bb8f532e8866d2b6d8a02e0dc2076216fa5ab16beaf8ae65d11f325
-- filename: server/src/lib/peopleMetrics.ts
-  checksum: 204cb706b3570678861b60d5a28b8994d0120801af798ec671d2f64b583fe4ec
 - filename: prompts/ello-ruby-inbound-outbound-prompt.md
   checksum: 56151b69de30f7d437c711008092792351bc11a78c632706aa63c67c63311c00
 - filename: server/src/lib/slackSnapshotFormat.test.ts

@@ -121,3 +121,81 @@
 .adm-mc-two-nums b { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .adm-mc-two-nums small { font-size: 12px; color: var(--text-dim); line-height: 1.4; }
 .adm-mc-two > p { margin: 0; font-size: 13px; line-height: 1.5; }
+
+/* Meta ads page, rebuilt 2026-12-09: clear sections, Meta's numbers only. Prefix mt-. */
+.mt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.mt-sec { display: grid; gap: 10px; }
+.mt-sec-head { display: flex; align-items: center; justify-content: space-between; }
+.mt-sec-head h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); }
+.mt-tiles { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 760px) { .mt-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 760px) { .mt-tiles.mt-tiles-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 1150px) { .mt-tiles.mt-tiles-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.mt-sec-note { font-size: 12px; color: var(--text-faint); }
+.mt-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; display: grid; gap: 2px; min-width: 0; }
+.mt-tile.dark { background: var(--brand-ink); color: #fff; border-color: transparent; }
+.mt-tile-label { font-size: 12.5px; font-weight: 600; opacity: .75; }
+.mt-tile-value { font-family: var(--font-display); font-size: 24px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mt-tile-foot { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+.mt-flow { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (min-width: 900px) { .mt-flow { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+.mt-step { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 12px 10px; display: grid; gap: 2px; min-width: 0; }
+.mt-step.is-key { border-color: var(--brand); background: var(--teal-bg); }
+.mt-step-label { font-size: 12px; font-weight: 600; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-step-value { font-family: var(--font-display); font-size: 20px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.mt-step.is-key .mt-step-value { color: var(--brand-ink); }
+.mt-step-foot { font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.mt-arrow { position: absolute; left: -10px; top: 50%; transform: translate(-50%, -50%); color: var(--text-faint); font-size: 16px; display: none; }
+@container (min-width: 900px) { .mt-arrow { display: block; left: -5px; } }
+.mt-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mt-chips span { font-size: 12.5px; color: var(--text-dim); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; }
+.mt-chips b { color: var(--text); margin-left: 4px; }
+@container (min-width: 760px) { .mt-tiles-8 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 1100px) { .mt-tiles-8 { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.mt-tiles-8 .mt-tile-value { font-size: 20px; }
+
+/* From ad to Apply (components/costs/MetaFlow.tsx): ALWAYS one line, scaled to fit; scrolls sideways only when very narrow. Prefix mf-. */
+.mf { display: grid; overflow-x: auto; container-type: inline-size; }
+.mf-row { list-style: none; margin: 0; padding: 2px 0 6px; display: grid; gap: 0; min-width: 760px; }
+.mf-cell { display: flex; align-items: stretch; min-width: 0; }
+.mf-arrow { display: flex; flex: none; width: clamp(24px, 3.2cqi, 40px); align-self: center; justify-content: center; }
+.mf-chev { margin: 0 -2px; width: clamp(8px, 1cqi, 12px); animation: mf-chev 1.5s ease-in-out infinite; }
+.mf-chev-0 { color: #9fdedd; animation-delay: 0s; }
+.mf-chev-1 { color: var(--brand); animation-delay: .2s; }
+.mf-chev-2 { color: var(--brand-ink); animation-delay: .4s; }
+@keyframes mf-chev { 0%, 100% { opacity: .35; transform: translateX(-2px); } 40% { opacity: 1; transform: translateX(2px); } }
+.mf-step { flex: 1; display: grid; justify-items: start; align-content: start; gap: 3px; padding: clamp(10px, 1.2cqi, 14px); min-width: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(8px); animation: mf-in .45s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes mf-in { to { opacity: 1; transform: none; } }
+.mf-icon { width: clamp(28px, 3.2cqi, 38px); height: clamp(28px, 3.2cqi, 38px); border-radius: 10px; display: grid; place-items: center; margin-bottom: 6px; color: var(--brand); background: var(--teal-bg); }
+.mf-icon svg { width: 60%; height: 60%; }
+.mf-step.is-key { border: 2px solid var(--brand); }
+.mf-step.is-key .mf-icon { color: #fff; background: var(--brand); }
+.mf-label { font-size: clamp(11.5px, 1.1cqi, 13px); font-weight: 600; color: var(--text-dim); line-height: 1.25; }
+.mf-value { font-family: var(--font-display); font-size: clamp(17px, 2.2cqi, 26px); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; }
+.mf-step.is-key .mf-value { color: var(--brand-ink); }
+.mf-cost { font-size: clamp(10.5px, 1cqi, 12.5px); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .mf-step { animation: none; opacity: 1; transform: none; } .mf-chev { animation: none; opacity: 1; } }
+
+/* Dashboard Meta strip (components/costs/MetaAdsStrip.tsx): one panel, spend → funnel → today. Prefix ms-. */
+.ms { container-type: inline-size; }
+.ms-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ms-head h2 { margin: 0; font-size: 16px; }
+.ms-head > span { font-size: 12.5px; color: var(--text-faint); }
+.ms-link { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--brand); text-decoration: none; }
+.ms-link:hover { text-decoration: underline; }
+.ms-panel { margin-top: 10px; display: grid; grid-template-columns: 1fr; gap: 12px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+@container (min-width: 980px) { .ms-panel { grid-template-columns: minmax(180px, 1fr) 3.2fr minmax(180px, 1fr); align-items: stretch; } }
+.ms-spend, .ms-today, .ms-step { display: grid; align-content: center; gap: 3px; padding: 14px 18px; border-radius: 12px; min-width: 0; }
+.ms-spend { background: var(--brand-ink); color: #fff; }
+.ms-spend .ms-label, .ms-spend .ms-cost { color: rgba(255,255,255,.72); }
+.ms-today { background: var(--surface-2); border: 1px solid var(--border); }
+.ms-flow { display: flex; align-items: stretch; gap: 0; padding: 0 4px; border-radius: 12px; background: linear-gradient(180deg, var(--teal-bg), transparent); min-width: 0; }
+.ms-step { flex: 1; }
+.ms-label { font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+.ms-value { font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ms-cost { font-size: 12.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-arrow { flex: none; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--brand); width: 64px; }
+.ms-arrow span { font-size: 11.5px; font-weight: 700; color: var(--brand-ink); background: #fff; border: 1px solid var(--sl-teal-200, #8fdcdb); border-radius: 999px; padding: 1px 8px; font-variant-numeric: tabular-nums; }
+@container (max-width: 600px) { .ms-flow { flex-direction: column; } .ms-arrow { width: auto; grid-auto-flow: column; padding: 2px 0; } .ms-arrow svg { transform: rotate(90deg); } }

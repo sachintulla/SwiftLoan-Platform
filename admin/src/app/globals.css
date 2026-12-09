@@ -419,7 +419,7 @@ table.data tbody tr:last-child td { border-bottom: none; }
 }
 .tm-bar .btn { border-radius: 999px; }
 .tm-bar .tm-bar-ghost { background: transparent; color: #cfe3e3; border-color: transparent; }
-.tm-bar .tm-bar-ghost:hover { color: #fff; }
+.tm-bar .tm-bar-ghost:hover:not(:disabled) { background: rgba(255,255,255,.10); border-color: transparent; color: #fff; }
 .tm-list { margin: 0; padding-left: 18px; line-height: 1.7; }
 .tm-list li b { color: var(--text); }
 
@@ -775,6 +775,7 @@ table.brand-table td { vertical-align: middle; }
 .dash-cards { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container (min-width: 620px) { .dash-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 1120px) { .dash-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.stat-value-hi { color: var(--green); }
 
 /* Customer page: the status card in the header's top-right corner. One row: Status | Aurix | Yubi, each its own colour. */
 .status-corner { align-self: flex-start; margin-left: auto; display: flex; align-items: stretch; flex-wrap: wrap; padding: 9px 4px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface, #fff); }

@@ -1,8 +1,7 @@
 'use client';
 import useSWR from 'swr';
 import { swrFetcher } from '@/lib/api';
-import { StatCard } from '@/components/ui';
-import { inrCompact, num } from '@/lib/format';
+import PeopleCards, { type PeopleCardNumbers } from '@/components/PeopleCards';
 import PeopleDailyChart from '@/components/PeopleDailyChart';
 import LenderBars from '@/components/LenderBars';
 import OutcomePie from '@/components/OutcomePie';
@@ -14,6 +13,12 @@ interface People {
   total: number; checked: number; gotOffers: number; gotOffersPct: number; noOffers: number; noOffersPct: number;
   tappedApply: number; appliedLender: number; appliedLenderPct: number; rejected: number; rejectedPct: number;
   approved: number; disbursed: number;
+  /** Who said no to the Rejected people (server lib/peopleMetrics.ts rejectedSourceOf). Revasure is never part of it. */
+  rejectedBy?: { aurix_and_yubi: number; aurix: number; yubi: number };
+  /** Loans disbursed, by the lender that paid out (server lib/peopleMetrics.ts disbursedLenderOf). */
+  disbursedBy?: Record<string, number>;
+  /** The header cards (groups that add up; server lib/peopleMetrics.ts CARD_GROUPS). */
+  cards: PeopleCardNumbers;
 }
 interface Overview {
   stats: { totalUsers: number; totalApplications: number; requestedAmountPeople: number; totalDisbursed: number; people: People };
@@ -27,24 +32,12 @@ export default function OverviewPage() {
     <div className="page">
       <h1 className="page-title">Dashboard</h1>
 
-      {/* Six cards: one row of 6, or 2 rows of 3, or 3 rows of 2. Never a row with one card left over. */}
+      {/* Six cards that add up (owner, 2026-12-09): Offer received + In progress + Disbursed + Rejected = Applied. Shared with Customers. */}
       <div className="dash-cards-wrap"><div className="dash-cards">
         {isLoading || !o ? (
           Array.from({ length: 6 }).map((_, i) => <div key={i} className="stat"><div className="skeleton" style={{ height: 46 }} /></div>)
         ) : (
-          <>
-            <StatCard label="Total customers" value={num(o.stats.people.total)} icon="◉" tone="teal" />
-            <StatCard label="Total applications" value={num(o.stats.totalApplications)} icon="▤" tone="blue" foot={`${num(o.stats.people.checked)} people`} />
-            <StatCard label="Amount requested" value={inrCompact(o.stats.requestedAmountPeople)} icon="₹" tone="blue" foot="Latest request per person" />
-            <StatCard label="Got offers" value={`${o.stats.people.gotOffersPct}%`} icon="★" tone="green" foot={`${num(o.stats.people.gotOffers)} of ${num(o.stats.people.checked)} checked`} />
-            <StatCard label="Rejected" value={num(o.stats.people.rejected)} icon="✕" tone="red" foot={`Of ${num(o.stats.people.checked)} checked · no lender accepted them`} />
-            {/* Last card (owner, 2026-12-02). Lenders reached through Yubi report a disbursal but not its amount; the Aurix lenders report neither yet.
-                So the card counts LOANS, and shows rupees only when a lender gave an amount. */}
-            <StatCard label="Loans disbursed" value={num(o.stats.people.disbursed)} icon="✓" tone="green"
-              foot={o.stats.totalDisbursed > 0
-                ? `${inrCompact(o.stats.totalDisbursed)} paid out`
-                : o.stats.people.disbursed > 0 ? 'Amount not reported' : 'None reported yet'} />
-          </>
+          <PeopleCards c={o.stats.people.cards} disbursedBy={o.stats.people.disbursedBy} totalDisbursed={o.stats.totalDisbursed} />
         )}
       </div></div>
 

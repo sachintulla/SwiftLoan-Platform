@@ -20,7 +20,7 @@
 .dr-presets-title { padding: 4px 10px 8px; }
 .dr-preset { text-align: left; border: 0; background: transparent; font: inherit; font-size: 13px; color: var(--text); padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; }
 button.dr-preset:hover { background: var(--teal-bg); }
-.dr-preset.on { background: var(--brand); color: #fff; font-weight: 600; }
+.dr-preset.on, button.dr-preset.on:hover { background: var(--brand); color: #fff; font-weight: 600; }
 
 .dr-main { padding: 14px 16px 12px; }
 .dr-months { display: flex; gap: 22px; }
