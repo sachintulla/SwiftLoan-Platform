@@ -41,7 +41,7 @@ export default function OverviewPage() {
         )}
       </div></div>
 
-      {/* What Meta ads cost (owner, 2026-12-04): today, yesterday, all time, cost per install and per new customer. */}
+      {/* Marketing cost: what the ads cost and what they brought in (card opens Cost analysis). */}
       <MetaAdsStrip />
 
       <div style={{ marginTop: 16 }}>
