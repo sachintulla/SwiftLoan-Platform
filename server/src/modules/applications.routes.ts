@@ -16,8 +16,9 @@ import { sendOffersNotice } from '../lib/offersNotice.js';
 import { callNoOffersNow } from '../lib/appDropoff.js';
 import { kickoffRedirect, ensureRedirectUrl, yubiEnabled, markReferralApplied, getReferralStatus } from '../lib/yubiReferral.js';
 import { createRevasureLead } from '../lib/revasureLead.js';
-import { offersInputSignature, pickReusable, reuseWindowMs } from '../lib/offersReuse.js';
+import { offersInputSignature, pickReusable, reuseWindowMs, shouldReuseApplication } from '../lib/offersReuse.js';
 import { loadPan, panFingerprint, applicationPanData } from '../lib/storedPan.js';
+import { panHash } from '../lib/pii.js';
 import { copyOffersFrom, storedOffers } from '../lib/offersReuseDb.js';
 import { scoped } from '../lib/log.js';
 import { isReviewPhone, reviewOffers } from '../lib/reviewLogin.js';
@@ -50,8 +51,21 @@ applicationsRouter.post('/',
     residenceType: z.enum(['own', 'rented', 'family', 'company']).optional(),
   })),
   ah(async (req, res) => {
+    const userId = req.user!.sub;
+    // Same details as the latest application → hand that one back, never a new row (lib/offersReuse.ts shouldReuseApplication).
+    // A loan that was paid out is never reused.
+    const latest = await prisma.loanApplication.findFirst({ where: { userId, loan: null }, orderBy: { createdAt: 'desc' } });
+    if (latest) {
+      const profile = await prisma.user.findUnique({ where: { id: userId } });
+      const signatureNow = offersInputSignature({ ...profile, panFp: await panFingerprint(userId) }, { ...latest, ...req.body });
+      if (shouldReuseApplication(latest, req.body, signatureNow)) {
+        log.info('application reused, details unchanged', { userId, applicationId: latest.id, ref: latest.ref });
+        res.status(200).json({ application: latest, reused: true });
+        return;
+      }
+    }
     const app = await withFreshRef(() => prisma.loanApplication.create({
-      data: { ...req.body, ref: makeRef(), userId: req.user!.sub, status: 'draft' },
+      data: { ...req.body, ref: makeRef(), userId, status: 'draft' },
     }));
     log.info('application created', { userId: req.user!.sub, applicationId: app.id, ref: app.ref, amount: app.amount });
     res.status(201).json({ application: app });
@@ -194,7 +208,12 @@ applicationsRouter.patch('/:id',
     await owned(req.user!.sub, req.params.id);
     // The PAN is never stored as sent: it goes into the encrypted column (lib/storedPan.ts).
     const { panNumber: sentPan, usePanOnFile, ...rest } = req.body as { panNumber?: string; usePanOnFile?: boolean; amount?: number; tenureMonths?: number };
-    const panNumber = sentPan || (usePanOnFile ? await loadPan(req.user!.sub) : '');
+    let panNumber = sentPan || (usePanOnFile ? await loadPan(req.user!.sub) : '');
+    // A reused application (same details, see POST /) that already holds this PAN and has moved past "PAN pending" is
+    // left as it is: re-attaching the same PAN must not send it back to pan_pending.
+    const current = await prisma.loanApplication.findUnique({ where: { id: req.params.id }, select: { status: true } });
+    if (panNumber && current && !['draft', 'pan_pending'].includes(current.status)
+      && (await panFingerprint(req.user!.sub, req.params.id)) === panHash(panNumber)) panNumber = '';
     const app = await prisma.loanApplication.update({
       where: { id: req.params.id },
       data: { ...rest, ...(panNumber ? { ...applicationPanData(panNumber), status: 'pan_pending' as const } : {}) },

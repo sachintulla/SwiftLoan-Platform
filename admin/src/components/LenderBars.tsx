@@ -64,7 +64,7 @@ export default function LenderBars() {
   const sent = p?.statusRows.find((r) => r.key === 'sent');
 
   return (
-    <Card title="Lenders">
+    <Card title="Lenders · people sent to each (latest answer per person)">
       {error && !p ? (
         <Callout tone="red">Could not load the lender chart. <button className="adm-link-btn" onClick={() => mutate()}>Retry</button></Callout>
       ) : !p ? (
@@ -76,7 +76,7 @@ export default function LenderBars() {
               const on = shown.has(l.key);
               return (
                 <button key={l.key} type="button" className={`lb-key ${on ? '' : 'off'}`} onClick={() => toggle(l.key)} aria-pressed={on} title={on ? 'Click to hide this lender' : 'Click to show this lender'}>
-                  <span className="lb-dot" style={{ background: l.color }} />{l.name}{sent && <b>{num(sent[l.key])} sent</b>}
+                  <span className="lb-dot" style={{ background: l.color }} />{l.name}{sent && <b>{num(sent[l.key])} people</b>}
                 </button>
               );
             })}

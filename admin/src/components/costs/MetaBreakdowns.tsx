@@ -31,10 +31,7 @@ export default function MetaBreakdowns({ query, campaigns }: { query: string; ca
           </div>
         )}
       </div>
-      <p className="adm-mc-note" style={{ margin: 0 }}>
-        {BREAKDOWNS.find((b) => b.key === kind)!.help} Bars show the amount spent; beside it, the installs Meta credited and the cost of each.
-        {best ? <> Cheapest installs: <b>{best.label}</b> at {rupees(best.cpi)} each.</> : null}
-      </p>
+      {best && <p className="adm-mc-note" style={{ margin: 0 }}>Cheapest installs: <b>{best.label}</b>, {rupees(best.cpi)} each</p>}
       {error && !d ? <div className="adm-mc-empty" style={{ color: 'var(--red)' }}>Could not load this split.</div>
         : isLoading && !d ? <div className="adm-mc-empty">Loading…</div>
         : rows.length === 0 ? <div className="adm-mc-empty">No ad spend in this period.</div>

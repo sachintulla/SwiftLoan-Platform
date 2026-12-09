@@ -104,8 +104,8 @@ customersRouter.get('/statuses', ah(async (req, res) => {
 // current slice. Worked out by lib/peopleMetrics.ts, the SAME rules the Dashboard uses, so the two pages agree.
 customersRouter.get('/metrics', ah(async (req, res) => {
   const q = req.query as Record<string, string | undefined>;
-  const { counts } = await customerIdsByStatus(customerListWhere(q), null);
-  return ok(res, peopleMetrics(counts), 'Customer metrics');
+  const { counts, disbursedBy } = await customerIdsByStatus(customerListWhere(q), null);
+  return ok(res, { ...peopleMetrics(counts), disbursedBy }, 'Customer metrics');
 }));
 
 // GET /api/admin/customers?status=&stage=&source=&campaignId=&search=&stalledMinutes=&otp=  (otp: default verified | unverified | all)

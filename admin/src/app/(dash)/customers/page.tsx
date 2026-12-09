@@ -7,7 +7,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
 import { swrFetcher, downloadFile, getAdmin } from '@/lib/api';
-import { Card, StatCard, Select, StatusBadge, SearchBox, Pagination, TableSkeleton } from '@/components/ui';
+import PeopleCards, { type PeopleCardNumbers } from '@/components/PeopleCards';
+import { Card, Select, StatusBadge, SearchBox, Pagination, TableSkeleton } from '@/components/ui';
 import { dateTimeStr, timeAgo, num, inr } from '@/lib/format';
 import { stageLabel, stalledLabel } from '@/components/journey';
 import { PERIODS, computeRange } from '@/lib/period';
@@ -42,6 +43,7 @@ interface CustomerStatus { key: string; label: string; tone: string; detail?: st
 interface PeopleMetrics {
   total: number; checked: number; checkedPct: number; gotOffers: number; gotOffersPct: number; noOffers: number; noOffersPct: number;
   tappedApply: number; tappedApplyPct: number; appliedLender: number; appliedLenderPct: number; rejected: number; rejectedPct: number;
+  cards: PeopleCardNumbers; disbursedBy?: Record<string, number>;
 }
 interface StatusOption { key: string; label: string; count: number }
 
@@ -135,27 +137,14 @@ function Customers() {
 
   return (
     <div className="page">
-      {/* Six cards from the shared counting rules (server lib/peopleMetrics.ts), people counted once. "Checked eligibility"
-          is a share of everyone here; the other shares are of the people who checked. They follow every filter except
-          the status one. "Rejected" is a lender turning an application down: no offers is its own card. */}
+      {/* The same six cards as the Dashboard (components/PeopleCards.tsx), for the current slice: they follow every filter
+          except the status one, and Offer received + In progress + Disbursed + Rejected = Applied. */}
       <div className="dash-cards-wrap" style={{ marginTop: 0 }}><div className="dash-cards">
         {!cards ? (
           Array.from({ length: 6 }).map((_, i) => <div key={i} className="stat"><div className="skeleton" style={{ height: 46 }} /></div>)
         ) : (
-          <>
-            <StatCard label="Total customers" value={num(cards.total)} icon="◉" tone="teal"
-              foot={otherFilters ? 'Matching these filters' : 'Everyone we know'} />
-            <StatCard label="Checked eligibility" value={`${cards.checkedPct}%`} icon="▤" tone="blue"
-              foot={`${num(cards.checked)} asked for offers`} />
-            <StatCard label="Got offers" value={`${cards.gotOffersPct}%`} icon="★" tone="green"
-              foot={`${num(cards.gotOffers)} of ${num(cards.checked)} who checked`} />
-            <StatCard label="No offers" value={`${cards.noOffersPct}%`} icon="○" tone="amber"
-              foot={`${num(cards.noOffers)} of ${num(cards.checked)} who checked`} />
-            <StatCard label="Applied with a lender" value={`${cards.appliedLenderPct}%`} icon="➜" tone="teal"
-              foot={`${num(cards.appliedLender)} confirmed by the lender · ${num(cards.tappedApply)} only tapped Apply`} />
-            <StatCard label="Rejected" value={num(cards.rejected)} icon="✕" tone="red"
-              foot={`Of ${num(cards.checked)} who checked · no lender accepted them`} />
-          </>
+          <PeopleCards c={cards.cards} disbursedBy={cards.disbursedBy}
+            totalFoot={otherFilters ? `Matching these filters · ${num(cards.cards.notApplied)} not applied yet` : undefined} />
         )}
       </div></div>
 

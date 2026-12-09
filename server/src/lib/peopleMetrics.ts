@@ -36,6 +36,28 @@ export const METRIC_STATUSES = {
 
 export type MetricKey = keyof typeof METRIC_STATUSES;
 
+/**
+ * The header cards on the Dashboard and the Customers page (owner, 2026-12-09: "it should tally"). Every person who
+ * applied (= `checked`) is in EXACTLY ONE group, so Offer received + In progress + Disbursed + Rejected = Applied.
+ * "Rejected" here is any "no" so far: the offers check found none (Yubi may still answer: such a person moves to Offer
+ * received if Yubi later makes an offer), every lender said no, a lender turned the application down, or the check failed
+ * or never answered. This is NOT the narrower `rejected` above (lender decisions only), which Slack and the graphs keep.
+ */
+export const CARD_GROUPS = {
+  offerReceived: ['offers_ready', 'applied', 'lender_failed'],
+  inProgress: ['under_review', 'approved'],
+  disbursed: ['disbursed'],
+  rejected: ['no_offers', 'rejected', 'lender_rejected', 'offers_failed', 'checking_offers'],
+} as const satisfies Record<string, readonly CustomerStatusKey[]>;
+
+export interface PeopleCards {
+  total: number; applied: number; appliedPct: number; notApplied: number;
+  offerReceived: number; offerReceivedPct: number;
+  inProgress: number; inProgressPct: number; readyToDisburse: number;
+  disbursed: number; disbursedPct: number;
+  rejected: number; rejectedPct: number;
+}
+
 /** The words shown in the admin for each number. */
 export const METRIC_LABELS: Record<MetricKey, string> = {
   checked: 'Checked eligibility',
@@ -60,6 +82,8 @@ export interface PeopleMetrics {
   /** A lender said yes and the money is not out yet / the loan was paid out (Aurix lenders or through Yubi). */
   approved: number;
   disbursed: number;
+  /** The header cards: groups that add up to `checked` (see CARD_GROUPS). */
+  cards: PeopleCards;
 }
 
 /**
@@ -75,6 +99,33 @@ export function share(n: number, of: number): number {
 export function wholeShare(n: number, of: number): number {
   if (!(of > 0) || !(n > 0)) return 0;
   return Math.min(100, Math.round((n / of) * 100));
+}
+
+/**
+ * Who said no to a person counted as "Rejected" (owner, 2026-12-09: show where the Rejected number comes from).
+ * `aurix_and_yubi` = the offers check (Aurix) found nothing AND Yubi did not accept them (status `rejected`);
+ * `yubi` / `aurix` = that lender turned down an application the person made (status `lender_rejected`; a Yubi lender
+ * application is named "Yubi" or "<lender> (Yubi)", see yubiStatus.ts yubiAsLenderFact). Revasure is not part of the
+ * customer status, so it never appears here. Anyone else: null.
+ */
+export type RejectedSource = 'aurix_and_yubi' | 'aurix' | 'yubi';
+export function rejectedSourceOf(s: { key: string; detail?: string | null } | null | undefined): RejectedSource | null {
+  if (!s) return null;
+  if (s.key === 'rejected') return 'aurix_and_yubi';
+  if (s.key !== 'lender_rejected') return null;
+  const d = (s.detail ?? '').trim();
+  return /^yubi\b/i.test(d) || /\(yubi\)/i.test(d) ? 'yubi' : 'aurix';
+}
+
+/**
+ * Which lender paid out a "Loans disbursed" person (owner, 2026-12-09: show the lender on the Dashboard card). The name is the one
+ * the customer status carries: an Aurix lender's own name, or "Yubi" / "<lender> (Yubi)" (Yubi's updates name no lender so far).
+ * " +N more" (other lenders the person also applied to) is dropped. Anyone not disbursed: null.
+ */
+export function disbursedLenderOf(s: { key: string; detail?: string | null } | null | undefined): string | null {
+  if (!s || s.key !== 'disbursed') return null;
+  const name = (s.detail ?? '').replace(/\s*\+\d+ more$/i, '').trim();
+  return name || 'Lender not named';
 }
 
 /** The numbers, from how many people are in each customer status. */
@@ -94,5 +145,16 @@ export function peopleMetrics(counts: Record<string, number>): PeopleMetrics {
     checked, checkedPct: share(checked, total),
     gotOffers, gotOffersPct, noOffers, noOffersPct, tappedApply, tappedApplyPct, appliedLender, appliedLenderPct, rejected, rejectedPct,
     approved: sum(METRIC_STATUSES.approved), disbursed: sum(METRIC_STATUSES.disbursed),
+    cards: {
+      total, applied: checked, appliedPct: share(checked, total), notApplied: Math.max(0, total - checked),
+      ...(() => {
+        const g = (k: keyof typeof CARD_GROUPS) => { const v = sum(CARD_GROUPS[k]); return [v, share(v, checked)] as const; };
+        const [offerReceived, offerReceivedPct] = g('offerReceived');
+        const [inProgress, inProgressPct] = g('inProgress');
+        const [disbursed, disbursedPct] = g('disbursed');
+        const [rejected, rejectedPct] = g('rejected');
+        return { offerReceived, offerReceivedPct, inProgress, inProgressPct, readyToDisburse: n('approved'), disbursed, disbursedPct, rejected, rejectedPct };
+      })(),
+    },
   };
 }

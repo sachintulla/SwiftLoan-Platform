@@ -4,7 +4,7 @@
  * Every figure counts PEOPLE once (not applications), and nothing claims an approval or a disbursal: lenders do not
  * report those back.
  */
-import { METRIC_STATUSES, share, wholeShare } from './peopleMetrics.js';
+import { METRIC_STATUSES, CARD_GROUPS, share, wholeShare } from './peopleMetrics.js';
 import { yubiOutcome, yubiStatusLabel } from './yubiStatus.js';
 
 /** The steps of "How far people get", in order. */
@@ -350,29 +350,34 @@ export function overallOutcomes(parts: Record<LenderName, { total: number; slice
   return { total, slices: rows.map((r) => ({ ...r, pct: share(r.count, total) })) };
 }
 
+/** The pie's slices: the SAME four groups as the Dashboard header cards (CARD_GROUPS), so they add up to "Applied". */
+export const CARD_OUTCOMES = [
+  { key: 'offerReceived', label: 'Offer received' },
+  { key: 'inProgress', label: 'In progress' },
+  { key: 'disbursed', label: 'Disbursed' },
+  { key: 'rejected', label: 'Rejected' },
+] as const;
+export type CardOutcomeKey = (typeof CARD_OUTCOMES)[number]['key'];
+export function cardGroupOf(st: string | null | undefined): CardOutcomeKey | null {
+  if (!st) return null;
+  for (const o of CARD_OUTCOMES) if ((CARD_GROUPS[o.key] as readonly string[]).includes(st)) return o.key;
+  return null;
+}
+
 /**
- * The pie from PEOPLE, once each, so it agrees with the Dashboard cards (lib/peopleMetrics.ts). Each person brings two
- * statuses: `full` (every lender, Yubi included: the cards' status) and `aurixOnly` (the Aurix side alone). The slice is
- * decided by `full`; the lender part says who decided it: Aurix when the Aurix side alone puts them in the same slice,
- * otherwise Yubi (a person Aurix found no offers for whom Yubi then took further). The parts add up to the slice.
- * The three slices do not overlap: someone a lender rejected is in "Rejected" only (the Got offers card also counts them).
- * Adding the three lenders' own answers up counted a person once per lender: 2,807 "decided" against 2,684 who checked.
+ * The Dashboard pie (owner, 2026-12-09: it must match the header cards). People once each, in the four card groups, so the
+ * slices are exactly Offer received / In progress / Disbursed / Rejected and add up to Applied. Each slice is split by
+ * who decided: Aurix when the Aurix side alone gives the same status, otherwise Yubi (its answer came after Aurix's).
  */
 export function overallFromPeople(people: { full: string | null | undefined; aurixOnly: string | null | undefined }[]) {
-  const sliceOf = (st: string | null | undefined): OverallKey | null => {
-    if (!st) return null;
-    if ((METRIC_STATUSES.rejected as readonly string[]).includes(st)) return 'rejected';
-    if ((METRIC_STATUSES.gotOffers as readonly string[]).includes(st)) return 'gotOffers';
-    if ((METRIC_STATUSES.noOffers as readonly string[]).includes(st)) return 'noOffers';
-    return null;
-  };
-  const acc = new Map(OVERALL_OUTCOMES.map((o) => [o.key, { key: o.key as OverallKey, label: o.label as string, count: 0, byLender: { aurix: 0, yubi: 0, revasure: 0 } as Record<LenderName, number> }]));
+  const acc = new Map(CARD_OUTCOMES.map((o) => [o.key, { key: o.key as CardOutcomeKey, label: o.label as string, count: 0, byLender: { aurix: 0, yubi: 0, revasure: 0 } as Record<LenderName, number> }]));
   for (const p of people) {
-    const k = sliceOf(p.full);
+    const k = cardGroupOf(p.full);
     if (!k) continue;
     const row = acc.get(k)!;
     row.count += 1;
-    row.byLender[sliceOf(p.aurixOnly) === k ? 'aurix' : 'yubi'] += 1;
+    // Aurix decided when the Aurix side alone gives the same status; otherwise Yubi's answer came after (offer, or a final no).
+    row.byLender[p.aurixOnly === p.full ? 'aurix' : 'yubi'] += 1;
   }
   const rows = [...acc.values()];
   const total = rows.reduce((s, r) => s + r.count, 0);

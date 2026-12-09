@@ -15,47 +15,51 @@ import '@/components/applications/applications.css';
 import { DS, LENDER_COLOR } from '@/lib/palette';
 
 const LENDERS: { key: LenderKey; name: string; what: string; dot: string }[] = [
-  { key: 'aurix', name: 'Aurix', what: 'Offers check', dot: LENDER_COLOR.aurix },
-  { key: 'yubi', name: 'Yubi', what: 'Everyone sent to Yubi', dot: LENDER_COLOR.yubi },
-  { key: 'revasure', name: 'Revasure', what: 'Lead sharing', dot: LENDER_COLOR.revasure },
+  { key: 'aurix', name: 'Aurix', what: 'Applications', dot: LENDER_COLOR.aurix },
+  { key: 'yubi', name: 'Yubi', what: 'Leads sent', dot: LENDER_COLOR.yubi },
+  { key: 'revasure', name: 'Revasure', what: 'Leads sent', dot: LENDER_COLOR.revasure },
 ];
 
-/** The parts of a card's status bar, and the three numbers under it, worked out from the lender's status counts. */
-function cardParts(key: LenderKey, s: Summary) {
+/** The parts of a card's status bar and the lines under it, from the lender's status counts. Every lender uses the same plain
+ *  words (owner, 2026-12-09) and the lines ADD UP to the card's number: Approved, Applied, Offers, In progress / Waiting,
+ *  Rejected, Failed. A line with 0 is left out. */
+type Part = { n: number; label: string; color: string };
+function cardParts(key: LenderKey, s: Summary): Part[] {
   const c = (k: string) => s.counts[k] ?? 0;
   const sum = (ks: string[]) => ks.reduce((t, k) => t + c(k), 0);
+  const OK = 'var(--green, var(--teal))', APPLIED = 'var(--teal)', OFFER = 'var(--blue)', WAIT = 'var(--amber)', NO = DS.errorSoft, FAIL = 'var(--grey)';
   if (key === 'aurix') {
-    // A tap on Apply (handoff) is not an application with a lender until the lender confirms it (in review or further).
-    const withLender = sum(['under_review', 'approved', 'disbursed', 'closed']);
-    return {
-      bar: [
-        { n: withLender, color: 'var(--teal)' }, { n: c('handoff'), color: 'var(--sl-teal-300, var(--teal))' }, { n: c('offers_ready'), color: 'var(--blue)' }, { n: c('filling'), color: 'var(--amber)' },
-        { n: c('rejected') + c('lender_rejected'), color: DS.errorSoft }, { n: c('failed'), color: 'var(--grey)' },
-      ],
-      foot: [[withLender, 'applied with a lender'], [c('handoff'), 'tapped Apply'], [c('rejected'), 'no offers']] as [number, string][],
-    };
+    return [
+      { n: sum(['approved', 'disbursed', 'closed']), label: 'approved', color: OK },
+      // Confirmed by the lender (in review). A tap on Apply alone (handoff) is still an offer.
+      { n: c('under_review'), label: 'applied', color: APPLIED },
+      { n: c('offers_ready') + c('handoff'), label: 'offers', color: OFFER },
+      { n: c('filling'), label: 'in progress', color: WAIT },
+      { n: c('rejected') + c('lender_rejected'), label: 'rejected', color: NO },
+      { n: c('failed'), label: 'failed', color: FAIL },
+    ];
   }
   if (key === 'yubi') {
     const codes = Object.keys(s.counts);
     const pick = (test: (k: string) => boolean) => codes.filter(test).reduce((t, k) => t + c(k), 0);
     const rejected = pick((k) => /REJECT|NO_OFFER/.test(k));
-    // The lender said yes (sanctioned, signing, ready to pay out) or paid the loan out.
-    const won = pick((k) => /APPROV|SANCTION|SIGN|DISBURS/.test(k));
-    const offer = pick((k) => /OFFER_GENERATED/.test(k));
-    const waiting = c('waiting');
-    const lead = pick((k) => /NEW_LEAD/.test(k));
-    const started = s.total - rejected - offer - won - waiting - lead;
-    return {
-      bar: [{ n: won, color: 'var(--green, var(--teal))' }, { n: started, color: 'var(--teal)' }, { n: offer, color: 'var(--blue)' }, { n: waiting + lead, color: 'var(--amber)' }, { n: rejected, color: DS.errorSoft }],
-      foot: [[won, 'approved or disbursed'], [started + offer, 'offer or in progress'], [rejected, 'no offers / rejected'], [s.opened ?? 0, 'opened Yubi']] as [number, string][],
-    };
+    const approved = pick((k) => /APPROV|SANCTION|SIGN|DISBURS/.test(k));
+    const offers = pick((k) => /OFFER_GENERATED/.test(k));
+    const waiting = c('waiting') + pick((k) => /NEW_LEAD/.test(k));
+    return [
+      { n: approved, label: 'approved', color: OK },
+      { n: s.total - rejected - approved - offers - waiting, label: 'applied', color: APPLIED },
+      { n: offers, label: 'offers', color: OFFER },
+      { n: waiting, label: 'waiting', color: WAIT },
+      { n: rejected, label: 'rejected', color: NO },
+    ];
   }
-  const notEligible = sum(['ineligible', 'low_income', 'duplicate']);
-  const notSent = sum(['failed', 'pending']);
-  return {
-    bar: [{ n: c('success'), color: 'var(--teal)' }, { n: notEligible, color: DS.errorSoft }, { n: notSent, color: 'var(--grey)' }],
-    foot: [[c('success'), 'leads accepted'], [notEligible, 'not eligible'], [notSent, 'could not send']] as [number, string][],
-  };
+  return [
+    { n: c('success'), label: 'accepted', color: APPLIED },
+    { n: c('pending'), label: 'waiting', color: WAIT },
+    { n: sum(['ineligible', 'low_income', 'duplicate']), label: 'rejected', color: NO },
+    { n: c('failed'), label: 'failed', color: FAIL },
+  ];
 }
 
 function readTab(): LenderKey {
@@ -95,9 +99,9 @@ export default function ApplicationsPage() {
                 <>
                   <div className="ap-sum-num">{num(s.total)}</div>
                   <div className="ap-sum-bar" aria-hidden>
-                    {parts.bar.filter((p) => p.n > 0).map((p, i) => <i key={i} style={{ flexGrow: p.n, background: p.color }} />)}
+                    {parts.filter((p) => p.n > 0).map((p) => <i key={p.label} style={{ flexGrow: p.n, background: p.color }} />)}
                   </div>
-                  <div className="ap-sum-foot">{parts.foot.map(([n, label]) => <span key={label}><b>{num(n)}</b> {label}</span>)}</div>
+                  <div className="ap-sum-foot">{parts.filter((p) => p.n > 0).map((p) => <span key={p.label}><b>{num(p.n)}</b> {p.label}</span>)}</div>
                 </>
               )}
             </div>

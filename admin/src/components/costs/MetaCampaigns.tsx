@@ -57,7 +57,7 @@ function CampaignChildren({ id, query, colSpan }: { id: string; query: string; c
 export default function MetaCampaigns({ campaigns, query, total }: { campaigns: CampaignRow[]; query: string; total: Block }) {
   const [open, setOpen] = useState<string | null>(null);
   const max = Math.max(0, ...campaigns.map((c) => c.spend));
-  const showOurs = campaigns.some((c) => c.ourInstalls != null);
+  const showOurs = false; // Meta's numbers only on this page (owner, 2026-12-09)
   const cols = 11;
   if (!campaigns.length) return <div className="adm-mc-empty">No campaigns in this ad account yet.</div>;
   return (
@@ -66,16 +66,16 @@ export default function MetaCampaigns({ campaigns, query, total }: { campaigns: 
         <thead>
           <tr>
             <th>Campaign</th>
-            <th>Status now</th>
+            <th>Status</th>
             <th className="num">Budget</th>
-            <th className="num">Amount spent</th>
-            <th>Share of spend</th>
+            <th className="num">Spent</th>
+            <th>Share</th>
             <th className="num">Installs{showOurs ? ' (Meta / ours)' : ''}</th>
-            <th className="num">Cost per install</th>
-            <th className="num">Impressions</th>
+            <th className="num">Per install</th>
+            <th className="num">Views</th>
             <th className="num">Clicks</th>
             <th className="num">Click rate</th>
-            <th className="num">Cost per click</th>
+            <th className="num">Per click</th>
           </tr>
         </thead>
         <tbody>
@@ -85,7 +85,7 @@ export default function MetaCampaigns({ campaigns, query, total }: { campaigns: 
                 <td>
                   <div className="adm-mc-name">
                     <span className={`adm-mc-caret ${open === c.id ? 'open' : ''}`} aria-hidden="true">▸</span>
-                    <span>{c.name}<small>{c.adsets ? `${c.adsets} ad ${c.adsets === 1 ? 'set' : 'sets'} · ${c.ads} ${c.ads === 1 ? 'ad' : 'ads'} with spend` : 'No spend in this period'}{c.reach != null ? ` · reached ${count(c.reach)} people` : ''}</small></span>
+                    <span>{c.name}<small>{c.adsets ? `${c.adsets} ad ${c.adsets === 1 ? 'set' : 'sets'} · ${c.ads} ${c.ads === 1 ? 'ad' : 'ads'} ` : 'No spend'}</small></span>
                   </div>
                 </td>
                 <td><Status s={c.status} /></td>

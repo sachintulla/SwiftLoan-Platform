@@ -1544,6 +1544,15 @@ A parallel audit of every admin number found twelve places that disagreed; all n
   offer that India day (`LenderApplication.appliedAt`, plus Yubi `PartnerReferral.appliedAt`), once per day; box = once over the range
   (`appliedOffers` in `/dashboard/people-daily`). Got offers / No offers % still use the checked people (`totals.applied`, not shown). All
   dates = 347 on the 2 Dec copy vs 339 Tapped Apply + Applied cards: 8 people went to Yubi and Yubi has reported no outcome, so their status is still "No offers".
+- **Header cards that tally (owner, 2026-12-09), the SAME six on the Dashboard and the Customers page** (`admin/src/components/PeopleCards.tsx`;
+  numbers from `stats.people.cards` / `/customers/metrics` → `cards`, rule `CARD_GROUPS` in `server/src/lib/peopleMetrics.ts`, tested):
+  Total customers ("<n> not applied yet") · Applied (= checked eligibility, % of total) · Offer received (offers ready, tapped Apply, lender
+  application failed) · In progress (under review + approved; "<n> ready to disburse") · Disbursed ("By <lender>"; Yubi names no lender) ·
+  Rejected (no offers + Aurix and Yubi both said no + rejected by a lender + offers check failed / still checking). Every applicant is in exactly
+  ONE of the last four, so they add up to Applied, and Applied + not applied = Total (9 Dec copy: 264 + 191 + 1 + 3,288 = 3,744; + 676 = 4,420).
+  The card "Rejected" is wider than `METRIC_STATUSES.rejected` (lender decisions only), which Slack, the daily graph and the lender chart keep.
+  It includes ~1,374 people Aurix said no to whom Yubi has not answered yet: one moves to Offer received if Yubi later makes an offer.
+  "Amount requested" left the cards; `rejectedBy` / `disbursedBy` (`rejectedSourceOf` / `disbursedLenderOf`) are still returned by the API.
 - **Daily activity: Today / Yesterday chips (2026-12-02).** `days=1` = today, `day=yesterday` = the India day before (worked out on the
   server, `dailyWindow`). A one-day range comes back per HOUR (`hourly: true`, points `YYYY-MM-DDTHH:00`, India time; today stops at the
   current hour) and the graph's scale rounds to 10s. The boxes still count each person once over the day.
@@ -1750,3 +1759,43 @@ costs, the Dashboard's Daily activity graph and the Applications lists (which ga
 or period chips to a page: use this component. A range always has both days; future days and years before 2024 cannot be picked.
 The customer page's top-right card shows Status / Aurix / Yubi; the Aurix cell comes from `aurixStatus` on `GET /api/admin/customers/:id`
 (the Aurix side alone, sent only when the person went to one of its lenders). Applications tabs use a status drop-down, not chips.
+
+## No new application unless something changed (owner, 2026-12-09)
+
+The website's step 2 (and the app's Basic details in a new session) created a new `LoanApplication` on EVERY submit. `POST /api/applications`
+now hands back the person's latest application (200, `reused: true`) when nothing the lender sees changed (`shouldReuseApplication` in
+`lib/offersReuse.ts`, tested: every sent application field equal AND, if offers were fetched, the full fingerprint incl. profile + PAN equal);
+anything changed = a new one (201). A paid-out loan's application is never reused. `PATCH /:id` no longer sends an application that already
+holds the same PAN back to `pan_pending`. Known limit: in the app, income is entered after the application exists, so a change there updates it in place.
+Prod clean-up done on 2026-12-09 (owner's go-ahead): 1,367 repeat applications from 898 people deleted (7,417 → 6,050), one kept per group
+(furthest status; any with a lender application, applied offer, loan, handoff or opened Yubi page kept), their Yubi referrals / Revasure leads
+moved to the kept application, 0 orphans. Backup + copies of every changed row + the script: `~/SwiftLoan-backups/2026-12-09-duplicate-applications/`
+on the owner's Mac.
+- **Applications page lender cards (owner, 2026-12-09): plain words, lines add up to the card's number.** `cardParts` in `admin/src/app/(dash)/loans/page.tsx`:
+  the same words for every lender (approved, applied, offers, in progress / waiting, rejected, failed; a 0 line is hidden). Aurix: applied = in review,
+  offers = offers ready + tapped Apply, in progress = filling details, rejected = no offers + rejected by lender. Yubi: waiting = lead taken + no update yet;
+  "opened Yubi" left the card (the list's switch still has it). Revasure: accepted / waiting / rejected (not eligible, low income, already registered) / failed.
+- **Meta ads page rebuilt (owner, 2026-12-09): Meta's numbers only, clear sections, few words.** `admin/src/app/(dash)/costs/meta/page.tsx`:
+  Spend (spent, with GST, today, yesterday) · From ad to Apply (views, reached, clicks, store visits, installs, app opens, sign-ups, offers viewed,
+  Apply taps, each with "₹x each") · Day by day · Campaigns · Who saw the ads · Social. Every Meta result comes from `/costs/meta/overview` → `results`
+  (`META_RESULTS` / `metaResults` in `server/src/lib/metaAds.ts`, one key per result, first matching action type wins, tested). Removed from the page:
+  cost per new customer, "our" install counts and the two-counts / tally / time-zone checks, the glossary and the long notes. Those APIs are unchanged.
+
+## Admin Analytics: lead quality for the marketing team (2026-12-09)
+
+Sidebar **Analytics** (`admin/src/app/(dash)/analytics`, API `GET /api/admin/analytics/lead-quality?from=&to=`, India days, none = all time).
+Answers "why do the people from your campaigns get no offers": verified customers who JOINED in the period, counted once, by credit score
+(Digitap `User.creditScore`), monthly income, job, age and top states, each with applied / got offer / offer rate, plus the main reason
+each no-offer person got none (first match: already registered → score below 650 → income below ₹25,000 → student/retired/other →
+no score → other lender rules). Meta's costs are on the Meta ads page, not here (owner removed them). Rules `server/src/lib/leadQuality.ts`
+(pure, tested; outcome follows `METRIC_STATUSES`), reads `leadQualityDb.ts`. Only bands and counts leave the server, never a person's score.
+"Download report" = CSV built in the browser. Not possible yet: per-campaign numbers (an install is not tied to the person who signs in).
+Income bands assume Digitap's `income_range` is MONTHLY (still to confirm with Digitap).
+- **Dashboard Meta strip = one panel, Meta's numbers only (owner, 2026-12-09)** (`components/costs/MetaAdsStrip.tsx`, "Open Meta ads →"): Spent (with GST under it),
+  then Installs → Sign-ups → Apply taps (each "₹x each" = spend ÷ Meta's count, all time; the % between = share that reached the next step), then Today.
+  Matches the Meta ads page on "All time" number for number (checked 2026-12-09). `/costs/meta/dashboard` now also returns `results` (all-time
+  `metaResults`), `gstPercent` and `allTimeWithGst`. The "we recorded" (our count) line is no longer shown there.
+- **Dashboard "Overall outcome" pie = the header cards (owner, 2026-12-09).** `overallFromPeople` (`lib/dashboardGraphs.ts`) now uses `CARD_GROUPS`:
+  Offer received / In progress / Disbursed / Rejected, people once each, total = the Applied card (3,744 on the 9 Dec copy; was 3 slices "got offers / no
+  offers / rejected" over 3,736 "decided", which used "Rejected" for a different number than the card). Each slice's lender split = Aurix when the Aurix
+  side alone gives the same status, else Yubi (Yubi answered after Aurix).

@@ -13,7 +13,7 @@ export const META_PERIODS: { key: MetaPeriod; label: string }[] = [
 ];
 
 export interface MetaFilters { period: MetaPeriod; from: string; to: string }
-export const DEFAULT_META_FILTERS: MetaFilters = { period: '30d', from: '', to: '' };
+export const DEFAULT_META_FILTERS: MetaFilters = { period: 'all', from: '', to: '' };
 
 export function metaQuery(f: MetaFilters, extra: Record<string, string> = {}): string {
   const p = new URLSearchParams({ period: f.period, ...extra });
@@ -39,6 +39,14 @@ export interface CampaignRow extends Block {
   shareOfSpend: number; reach: number | null; ourInstalls: number | null; adsets: number; ads: number;
 }
 export interface SyncRun { status: string; kind: string; trigger: string; startedAt: string; finishedAt: string | null; error: string | null; rows: number }
+export type MetaResultKey = 'storeVisits' | 'installs' | 'appOpens' | 'signUps' | 'offersViewed' | 'applyTaps' | 'otherAppEvents'
+  | 'websiteVisits' | 'engagement' | 'videoViews' | 'reactions' | 'saves' | 'comments' | 'shares';
+
+/** "₹13.67 each" for a count bought with `spend`; nothing when the count is 0. */
+export function eachText(spend: number, n: number | null | undefined): string {
+  return n && n > 0 ? `${rupees(Math.round((spend / n) * 100) / 100)} each` : '';
+}
+
 export interface MetaOverview {
   configured: boolean;
   account: { id: string; name: string | null; currency: string | null; timezoneName: string | null; status: number | null; lifetimeSpend: number | null; fetchedAt: string | null; indiaDays: boolean };
@@ -55,6 +63,8 @@ export interface MetaOverview {
   customers: { newInPeriod: number; costPerNew: number | null; previous: number | null; previousCostPerNew: number | null };
   series: { weekly: boolean; from: string; to: string; points: (Block & { bucket: string })[] };
   campaigns: CampaignRow[];
+  /** Every result Meta reported for the period (server lib/metaAds.ts META_RESULTS). */
+  results?: Record<MetaResultKey, number>;
   tally: {
     spend: { stored: number; metaLifetime: number | null; matches: boolean | null; gap: number | null; notBilledYet?: number };
     installs: { meta: number; ourReported: number; ourEstimated: number; ourAndroid: number; ourIos: number; decodedAny: boolean; gap: number };
@@ -67,7 +77,7 @@ export type BreakdownKind = 'age_gender' | 'region' | 'placement' | 'device';
 export const BREAKDOWNS: { key: BreakdownKind; label: string; help: string }[] = [
   { key: 'age_gender', label: 'Age & gender', help: 'Who saw the ads, by age group and gender.' },
   { key: 'region', label: 'Region', help: 'The state the person was in when they saw the ad.' },
-  { key: 'placement', label: 'Where the ad showed', help: 'Facebook or Instagram, and the spot (Feed, Stories, Reels …).' },
+  { key: 'placement', label: 'Placement', help: 'Facebook or Instagram, and the spot (Feed, Stories, Reels …).' },
   { key: 'device', label: 'Device', help: 'The kind of phone or computer the ad was seen on.' },
 ];
 export interface MetaDashboard {
@@ -75,6 +85,8 @@ export interface MetaDashboard {
   today: Block; yesterday: Block; allTime: Block; last30: Block; newCustomers30: number; costPerNewCustomer30: number | null;
   /** Our own count of installs from Meta ads, all time (App Downloads): Google Play-named, and the 18-26 Nov estimates. */
   ourInstalls?: { ours: number; estimated: number };
+  gstPercent?: number; allTimeWithGst?: number;
+  results?: Partial<Record<MetaResultKey, number>>;
 }
 
 /* ───────────────────────────── numbers ───────────────────────────── */
@@ -191,10 +203,10 @@ export const reachNote = 'Reach counts each person once, so it cannot be added u
 
 export type ChartMetric = 'spend' | 'installs' | 'cpi' | 'impressions' | 'clicks';
 export const CHART_METRICS: { key: ChartMetric; label: string; help: string }[] = [
-  { key: 'spend', label: 'Amount spent', help: 'What Meta charged each day (without GST).' },
+  { key: 'spend', label: 'Spent', help: 'What Meta charged each day (without GST).' },
   { key: 'installs', label: 'Installs', help: 'App installs Meta credited to the ads each day.' },
-  { key: 'cpi', label: 'Cost per install', help: 'Amount spent ÷ installs, each day. Lower is better.' },
-  { key: 'impressions', label: 'Impressions', help: 'How many times the ads were shown.' },
+  { key: 'cpi', label: 'Per install', help: 'Amount spent ÷ installs, each day. Lower is better.' },
+  { key: 'impressions', label: 'Views', help: 'How many times the ads were shown.' },
   { key: 'clicks', label: 'Clicks', help: 'Taps on the ads.' },
 ];
 export function metricValue(p: Block, m: ChartMetric): number | null {

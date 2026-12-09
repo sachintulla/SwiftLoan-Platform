@@ -13,7 +13,8 @@ import { apiFetch } from './api';
 export const PAGES: { id: string; path: string; label: string; aliases: string[] }[] = [
   // Analytics was merged into Overview's "Trends" section, so its aliases live
   // here now — an operator saying "show analytics" should still land somewhere.
-  { id: 'overview', path: '/overview', label: 'Dashboard', aliases: ['overview', 'master overview', 'home', 'dashboard', 'summary', 'main', 'start', 'analytics', 'charts', 'trends', 'reports', 'graphs'] },
+  { id: 'overview', path: '/overview', label: 'Dashboard', aliases: ['overview', 'master overview', 'home', 'dashboard', 'summary', 'main', 'start', 'charts', 'trends', 'graphs'] },
+  { id: 'analytics', path: '/analytics', label: 'Analytics', aliases: ['analytics', 'lead quality', 'marketing report', 'reports', 'credit score', 'why no offers'] },
   { id: 'loans', path: '/loans', label: 'Applications', aliases: ['applications', 'loan applications', 'loans', 'loan pipeline', 'pipeline'] },
   { id: 'yubi', path: '/loans?tab=yubi', label: 'Applications (Yubi)', aliases: ['yubi', 'yubi referrals', 'ympl'] },
   { id: 'revasure', path: '/loans?tab=revasure', label: 'Applications (Revasure)', aliases: ['revasure', 'revasure leads', 'mis', 'status sheet'] },
