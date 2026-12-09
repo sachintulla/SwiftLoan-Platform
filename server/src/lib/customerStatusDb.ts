@@ -8,6 +8,7 @@ import { prisma } from './prisma.js';
 import { deriveCustomerStatus, type CustomerFacts, type CustomerStatus, type CustomerStatusKey, type LenderApplicationFact } from './customerStatus.js';
 import { yubiAsLenderFact } from './yubiStatus.js';
 import { bestYubiOutcome } from './yubiPeople.js';
+import { rejectedSourceOf, disbursedLenderOf, type RejectedSource } from './peopleMetrics.js';
 
 /**
  * An application whose eligibility check ended with NO offers, in SQL (alias `a`): the same states customerStatus.ts
@@ -156,7 +157,7 @@ export async function customerIdsByStatus(
   where: Prisma.CustomerWhereInput,
   key: CustomerStatusKey | null,
   opts: StatusOptions = {},
-): Promise<{ ids: string[]; counts: Record<string, number> }> {
+): Promise<{ ids: string[]; counts: Record<string, number>; rejectedBy: Record<RejectedSource, number>; disbursedBy: Record<string, number> }> {
   const all = await prisma.customer.findMany({
     where,
     orderBy: { lastActivityAt: 'desc' },
@@ -164,12 +165,19 @@ export async function customerIdsByStatus(
   });
   const statuses = await loadCustomerStatuses(all, opts);
   const counts: Record<string, number> = {};
+  const rejectedBy: Record<RejectedSource, number> = { aurix_and_yubi: 0, aurix: 0, yubi: 0 };
+  const disbursedBy: Record<string, number> = {};
   const ids: string[] = [];
   for (const c of all) {
-    const k = statuses.get(c.id)?.key;
+    const st = statuses.get(c.id);
+    const k = st?.key;
     if (!k) continue;
     counts[k] = (counts[k] ?? 0) + 1;
+    const src = rejectedSourceOf(st);
+    if (src) rejectedBy[src] += 1;
+    const lender = disbursedLenderOf(st);
+    if (lender) disbursedBy[lender] = (disbursedBy[lender] ?? 0) + 1;
     if (!key || k === key) ids.push(c.id);
   }
-  return { ids, counts };
+  return { ids, counts, rejectedBy, disbursedBy };
 }

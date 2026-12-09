@@ -31,7 +31,6 @@ function HoverCard({ active, payload, weekly, metric }: { active?: boolean; payl
 export default function MetaDailyChart({ points, from, to, weekly, highlight }: { points: Point[]; from: string; to: string; weekly: boolean; highlight?: { from: string; to: string } | null }) {
   const [metric, setMetric] = useState<ChartMetric>('spend');
   const data = useMemo(() => fillDays(points, from, to, weekly, (bucket) => ({ ...EMPTY_BLOCK, bucket })).map((p) => ({ ...p, value: metricValue(p, metric) ?? 0 })), [points, from, to, weekly, metric]);
-  const help = CHART_METRICS.find((m) => m.key === metric)!.help;
   const empty = data.every((p) => p.spend === 0 && p.impressions === 0);
   const money = metric === 'spend' || metric === 'cpi';
   const inWindow = (b: string) => !highlight || (b >= highlight.from && b <= highlight.to);
@@ -43,7 +42,6 @@ export default function MetaDailyChart({ points, from, to, weekly, highlight }: 
           <button key={m.key} type="button" aria-pressed={metric === m.key} onClick={() => setMetric(m.key)}>{m.label}</button>
         ))}
       </div>
-      <p className="adm-mc-note" style={{ marginTop: 8 }}>{help}{highlight ? ' The chosen day is dark; the 13 days before it are shown for comparison.' : ''}</p>
       {empty ? <div className="adm-mc-empty">No ad spend in these days.</div> : (
         <div style={{ height: 280, marginTop: 6 }}>
           <ResponsiveContainer width="100%" height="100%">

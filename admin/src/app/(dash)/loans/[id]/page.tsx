@@ -87,7 +87,7 @@ export default function LoanDetail() {
           {STAGES.map((s, i) => (
             <div key={s} className="row" style={{ gap: 0 }}>
               <div style={{ display: 'grid', placeItems: 'center', gap: 6, minWidth: 90 }}>
-                <div style={{ width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 700, color: '#fff', background: i <= stageIdx ? 'var(--brand)' : 'var(--border)' }}>{i < stageIdx ? '✓' : i + 1}</div>
+                <div style={{ width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 700, color: i <= stageIdx ? '#fff' : 'var(--text-faint)', background: i <= stageIdx ? 'var(--brand)' : 'var(--surface)', border: i <= stageIdx ? 'none' : '1.5px dashed var(--border)' }}>{i < stageIdx ? '✓' : i + 1}</div>
                 <span style={{ fontSize: 10.5, color: i <= stageIdx ? 'var(--text)' : 'var(--text-faint)', textAlign: 'center' }}>{loanStatusLabel(s)}</span>
               </div>
               {i < STAGES.length - 1 && <div style={{ width: 22, height: 2, background: i < stageIdx ? 'var(--brand)' : 'var(--border)' }} />}

@@ -39,7 +39,8 @@ describe('one counting rule for every page', () => {
 
   it('the cards on the Dashboard and on Customers both read the shared people numbers', () => {
     const text = (name: string) => files.find((x) => x.f.endsWith(name))?.text ?? '';
-    expect(text('overview/page.tsx')).toContain('stats.people.rejected');
+    expect(text('overview/page.tsx')).toContain('stats.people.cards');
+    expect(text('customers/page.tsx')).toContain('cards.cards');
     expect(text('customers/page.tsx')).toContain('/api/admin/customers/metrics');
   });
 

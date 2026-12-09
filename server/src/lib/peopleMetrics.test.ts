@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { METRIC_STATUSES, METRIC_LABELS, peopleMetrics, share } from './peopleMetrics.js';
+import { METRIC_STATUSES, METRIC_LABELS, peopleMetrics, CARD_GROUPS, rejectedSourceOf, disbursedLenderOf, share } from './peopleMetrics.js';
 import { CUSTOMER_STATUSES } from './customerStatus.js';
 
 // People in each customer status, live prod on 27 Nov 2026.
@@ -106,3 +106,43 @@ describe('a percentage is never above 100', () => {
   });
 });
 
+
+describe('rejectedSourceOf: who said no to a "Rejected" person', () => {
+  it('both Aurix and Yubi said no, Yubi turned down an application, an Aurix lender turned one down, anyone else is not rejected', () => {
+    expect(rejectedSourceOf({ key: 'rejected', detail: 'Aurix: not eligible · Yubi: not accepted' })).toBe('aurix_and_yubi');
+    expect(rejectedSourceOf({ key: 'lender_rejected', detail: 'Yubi' })).toBe('yubi');
+    expect(rejectedSourceOf({ key: 'lender_rejected', detail: 'Moneyview (Yubi)' })).toBe('yubi');
+    expect(rejectedSourceOf({ key: 'lender_rejected', detail: 'CREDIT SEA' })).toBe('aurix');
+    expect(rejectedSourceOf({ key: 'lender_rejected', detail: 'PREFR +1 more' })).toBe('aurix');
+    expect(rejectedSourceOf({ key: 'lender_rejected', detail: null })).toBe('aurix');
+    expect(rejectedSourceOf({ key: 'no_offers', detail: 'Not eligible' })).toBeNull();
+    expect(rejectedSourceOf(null)).toBeNull();
+  });
+});
+
+describe('disbursedLenderOf: which lender paid out', () => {
+  it('names the lender, drops "+N more", says Yubi for a Yubi loan, and is null for anyone not disbursed', () => {
+    expect(disbursedLenderOf({ key: 'disbursed', detail: 'Yubi' })).toBe('Yubi');
+    expect(disbursedLenderOf({ key: 'disbursed', detail: 'Moneyview (Yubi)' })).toBe('Moneyview (Yubi)');
+    expect(disbursedLenderOf({ key: 'disbursed', detail: 'CREDIT SEA +2 more' })).toBe('CREDIT SEA');
+    expect(disbursedLenderOf({ key: 'disbursed', detail: null })).toBe('Lender not named');
+    expect(disbursedLenderOf({ key: 'approved', detail: 'Yubi' })).toBeNull();
+    expect(disbursedLenderOf(undefined)).toBeNull();
+  });
+});
+
+describe('header cards: every applicant in exactly one group (owner, 2026-12-09: "it should tally")', () => {
+  it('the four groups cover every "checked" status once, and nothing else', () => {
+    const all = Object.values(CARD_GROUPS).flat();
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual([...METRIC_STATUSES.checked].sort());
+  });
+  it('the cards add up: groups = applied, applied + not applied = total (local prod copy, 9 Dec 2026)', () => {
+    const c = peopleMetrics({ otp_verified: 421, pan_verified: 199, filling_details: 42, account_deleted: 14, checking_offers: 3, no_offers: 1930,
+      rejected: 1332, offers_failed: 5, offers_ready: 100, applied: 157, under_review: 189, approved: 2, lender_rejected: 18, lender_failed: 7, disbursed: 1 }).cards;
+    expect([c.total, c.applied, c.notApplied]).toEqual([4420, 3744, 676]);
+    expect([c.offerReceived, c.inProgress, c.disbursed, c.rejected, c.readyToDisburse]).toEqual([264, 191, 1, 3288, 2]);
+    expect(c.offerReceived + c.inProgress + c.disbursed + c.rejected).toBe(c.applied);
+    expect(c.applied + c.notApplied).toBe(c.total);
+  });
+});

@@ -16,6 +16,7 @@ import { metaSyncGeneration } from './metaAdsSync.js';
 import {
   BREAKDOWN_KINDS, REACH_PERIODS, ZERO, addDays, addTotals, breakdownLabel, changeText, dayDiff, dayIn, isIndiaTimeZone, metaAdsConfig,
   ratiosOf, spendTally, statusInWords, withGst, type BreakdownKind, type Ratios, type ReachPeriod, type Totals,
+  metaResults,
 } from './metaAds.js';
 
 type Tx = Prisma.TransactionClient;
@@ -136,12 +137,18 @@ export async function loadMetaOverview(q: Record<string, unknown>, now: Date = n
     const weekly = dayDiff(chartFrom, w.to) + 1 > 92;
     const bucket = weekly ? Prisma.sql`to_char(date_trunc('week', "date"), 'YYYY-MM-DD')` : Prisma.sql`to_char("date", 'YYYY-MM-DD')`;
 
-    const [cur, prev, todayT, yesterdayT, allT, series, campaignRows, objects, reachRows, ourInstalls, customers, prevCustomers] = await Promise.all([
+    const [cur, prev, todayT, yesterdayT, allT, actionRows, series, campaignRows, objects, reachRows, ourInstalls, customers, prevCustomers] = await Promise.all([
       sumDays(tx, w.from, w.to),
       w.prevFrom && w.prevTo ? sumDays(tx, w.prevFrom, w.prevTo) : Promise.resolve(null),
       sumDays(tx, today, today),
       sumDays(tx, addDays(today, -1), addDays(today, -1)),
       sumDays(tx, '2000-01-01', today),
+      // Every result Meta reported in the period, added up per action type (lib/metaAds.ts META_RESULTS picks the ones shown).
+      tx.$queryRaw<{ action_type: string; value: unknown }[]>`
+        SELECT a->>'action_type' AS "action_type", sum((a->>'value')::numeric) AS "value"
+        FROM "MetaAdDaily" d, jsonb_array_elements(CASE WHEN jsonb_typeof(d."actions"::jsonb) = 'array' THEN d."actions"::jsonb ELSE '[]'::jsonb END) a
+        WHERE d."accountId" = ${acc} AND d."date" BETWEEN ${w.from}::date AND ${w.to}::date
+        GROUP BY 1`,
       tx.$queryRaw<(DaySum & { bucket: string })[]>`
         SELECT ${bucket} AS "bucket", ${SUMS} FROM "MetaAdDaily"
         WHERE "accountId" = ${acc} AND "date" BETWEEN ${chartFrom}::date AND ${w.to}::date
@@ -216,6 +223,7 @@ export async function loadMetaOverview(q: Record<string, unknown>, now: Date = n
       gstPercent: gst,
       window: { period: w.period, from: w.from, to: w.to, days: w.days, prevFrom: w.prevFrom, prevTo: w.prevTo, today },
       totals: { ...block(cur), spendWithGst: withGst(cur.spend, gst), reach: accountReach?.reach ?? null, frequency: accountReach?.frequency ?? null, reachAvailable: !!accountReach },
+      results: metaResults(actionRows.map((r) => ({ action_type: r.action_type, value: n(r.value) }))),
       previous: prev ? { ...block(prev), spendWithGst: withGst(prev.spend, gst) } : null,
       change: prev ? {
         spend: changeText(cur.spend, prev.spend), installs: changeText(cur.installs, prev.installs),
@@ -318,7 +326,7 @@ export async function loadMetaDashboard(now: Date = new Date()) {
     const state = await syncState(tx);
     const today = dayIn('Asia/Kolkata', now);
     const from30 = addDays(today, -29);
-    const [t, y, all, last30, customers30, ours] = await Promise.all([
+    const [t, y, all, last30, customers30, ours, actionRows] = await Promise.all([
       sumDays(tx, today, today), sumDays(tx, addDays(today, -1), addDays(today, -1)), sumDays(tx, '2000-01-01', today),
       sumDays(tx, from30, today), newCustomers(tx, from30, today),
       // Our own count of installs from Meta ads (App Downloads), all time: Google Play-named + the 18-26 Nov estimates.
@@ -328,8 +336,17 @@ export async function loadMetaDashboard(now: Date = new Date()) {
         FROM "AppDownload"
         WHERE "clickId" IS NULL AND "referrer" IS NULL
           AND "campaignId" IN ('meta_instagram', 'meta_facebook', 'meta_whatsapp', 'meta_messenger', 'meta_ads_estimated')`,
+      // Every result Meta reported, all time (sign-ups, Apply taps … for the Dashboard cards).
+      tx.$queryRaw<{ action_type: string; value: unknown }[]>`
+        SELECT a->>'action_type' AS "action_type", sum((a->>'value')::numeric) AS "value"
+        FROM "MetaAdDaily" d, jsonb_array_elements(CASE WHEN jsonb_typeof(d."actions"::jsonb) = 'array' THEN d."actions"::jsonb ELSE '[]'::jsonb END) a
+        WHERE d."accountId" = ${accountId()}
+        GROUP BY 1`,
     ]);
+    const gst = timing.num('meta.gstPercent');
     return {
+      gstPercent: gst, allTimeWithGst: withGst(all.spend, gst),
+      results: metaResults(actionRows.map((r) => ({ action_type: r.action_type, value: n(r.value) }))),
       configured: state.configured, lastSyncedAt: state.lastSyncedAt, lastRun: state.lastRun, hasData: !!state.firstDay,
       today: block(t), yesterday: block(y), allTime: block(all), last30: block(last30),
       ourInstalls: { ours: n(ours[0]?.ours), estimated: n(ours[0]?.estimated) },

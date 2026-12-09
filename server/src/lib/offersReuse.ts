@@ -21,7 +21,7 @@ const USER_FIELDS = [
 ] as const;
 
 /** Fields of the application that feed it. */
-const APP_FIELDS = ['loanType', 'amount', 'tenureMonths', 'purpose', 'employment', 'monthlyIncome', 'residenceType'] as const;
+export const APP_FIELDS = ['loanType', 'amount', 'tenureMonths', 'purpose', 'employment', 'monthlyIncome', 'residenceType'] as const;
 
 type Bag = Record<string, unknown> | null | undefined;
 
@@ -79,4 +79,25 @@ export function pickReusable(
   const self = fresh.find((c) => c.id === currentId);
   if (self) return self;
   return [...fresh].sort((a, b) => b.offersFetchedAt!.getTime() - a.offersFetchedAt!.getTime())[0];
+}
+
+/**
+ * Should "create application" hand back the person's latest application instead of making a new row? (owner, 2026-12-09:
+ * the website and the app created a new LoanApplication on EVERY form submit, even with nothing changed.)
+ * Yes only when nothing the lender would see has changed:
+ *   - every application field sent now equals the latest application's value, and
+ *   - if offers were already fetched for it, the full fingerprint (profile + PAN + application) still equals the stored one,
+ *     so a changed income, address, employer… makes a new application.
+ * An application whose offers were never fetched (draft / PAN pending) is reused on the application fields alone.
+ */
+export function shouldReuseApplication(
+  latest: Record<string, unknown> & { offersSignature?: string | null },
+  sent: Record<string, unknown>,
+  signatureNow: string,
+): boolean {
+  for (const k of APP_FIELDS) {
+    if (sent[k] === undefined) continue;
+    if (norm(sent[k]) !== norm(latest[k])) return false;
+  }
+  return latest.offersSignature ? latest.offersSignature === signatureNow : true;
 }

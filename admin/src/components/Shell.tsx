@@ -34,6 +34,8 @@ const NAV: { section?: string; items: NavDef[] }[] = [
   {
     section: 'People & Insight',
     items: [
+      // Lead quality for the marketing team: who came in (score, income, job) and why they got no offer.
+      { href: '/analytics', label: 'Analytics', icon: '◔' },
       // All Users folded into Customers (one list; its "Unverified numbers" toggle shows the people who never
       // entered their OTP). /users and /users/:id still open from links on a customer.
       { href: '/support', label: 'Support Tickets', icon: '✉', badgeKey: 'supportOpen' },

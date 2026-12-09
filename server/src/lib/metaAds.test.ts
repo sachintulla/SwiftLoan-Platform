@@ -157,3 +157,15 @@ describe('totals and ratios', () => {
     expect(spendTally(33178.96, 32000, 415.13).matches).toBe(false);
   });
 });
+
+describe('metaResults (every Meta result under one plain key)', () => {
+  it('picks one alias per result and never adds overlapping ones', async () => {
+    const { metaResults } = await import('./metaAds.js');
+    const r = metaResults([
+      { action_type: 'mobile_app_install', value: '2975' }, { action_type: 'omni_app_install', value: 2975 },
+      { action_type: 'app_custom_event.fb_mobile_content_view', value: 263 }, { action_type: 'view_content', value: 263 },
+      { action_type: 'initiate_checkout', value: 155 }, { action_type: 'app_store_visit', value: 1053 }, { action_type: 'post', value: 14 },
+    ]);
+    expect([r.installs, r.offersViewed, r.applyTaps, r.storeVisits, r.shares, r.signUps]).toEqual([2975, 263, 155, 1053, 14, 0]);
+  });
+});

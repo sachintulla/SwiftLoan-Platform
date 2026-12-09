@@ -65,6 +65,7 @@
 .adm-send-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .adm-send-actions .btn { min-height: 40px; min-width: 96px; }
 .adm-send-actions .btn-red { background: var(--red); border-color: var(--red); color: #fff; }
+.adm-send-actions .btn-red:hover:not(:disabled) { background: var(--red); border-color: var(--red); filter: brightness(.92); }
 
 @media (max-width: 700px) {
   .adm-send-inline { display: none; }

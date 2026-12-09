@@ -164,7 +164,7 @@ adminRouter.get('/dashboard/overview', ah(async (req, res) => {
       requestedAmountPeople: latestAmount,
       // People, once each, by the shared rules (lib/peopleMetrics.ts): checked eligibility, got offers, no offers,
       // tapped Apply, applied with a lender (confirmed), rejected by a lender. Percentages are of people who checked.
-      people: peopleStats,
+      people: { ...peopleStats, rejectedBy: people.rejectedBy, disbursedBy: people.disbursedBy },
     },
     funnel,
     applicationsByStatus: byStatus,
@@ -478,7 +478,7 @@ adminRouter.get('/dashboard/partners', ah(async (_req, res) => {
     ...parts,
     // The same numbers shaped for ONE chart: a row per status, a count per lender.
     statusRows: lenderStatusRows(parts),
-    // The pie beside it: got offers / no offers / rejected, PEOPLE once each (the Dashboard cards' numbers).
+    // The pie beside it: the four header-card groups (Offer received / In progress / Disbursed / Rejected), people once each.
     overall: overallFromPeople(customers.map((c) => ({ full: full.get(c.id)?.key, aurixOnly: aurixOnly.get(c.id)?.key }))),
   }, 'Partners');
 }));

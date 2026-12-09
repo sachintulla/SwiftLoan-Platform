@@ -231,23 +231,24 @@ describe('overall outcome pie', () => {
   });
 });
 
-describe('overallFromPeople: the pie counts people once (2026-12-02)', () => {
-  it('puts each person in one slice and splits it by who decided', async () => {
+describe('overallFromPeople: the pie = the header cards (2026-12-09)', () => {
+  it('puts each person in one card group and splits it by who decided', async () => {
     const { overallFromPeople } = await import('./dashboardGraphs.js');
     const o = overallFromPeople([
       { full: 'offers_ready', aurixOnly: 'offers_ready' },
       { full: 'under_review', aurixOnly: 'no_offers' }, // Aurix said no, Yubi took them further
-      { full: 'no_offers', aurixOnly: 'no_offers' },
+      { full: 'disbursed', aurixOnly: 'no_offers' },
+      { full: 'rejected', aurixOnly: 'no_offers' }, // Aurix no offers, then Yubi said no too
       { full: 'lender_rejected', aurixOnly: 'lender_rejected' },
+      { full: 'checking_offers', aurixOnly: 'checking_offers' },
       { full: 'filling_details', aurixOnly: 'filling_details' },
       { full: undefined, aurixOnly: undefined },
     ]);
     const by = Object.fromEntries(o.slices.map((s) => [s.key, s]));
-    expect(o.total).toBe(4);
-    expect(by.gotOffers.count).toBe(2);
-    expect(by.gotOffers.byLender).toEqual({ aurix: 1, yubi: 1, revasure: 0 });
-    expect(by.noOffers.count).toBe(1);
-    expect(by.rejected.count).toBe(1);
+    expect(by.rejected.byLender).toEqual({ aurix: 2, yubi: 1, revasure: 0 });
+    expect(o.total).toBe(6); // = Applied: everyone who asked for offers
+    expect([by.offerReceived.count, by.inProgress.count, by.disbursed.count, by.rejected.count]).toEqual([1, 1, 1, 3]);
+    expect(by.inProgress.byLender).toEqual({ aurix: 0, yubi: 1, revasure: 0 });
     for (const s of o.slices) expect(s.byLender.aurix + s.byLender.yubi + s.byLender.revasure).toBe(s.count);
   });
 });

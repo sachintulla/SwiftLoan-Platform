@@ -76,6 +76,34 @@ export const installsOf = (actions: MetaAction[] | undefined) => firstAction(act
 export const registrationsOf = (actions: MetaAction[] | undefined) =>
   firstAction(actions, ['app_custom_event.fb_mobile_complete_registration', 'omni_complete_registration', 'complete_registration']);
 
+/** Every result Meta reports that the Meta ads page shows, each under one plain key (owner, 2026-12-09: "show
+ *  everything we receive from Meta"). Each key lists the action types that mean the same thing, first match wins
+ *  (they overlap, never add them). The app events are the ones the app sends to Meta (src/analytics/meta.ts). */
+export const META_RESULTS = {
+  storeVisits: ['app_store_visit'],
+  installs: ['mobile_app_install', 'omni_app_install', 'app_install'],
+  appOpens: ['app_custom_event.fb_mobile_activate_app', 'omni_activate_app'],
+  signUps: ['app_custom_event.fb_mobile_complete_registration', 'omni_complete_registration', 'complete_registration'],
+  offersViewed: ['app_custom_event.fb_mobile_content_view', 'omni_view_content', 'view_content'],
+  applyTaps: ['app_custom_event.fb_mobile_initiated_checkout', 'omni_initiated_checkout', 'initiate_checkout'],
+  otherAppEvents: ['app_custom_event.other', 'omni_custom'],
+  websiteVisits: ['omni_landing_page_view', 'landing_page_view'],
+  engagement: ['post_engagement', 'page_engagement'],
+  videoViews: ['video_view'],
+  reactions: ['post_reaction'],
+  saves: ['onsite_conversion.post_save'],
+  comments: ['comment'],
+  shares: ['post'],
+} as const;
+export type MetaResultKey = keyof typeof META_RESULTS;
+
+/** Plain counts for every META_RESULTS key from a list of actions (e.g. one period's actions added up per type). */
+export function metaResults(actions: MetaAction[] | undefined): Record<MetaResultKey, number> {
+  const out = {} as Record<MetaResultKey, number>;
+  for (const k of Object.keys(META_RESULTS) as MetaResultKey[]) out[k] = firstAction(actions, [...META_RESULTS[k]]);
+  return out;
+}
+
 /** One `level=ad, time_increment=1` Insights row. */
 export interface InsightRow {
   date_start?: string; date_stop?: string;

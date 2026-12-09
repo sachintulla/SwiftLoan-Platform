@@ -1,0 +1,80 @@
+/* Admin → Analytics (lead quality). Prefix an-. */
+.an-page { display: grid; gap: 16px; container-type: inline-size; }
+.an-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.an-head h1 { margin: 0; font-size: 24px; }
+.an-head-tools { display: flex; gap: 10px; align-items: center; }
+.an-h2 { margin: 8px 0 -4px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.an-h2 small { margin-left: 8px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-faint); }
+
+/* Top row: the answer and the reasons side by side on a wide screen. */
+.an-top { display: grid; gap: 16px; grid-template-columns: 1fr; container-type: inline-size; }
+@container (min-width: 1100px) {
+  .an-top { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); }
+  .an-top .an-hero { grid-template-columns: 1fr; gap: 14px; padding: 18px 20px; }
+  .an-top .an-hero-big { font-size: 44px; }
+}
+.an-top > * { min-width: 0; }
+
+/* Hero */
+.an-hero { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; padding: 22px 26px; border-radius: 18px;
+  background: linear-gradient(135deg, var(--brand-ink), #0d5b5c); color: #fff; box-shadow: var(--shadow-lg); }
+@container (max-width: 560px) { .an-hero { grid-template-columns: 1fr; } }
+.an-hero-main { display: grid; gap: 2px; }
+.an-hero-kicker { font-size: 13px; font-weight: 600; opacity: .75; }
+.an-hero-big { font-family: var(--font-display); font-size: 56px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.an-hero-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.an-hero-sub { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.14); white-space: nowrap; }
+.an-funnel { display: grid; gap: 9px; }
+.an-fstep { display: grid; grid-template-columns: 88px 1fr 52px; align-items: center; gap: 12px; }
+.an-flabel { font-size: 13px; opacity: .85; }
+.an-ftrack { height: 14px; border-radius: 7px; background: rgba(255,255,255,.1); overflow: hidden; }
+.an-ftrack span { display: block; height: 100%; border-radius: 7px; background: rgba(255,255,255,.55); transition: width .6s ease; }
+.an-fstep.soft .an-ftrack span { background: #8fdcdb; }
+.an-fstep.hi .an-ftrack span { background: #4be0a0; }
+.an-fstep.hi .an-flabel, .an-fstep.hi .an-fval { font-weight: 700; opacity: 1; }
+.an-fval { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.an-fnote { margin: 2px 0 0; font-size: 11.5px; opacity: .6; }
+
+/* Cards */
+.an-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 16px 18px; min-width: 0; }
+.an-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.an-card-head h3 { margin: 0; font-size: 15px; }
+.an-insight { font-size: 12.5px; color: #17734a; background: #e3f6ec; padding: 3px 10px; border-radius: 999px; }
+.an-insight.bad { color: #a12a2a; background: #fde8e8; }
+
+/* Why no offer: fills the card's height next to the hero. */
+.an-why { display: flex; flex-direction: column; padding: 20px 24px; }
+.an-why .an-card-head { align-items: center; margin-bottom: 18px; }
+.an-why .an-card-head h3 { font-size: 19px; }
+.an-why .an-insight { font-size: 14px; padding: 5px 14px; flex: none; }
+.an-why .an-stack { height: 40px; border-radius: 10px; }
+.an-why .an-legend { flex: 1; align-content: space-evenly; gap: 14px 32px; margin-top: 20px; }
+.an-why .an-leg { font-size: 15.5px; grid-template-columns: 16px 1fr auto 56px; gap: 10px; }
+.an-why .an-leg i { width: 16px; height: 16px; border-radius: 4px; }
+.an-why .an-leg b { font-size: 18px; }
+.an-why .an-leg small { font-size: 13px; }
+.an-stack { display: flex; height: 26px; border-radius: 8px; overflow: hidden; gap: 2px; }
+.an-stack span { min-width: 3px; transition: width .6s ease; }
+.an-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin-top: 14px; }
+@container (max-width: 520px) { .an-legend { grid-template-columns: 1fr; } }
+.an-leg { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: 8px; font-size: 13px; }
+.an-leg i { width: 12px; height: 12px; border-radius: 3px; }
+.an-leg-label { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-leg b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.an-leg small { color: var(--text-faint); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+
+/* Who gets offers: column charts */
+.an-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@container (max-width: 900px) { .an-grid { grid-template-columns: 1fr; } }
+.an-cols { display: grid; gap: 8px; align-items: end; }
+.an-col { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.an-col-val { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.an-col-val.good { color: #17734a; } .an-col-val.mid { color: #8a5a00; } .an-col-val.bad { color: #a12a2a; }
+.an-col-track { width: 100%; max-width: 44px; height: 110px; display: flex; align-items: flex-end; background: var(--surface-2); border-radius: 8px; overflow: hidden; }
+.an-col-track span { width: 100%; border-radius: 8px 8px 0 0; transition: height .6s ease; }
+.an-col-track span.good { background: #2fb183; } .an-col-track span.mid { background: #f0b429; } .an-col-track span.bad { background: #e06464; }
+.an-col-label { font-size: 12px; font-weight: 600; color: var(--text); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.an-col-n { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.an-key { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin: 8px 0 -4px; }
+.an-key .an-h2 { margin: 0; }
+.an-key span { font-size: 12.5px; color: var(--text-faint); }

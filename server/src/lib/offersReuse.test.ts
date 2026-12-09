@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offersInputSignature, pickReusable, reuseWindowMs } from './offersReuse.js';
+import { offersInputSignature, pickReusable, reuseWindowMs, shouldReuseApplication } from './offersReuse.js';
 
 const user = {
   firstName: 'Ravi', lastName: 'Kumar', fullName: 'Ravi Kumar', phone: '9876543210', email: 'ravi@example.com',
@@ -84,5 +84,29 @@ describe('pickReusable — call the lender only when nothing usable exists', () 
   });
   it('ignores matching-but-stale applications when a fresh one exists', () => {
     expect(pickReusable([c('stale', 'S', 30), c('fresh', 'S', 5)], 'x', 'S', now, DAY)?.id).toBe('fresh');
+  });
+});
+
+describe('shouldReuseApplication (no new application unless something changed)', () => {
+  const latest = { loanType: 'personal', amount: 200000, tenureMonths: 12, purpose: 'Medical', employment: 'salaried', monthlyIncome: 40000, residenceType: 'rented', offersSignature: 'SIG' };
+  it('same form, same profile → reuse', () => {
+    expect(shouldReuseApplication(latest, { amount: 200000, purpose: 'Medical', employment: 'salaried', monthlyIncome: 40000, residenceType: 'rented' }, 'SIG')).toBe(true);
+  });
+  it('a changed amount or income → new application', () => {
+    expect(shouldReuseApplication(latest, { amount: 250000 }, 'SIG')).toBe(false);
+    expect(shouldReuseApplication(latest, { amount: 200000, monthlyIncome: 45000 }, 'SIG')).toBe(false);
+  });
+  it('a changed profile detail (fingerprint differs) → new application', () => {
+    expect(shouldReuseApplication(latest, { amount: 200000 }, 'OTHER')).toBe(false);
+  });
+  it('fields the caller does not send are not compared (the app sends only amount + tenure)', () => {
+    expect(shouldReuseApplication(latest, { amount: 200000, tenureMonths: 12, loanType: 'personal' }, 'SIG')).toBe(true);
+  });
+  it('offers never fetched → reused on the application fields alone', () => {
+    expect(shouldReuseApplication({ ...latest, offersSignature: null }, { amount: 200000 }, 'ANY')).toBe(true);
+    expect(shouldReuseApplication({ ...latest, offersSignature: null }, { amount: 300000 }, 'ANY')).toBe(false);
+  });
+  it('text is compared trimmed', () => {
+    expect(shouldReuseApplication(latest, { purpose: ' Medical ' }, 'SIG')).toBe(true);
   });
 });
