@@ -19,6 +19,7 @@ import { ah } from '../middleware/error.js';
 import { validate } from '../middleware/validate.js';
 import { ok, fail } from '../lib/http.js';
 import { verifyAdminAccess } from '../lib/adminJwt.js';
+import { auditAdmin } from '../middleware/adminAuth.js';
 import { verifyApiKey } from '../lib/apiKeys.js';
 import { resolveCustomer } from '../lib/journey.js';
 import { normalisePhone } from '../lib/dialer.js';
@@ -62,6 +63,8 @@ async function requireAdminOrApiKey(req: Request, res: Response, next: NextFunct
 
 export const notifyRouter = Router();
 notifyRouter.use(ah(requireAdminOrApiKey));
+// A send from Admin -> Send Notification is an important action (lib/auditKinds.ts); API-key calls (the voice agent) are not admin actions.
+notifyRouter.use((req, res, next) => (req.admin ? auditAdmin(req, res, next) : next()));
 
 const sendSchema = z.object({
   customerId: z.string().min(1).optional(),

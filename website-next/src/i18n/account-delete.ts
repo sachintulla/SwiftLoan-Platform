@@ -13,6 +13,13 @@ export const accountDeleteCopy = defineCopy({
     warnTitle: "This cannot be undone",
     warnBody:
       "Your profile, loan applications, offers, loans and KYC records, and any details we shared with partner lenders, are erased from our systems and you are signed out. Lenders you already applied to keep their own records.",
+    blockedTitle: "You can't delete your account right now",
+    blockedBody: {
+      disbursed: "Your loan has been disbursed, so your account cannot be deleted.",
+      loan: "You have a loan that is not closed yet, so your account cannot be deleted.",
+      agreement: "Your loan is approved and at the agreement stage, so your account cannot be deleted now.",
+    } as Record<string, string>,
+    blockedHelp: "Please contact SwiftLoan support if you need help.",
     activeLoan: "If you have a running loan, you still owe the repayments to your lender; deleting here does not close it.",
     reasonLabel: "Why are you leaving?",
     reasonRequired: "Please choose a reason to continue.",
@@ -43,6 +50,13 @@ export const accountDeleteCopy = defineCopy({
     warnTitle: "यह वापस नहीं हो सकता",
     warnBody:
       "आपकी प्रोफ़ाइल, लोन आवेदन, ऑफ़र, लोन और KYC रिकॉर्ड, और पार्टनर लेंडर्स के साथ साझा किया गया कोई भी विवरण हमारे सिस्टम से मिटा दिया जाएगा और आप साइन आउट हो जाएँगे। जिन लेंडर्स को आपने आवेदन किया है, वे अपने रिकॉर्ड अपने पास रखते हैं।",
+    blockedTitle: "अभी आप अपना अकाउंट डिलीट नहीं कर सकते",
+    blockedBody: {
+      disbursed: "आपका लोन डिस्बर्स हो चुका है, इसलिए आपका अकाउंट डिलीट नहीं हो सकता।",
+      loan: "आपका एक लोन अभी बंद नहीं हुआ है, इसलिए आपका अकाउंट डिलीट नहीं हो सकता।",
+      agreement: "आपका लोन अप्रूव हो चुका है और एग्रीमेंट स्टेज पर है, इसलिए अभी आपका अकाउंट डिलीट नहीं हो सकता।",
+    } as Record<string, string>,
+    blockedHelp: "मदद के लिए SwiftLoan सपोर्ट से संपर्क करें।",
     activeLoan: "अगर आपका कोई लोन चल रहा है, तो उसकी किस्तें आपको लेंडर को चुकानी होंगी; यहाँ हटाने से वह बंद नहीं होता।",
     reasonLabel: "आप क्यों जा रहे हैं?",
     reasonRequired: "आगे बढ़ने के लिए कृपया कारण चुनें।",
@@ -73,6 +87,13 @@ export const accountDeleteCopy = defineCopy({
     warnTitle: "దీన్ని వెనక్కి తీసుకోలేరు",
     warnBody:
       "మీ ప్రొఫైల్, లోన్ దరఖాస్తులు, ఆఫర్లు, లోన్లు మరియు KYC రికార్డులు, అలాగే భాగస్వామ్య రుణదాతలతో పంచుకున్న ఏ వివరాలైనా మా సిస్టమ్‌ల నుండి తొలగించబడతాయి మరియు మీరు సైన్ అవుట్ అవుతారు. మీరు దరఖాస్తు చేసిన రుణదాతలు వారి సొంత రికార్డులను ఉంచుకుంటారు.",
+    blockedTitle: "ఇప్పుడు మీ అకౌంట్ డిలీట్ చేయలేరు",
+    blockedBody: {
+      disbursed: "మీ లోన్ డిస్బర్స్ అయింది, కాబట్టి మీ అకౌంట్ డిలీట్ చేయలేము.",
+      loan: "మీ లోన్ ఇంకా ముగియలేదు, కాబట్టి మీ అకౌంట్ డిలీట్ చేయలేము.",
+      agreement: "మీ లోన్ అప్రూవ్ అయి అగ్రిమెంట్ స్టేజ్‌లో ఉంది, కాబట్టి ఇప్పుడు మీ అకౌంట్ డిలీట్ చేయలేము.",
+    } as Record<string, string>,
+    blockedHelp: "సహాయం కోసం SwiftLoan సపోర్ట్‌ను సంప్రదించండి.",
     activeLoan: "మీకు నడుస్తున్న లోన్ ఉంటే, దాని చెల్లింపులు మీరు రుణదాతకు చెల్లించాల్సిందే; ఇక్కడ తొలగించడం వల్ల అది ముగియదు.",
     reasonLabel: "మీరు ఎందుకు వెళ్తున్నారు?",
     reasonRequired: "కొనసాగడానికి దయచేసి ఒక కారణాన్ని ఎంచుకోండి.",

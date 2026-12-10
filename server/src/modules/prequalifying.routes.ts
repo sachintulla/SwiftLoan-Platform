@@ -4,7 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { ah, HttpError } from '../middleware/error.js';
 import { ok, created } from '../lib/http.js';
 import { requireAuth } from '../middleware/auth.js';
-import { requireAdmin } from '../middleware/adminAuth.js';
+import { requireAdmin, auditAdmin } from '../middleware/adminAuth.js';
 import { validate } from '../middleware/validate.js';
 import { scoped } from '../lib/log.js';
 
@@ -51,6 +51,7 @@ prequalifyingRouter.get(
 prequalifyingRouter.get(
   '/api/admin/prequalifying-offers',
   requireAdmin,
+  auditAdmin,
   ah(async (_req, res) => {
     const offers = await prisma.prequalifyingOffer.findMany({ orderBy: { displayOrder: 'asc' } });
     return ok(res, offers, 'Pre-qualifying offers');
@@ -61,6 +62,7 @@ prequalifyingRouter.get(
 prequalifyingRouter.post(
   '/api/admin/prequalifying-offers',
   requireAdmin,
+  auditAdmin,
   validate(offerSchema),
   ah(async (req, res) => {
     const offer = await prisma.prequalifyingOffer.create({ data: req.body });
@@ -73,6 +75,7 @@ prequalifyingRouter.post(
 prequalifyingRouter.put(
   '/api/admin/prequalifying-offers/:id',
   requireAdmin,
+  auditAdmin,
   validate(offerSchema.partial()),
   ah(async (req, res) => {
     const existing = await prisma.prequalifyingOffer.findUnique({ where: { id: req.params.id } });
@@ -87,6 +90,7 @@ prequalifyingRouter.put(
 prequalifyingRouter.delete(
   '/api/admin/prequalifying-offers/:id',
   requireAdmin,
+  auditAdmin,
   ah(async (req, res) => {
     const existing = await prisma.prequalifyingOffer.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new HttpError(404, 'Offer not found');

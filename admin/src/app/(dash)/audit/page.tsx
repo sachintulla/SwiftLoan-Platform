@@ -1,171 +1,184 @@
 'use client';
-import React, { useState } from 'react';
+// Admin → Audit Log (super admins only): every IMPORTANT admin action (added, edited, deleted, sent, sign-ins, security
+// changes, sensitive views, exports) with who did it, the exact time and the machine's IP address. What is recorded is
+// decided on the server (server/src/lib/auditKinds.ts). API: GET /api/admin/ops/audit.
+import './audit.css';
+import React, { useMemo, useState } from 'react';
 import useSWR from 'swr';
-import { swrFetcher, ApiError, getAdmin } from '@/lib/api';
-import { Card, FilterChips, Pagination, TableSkeleton, Empty, SearchBox } from '@/components/ui';
-import { timeAgo, num } from '@/lib/format';
+import { swrFetcher, ApiError } from '@/lib/api';
+import { num, timeAgo } from '@/lib/format';
+import { PERIODS, computeRange, type Period } from '@/lib/period';
+import DateRangeFilter from '@/components/dateRange/DateRangeFilter';
+import { Icon } from '@/components/Icon';
+import { SuperAdminOnly, useAdminRole } from '@/components/SuperAdminOnly';
+import { useDebounced } from '@/lib/hooks';
+import { KIND_ORDER, deviceText, exactTime, kindMeta, resultText } from '@/lib/auditLog';
 
 interface AuditEntry {
-  id: string;
-  adminEmail: string | null;
-  action: string;
-  entity: string | null;
-  entityId: string | null;
-  method: string | null;
-  path: string | null;
-  status: number | null;
-  ip: string | null;
-  userAgent: string | null;
-  metadata: unknown;
-  createdAt: string;
+  id: string; adminEmail: string | null; action: string; entity: string | null; entityId: string | null;
+  method: string | null; path: string | null; status: number | null; ip: string | null; userAgent: string | null;
+  metadata: unknown; createdAt: string; kind: string | null; summary: string | null;
 }
+interface Payload { entries: AuditEntry[]; kinds: Record<string, number>; admins: { email: string; count: number }[] }
 
-function statusColor(s: number | null) {
-  if (s == null) return undefined;
-  if (s >= 500) return 'var(--red)';
-  if (s >= 400) return 'var(--amber)';
-  return 'var(--green)';
-}
+const DATE_PRESETS = PERIODS.filter((p) => p.key !== 'custom');
+const PAGE_SIZE = 50;
 
 export default function AuditPage() {
-  const role = getAdmin()?.role;
-
-  const [action, setAction] = useState('');
-  const [entity, setEntity] = useState('');
-  const [adminId, setAdminId] = useState('');
-  const [entityId, setEntityId] = useState('');
+  const role = useAdminRole();
+  const [kind, setKind] = useState('');
+  const [admin, setAdmin] = useState('');
+  const [search, setSearch] = useState('');
+  const [period, setPeriod] = useState<Period>('all');
+  const [cFrom, setCFrom] = useState('');
+  const [cTo, setCTo] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
+  const q = useDebounced(search, 300);
 
-  const qs = new URLSearchParams({
-    page: String(page), pageSize: '25',
-    ...(action ? { action } : {}), ...(entity ? { entity } : {}),
-    ...(adminId ? { adminId } : {}), ...(entityId ? { entityId } : {}),
-  });
-  const { data, error, isLoading, mutate } = useSWR(`/api/admin/ops/audit?${qs.toString()}`, swrFetcher);
+  const range = useMemo(() => computeRange(period, cFrom, cTo), [period, cFrom, cTo]);
+  const qs = useMemo(() => {
+    const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+    if (kind) p.set('kind', kind);
+    if (admin) p.set('adminEmail', admin);
+    if (q.trim()) p.set('search', q.trim());
+    if (range.from) p.set('from', range.from);
+    if (range.to) p.set('to', range.to);
+    return p.toString();
+  }, [page, kind, admin, q, range]);
 
-  // A 403 from the API is the authority; the local role only hides the nav entry.
-  const forbidden = error instanceof ApiError && error.status === 403;
+  const { data, error, isLoading, mutate } = useSWR(role === 'super_admin' ? `/api/admin/ops/audit?${qs}` : null, swrFetcher, { keepPreviousData: true });
+  if ((role !== undefined && role !== 'super_admin') || (error instanceof ApiError && error.status === 403)) return <SuperAdminOnly title="Audit Log" what="the audit log" />;
 
-  // Defensive: entries live under data.entries, but tolerate a bare array.
-  const payload = data?.data as
-    | AuditEntry[]
-    | { entries?: AuditEntry[]; actions?: { action: string; count: number }[] }
-    | undefined;
-  const entries: AuditEntry[] = Array.isArray(payload) ? payload : (Array.isArray(payload?.entries) ? payload!.entries! : []);
-  const actionFacets = (!Array.isArray(payload) && Array.isArray(payload?.actions) ? payload!.actions! : [])
-    .filter((a) => a && typeof a.action === 'string');
+  const payload = data?.data as Payload | undefined;
+  const rows = payload?.entries ?? [];
+  const kinds = payload?.kinds ?? {};
+  const total = Object.values(kinds).reduce((a, b) => a + b, 0);
   const pg = data?.pagination;
-
-  const chipOptions = [
-    { key: '', label: 'All actions' },
-    ...actionFacets.map((a) => ({ key: a.action, label: `${a.action} (${num(a.count)})` })),
-  ];
-
-  if (forbidden || (role && role !== 'super_admin')) {
-    return (
-      <div className="page">
-        <h1 className="page-title">Audit Log</h1>
-        <div style={{ marginTop: 16 }}>
-          <Card>
-            <div className="empty">
-              <b>super_admin only</b>
-              <p style={{ marginTop: 8, maxWidth: 460, marginInline: 'auto' }}>
-                The audit log records every administrative action, so it is restricted to super admins.
-                {role ? <> Your role is <span className="mono">{role}</span>.</> : null} Ask a super admin if you need access.
-              </p>
-            </div>
-          </Card>
-        </div>
-      </div>
-    );
-  }
+  const reset = (fn: () => void) => { fn(); setPage(1); setOpen(null); };
 
   return (
-    <div className="page">
-      <h1 className="page-title">Audit Log</h1>
-      <p className="page-sub">Every administrative action, who took it, and what it touched.</p>
+    <div className="page al-page">
+      <div className="al-head">
+        <div>
+          <div className="al-eyebrow"><Icon name="lock" size={13} /> Super admins only</div>
+          <h1>Audit Log</h1>
+          <p>Every important change made in this admin: what was added, edited, deleted or sent, plus sign-ins. Each entry shows who did it, the exact time (India) and the IP address of their machine.</p>
+        </div>
+        <span className="al-pill"><Icon name="shield" size={14} /> Passwords and codes are never recorded</span>
+      </div>
 
-      <div style={{ marginTop: 16 }}>
-        <Card>
-          <div style={{ display: 'grid', gap: 12, marginBottom: 14 }}>
-            <FilterChips options={chipOptions} value={action} onChange={(v) => { setAction(v); setPage(1); }} />
-            <div className="row wrap between" style={{ gap: 12 }}>
-              <div className="row wrap" style={{ gap: 10 }}>
-                <SearchBox value={entity} onChange={(v) => { setEntity(v); setPage(1); }} placeholder="Entity (e.g. campaign)" />
-                <SearchBox value={entityId} onChange={(v) => { setEntityId(v); setPage(1); }} placeholder="Entity ID…" />
-                <SearchBox value={adminId} onChange={(v) => { setAdminId(v); setPage(1); }} placeholder="Admin ID…" />
-              </div>
-              <button className="btn" onClick={() => { setAction(''); setEntity(''); setEntityId(''); setAdminId(''); setPage(1); }}>
-                Clear filters
-              </button>
+      <div className="al-kinds">
+        <button type="button" className={`al-kind ${kind === '' ? 'on' : ''}`} onClick={() => reset(() => setKind(''))}>
+          <span className="al-kind-top"><Icon name="scroll" size={14} />All</span>
+          <span className="al-kind-num">{num(total)}</span>
+        </button>
+        {KIND_ORDER.map((k) => {
+          const m = kindMeta(k);
+          return (
+            <button key={k} type="button" className={`al-kind ${kind === k ? 'on' : ''}`} onClick={() => reset(() => setKind(kind === k ? '' : k))}>
+              <span className="al-kind-top"><Icon name={m.icon} size={14} />{m.label}</span>
+              <span className="al-kind-num">{num(kinds[k] ?? 0)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="al-panel">
+        <div className="al-toolbar">
+          <label className="al-search">
+            <Icon name="search" size={16} />
+            <input value={search} onChange={(e) => reset(() => setSearch(e.target.value))} placeholder="Search by admin email, IP address or what was done" aria-label="Search the audit log" />
+          </label>
+          <select className="al-select" value={admin} onChange={(e) => reset(() => setAdmin(e.target.value))} aria-label="Admin">
+            <option value="">All admins</option>
+            {(payload?.admins ?? []).map((a) => <option key={a.email} value={a.email}>{a.email} ({num(a.count)})</option>)}
+          </select>
+          <DateRangeFilter
+            value={{ preset: period, from: cFrom, to: cTo }}
+            presets={DATE_PRESETS}
+            defaultPreset="all"
+            ariaLabel="Dates"
+            onChange={(v) => reset(() => {
+              setPeriod(PERIODS.some((x) => x.key === v.preset) ? (v.preset as Period) : 'all');
+              setCFrom(v.from);
+              setCTo(v.to);
+            })}
+          />
+          <span className="al-count">{pg ? `${num(pg.total)} ${pg.total === 1 ? 'entry' : 'entries'}` : ''}</span>
+        </div>
+
+        {error ? (
+          <div className="al-empty"><b>Could not load the audit log</b>{(error as Error).message}
+            <div><button className="btn" style={{ marginTop: 12 }} onClick={() => mutate()}>Try again</button></div></div>
+        ) : !role || (isLoading && !data) ? (
+          <div className="al-empty">Loading…</div>
+        ) : rows.length === 0 ? (
+          <div className="al-empty"><b>No entries</b>Nothing matches these filters.</div>
+        ) : (
+          <div>
+            <div className="al-row al-row-head" aria-hidden>
+              <span>When</span><span>Admin</span><span>What was done</span><span className="al-hide-md">IP address</span><span>Result</span><span />
             </div>
+            {rows.map((e) => {
+              const m = kindMeta(e.kind);
+              const r = resultText(e.status);
+              const expanded = open === e.id;
+              return (
+                <React.Fragment key={e.id}>
+                  <button type="button" className="al-row" onClick={() => setOpen(expanded ? null : e.id)} aria-expanded={expanded}>
+                    <span>
+                      <span style={{ fontWeight: 500 }}>{exactTime(e.createdAt)}</span>
+                      <div className="al-sub">{timeAgo(e.createdAt)}</div>
+                    </span>
+                    <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                      {e.adminEmail || <span className="al-sub">Unknown</span>}
+                      <div className="al-sub">{deviceText(e.userAgent)}</div>
+                    </span>
+                    <span className="al-what">
+                      <span className={`al-ic ${m.tone}`}><Icon name={m.icon} size={15} /></span>
+                      <span style={{ minWidth: 0 }}>
+                        <b>{e.summary || `${m.label} ${(e.entity ?? 'item').replace(/-/g, ' ')}`}</b>
+                        <div className="al-sub">{m.label}{e.entityId ? <> · <span className="al-mono" style={{ fontSize: 11 }}>{e.entityId.slice(0, 8)}</span></> : null}</div>
+                      </span>
+                    </span>
+                    <span className="al-hide-md">{e.ip ? <span className="al-ip" title={e.ip === '127.0.0.1' ? 'This computer (a local run)' : undefined}>{e.ip}</span> : <span className="al-sub">—</span>}</span>
+                    <span className={r.ok ? 'al-ok' : 'al-bad'}>{r.text}</span>
+                    <Icon name="chevronRight" size={16} className={`al-chev ${expanded ? 'open' : ''}`} />
+                  </button>
+                  {expanded && (
+                    <div className="al-detail">
+                      <dl className="al-kv">
+                        <dt>Exact time</dt><dd>{exactTime(e.createdAt)} (India)</dd>
+                        <dt>Admin</dt><dd>{e.adminEmail || 'Unknown'}</dd>
+                        <dt>IP address</dt><dd className="al-mono">{e.ip || '—'}</dd>
+                        <dt>Device</dt><dd>{deviceText(e.userAgent)}<div className="al-sub" style={{ overflowWrap: 'anywhere' }}>{e.userAgent || ''}</div></dd>
+                        <dt>Request</dt><dd className="al-mono">{e.method} {e.path} → {e.status ?? '—'}</dd>
+                        {e.entityId ? <><dt>Item id</dt><dd className="al-mono">{e.entityId}</dd></> : null}
+                      </dl>
+                      {e.metadata != null && JSON.stringify(e.metadata) !== '{}' ? (
+                        <>
+                          <div className="al-sub" style={{ marginBottom: 6, fontWeight: 600 }}>What was sent (passwords and codes removed)</div>
+                          <pre className="al-json">{JSON.stringify(e.metadata, null, 2)}</pre>
+                        </>
+                      ) : null}
+                    </div>
+                  )}
+                </React.Fragment>
+              );
+            })}
           </div>
+        )}
 
-          {error ? (
-            <div className="empty">
-              Could not load the audit log — {(error as Error).message}
-              <div><button className="btn" style={{ marginTop: 12 }} onClick={() => mutate()}>Retry</button></div>
-            </div>
-          ) : isLoading ? (
-            <TableSkeleton rows={8} cols={7} />
-          ) : entries.length === 0 ? (
-            <Empty label="No audit entries match these filters" />
-          ) : (
-            <div className="table-wrap"><table className="data">
-              <thead><tr>
-                <th>When</th><th>Admin</th><th>Action</th><th>Entity</th><th>Request</th><th>Status</th><th>IP</th><th></th>
-              </tr></thead>
-              <tbody>{entries.map((e) => {
-                const expanded = open === e.id;
-                return (
-                  <React.Fragment key={e.id}>
-                    <tr>
-                      <td className="muted" style={{ fontSize: 12 }} title={e.createdAt}>{timeAgo(e.createdAt)}</td>
-                      <td style={{ fontSize: 12.5 }}>{e.adminEmail || <span className="muted">—</span>}</td>
-                      <td className="mono" style={{ fontSize: 12 }}>{e.action}</td>
-                      <td style={{ fontSize: 12 }}>
-                        {e.entity ? <>{e.entity}{e.entityId ? <div className="muted mono" style={{ fontSize: 11 }}>{e.entityId}</div> : null}</> : <span className="muted">—</span>}
-                      </td>
-                      <td className="mono" style={{ fontSize: 11.5, maxWidth: 260, overflowWrap: 'anywhere' }}>
-                        {e.method || ''} {e.path || ''}
-                      </td>
-                      <td className="mono" style={{ color: statusColor(e.status) }}>{e.status ?? '—'}</td>
-                      <td className="mono muted" style={{ fontSize: 11.5 }}>{e.ip || '—'}</td>
-                      <td>
-                        <button className="btn" style={{ padding: '4px 10px', fontSize: 11.5 }} onClick={() => setOpen(expanded ? null : e.id)}>
-                          {expanded ? 'Hide' : 'Details'}
-                        </button>
-                      </td>
-                    </tr>
-                    {expanded && (
-                      <tr>
-                        <td colSpan={8}>
-                          <div style={{ padding: '4px 0 10px', display: 'grid', gap: 8 }}>
-                            <div className="muted" style={{ fontSize: 11.5, overflowWrap: 'anywhere' }}>
-                              <b>User agent:</b> {e.userAgent || '—'}
-                            </div>
-                            <div>
-                              <div style={{ fontSize: 11.5, fontWeight: 600, marginBottom: 4 }}>Metadata</div>
-                              {e.metadata == null ? (
-                                <span className="muted" style={{ fontSize: 12 }}>No metadata recorded</span>
-                              ) : (
-                                <pre className="mono" style={{ background: 'var(--grey-bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 12, fontSize: 11.5, maxHeight: 280, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0 }}>
-                                  {typeof e.metadata === 'string' ? e.metadata : JSON.stringify(e.metadata, null, 2)}
-                                </pre>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}</tbody>
-            </table></div>
-          )}
-          {pg && <Pagination page={pg.page} totalPages={pg.totalPages} onPage={setPage} />}
-        </Card>
+        {pg && pg.totalPages > 1 ? (
+          <div className="al-pager">
+            <span>Page {pg.page} of {pg.totalPages}</span>
+            <span className="row" style={{ gap: 8 }}>
+              <button className="btn" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)}>Previous</button>
+              <button className="btn" disabled={pg.page >= pg.totalPages} onClick={() => setPage(pg.page + 1)}>Next</button>
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );

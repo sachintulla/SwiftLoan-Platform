@@ -12,6 +12,7 @@
 import { prisma } from './prisma.js';
 import { phoneKey } from './messageStatus.js';
 import { scoped } from './log.js';
+import { prepareDeletionBackup } from './deletedAccountsDb.js';
 
 const log = scoped('customer-erasure');
 
@@ -21,7 +22,7 @@ export interface CustomerErasureResult {
   phone?: string;
 }
 
-export async function eraseCustomer(customerId: string): Promise<CustomerErasureResult> {
+export async function eraseCustomer(customerId: string, opts: { deletedBy?: string | null } = {}): Promise<CustomerErasureResult> {
   const c = await prisma.customer.findUnique({
     where: { id: customerId },
     select: { id: true, phone: true, userId: true },
@@ -35,7 +36,13 @@ export async function eraseCustomer(customerId: string): Promise<CustomerErasure
     ? await prisma.user.findUnique({ where: { id: c.userId }, select: { id: true } })
     : await prisma.user.findUnique({ where: { phone }, select: { id: true } }).catch(() => null);
 
+  // Deleted-account backup: saved first in the same transaction (no copy = no delete).
+  const backup = await prepareDeletionBackup(
+    { userId: user?.id, customerIds: [customerId], phone },
+    { source: 'admin', deletedBy: opts.deletedBy ?? null },
+  );
   await prisma.$transaction([
+    backup.create,
     ...crmErasureOps({ customerIds: [customerId], phone, userId: user?.id }),
     // The linked User account + its plain-FK partner leads. Deleting the User
     // cascades applications/offers/lenderApplications/loans/kyc/consents/tokens.

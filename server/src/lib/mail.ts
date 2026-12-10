@@ -8,6 +8,7 @@
 //   SMTP_USER, SMTP_PASS   — credentials (omit both for an open relay)
 //   MAIL_FROM              — e.g. "SwiftLoan Support <support@swiftloan.ai>"
 //   SUPPORT_NOTIFY_TO      — comma-separated inbox(es) that receive new-ticket mail
+//   SUPPORT_NOTIFY_CC      — comma-separated people copied (CC) on every team support alert
 //
 // The transport is the only part that knows about SMTP: everything a mail carries is decided in
 // mailOptions() (pure, tested), so reading the same mailbox through Gmail later changes one function.
@@ -19,6 +20,8 @@ const log = scoped('mail');
 
 export interface MailMessage {
   to: string | string[];
+  /** Copied recipients (visible to everyone on the mail). */
+  cc?: string[];
   subject: string;
   text: string;
   html: string;
@@ -107,6 +110,7 @@ export function mailOptions(msg: MailMessage, from: string | undefined) {
   return {
     from,
     to: msg.to,
+    ...(msg.cc?.length ? { cc: msg.cc } : {}),
     subject: headerSafe(msg.subject),
     text: msg.text,
     html: msg.html,

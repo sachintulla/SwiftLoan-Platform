@@ -45,6 +45,35 @@ export function searchTerm(q: Query): string | undefined {
   return qStr(q.search, 100);
 }
 
+/**
+ * The Customers search (list AND CSV export; SL-113, 2026-12-10). Matches, ignoring case:
+ * the CRM row's name / email / phone, AND the linked account's full / first / last name and email (the account often holds
+ * the real name when the CRM row has none). Several words must each match a name somewhere ("asha kumari" finds first
+ * "Asha" + last "Kumari"). A typed number in any form ("+91 98765 43210") is matched on its digits.
+ */
+export function customerSearchWhere(raw: string): Prisma.CustomerWhereInput {
+  const s = raw.trim().slice(0, 100);
+  const ci = (v: string) => ({ contains: v, mode: 'insensitive' as const });
+  const nameMatch = (v: string): Prisma.CustomerWhereInput[] => [
+    { name: ci(v) },
+    { user: { is: { OR: [{ fullName: ci(v) }, { firstName: ci(v) }, { lastName: ci(v) }] } } },
+  ];
+  const or: Prisma.CustomerWhereInput[] = [
+    ...nameMatch(s),
+    { email: ci(s) },
+    { user: { is: { email: ci(s) } } },
+    { phone: { contains: s } },
+  ];
+  const digits = s.replace(/[\s+()-]/g, '');
+  if (/^\d{4,}$/.test(digits)) {
+    const bare = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
+    if (bare !== s) or.push({ phone: { contains: bare } });
+  }
+  const words = s.split(/\s+/).filter(Boolean);
+  if (words.length > 1) or.push({ AND: words.map((w) => ({ OR: nameMatch(w) })) });
+  return { OR: or };
+}
+
 /** ?from=&to= (ISO instants) as a Prisma date filter. An unparseable date is ignored, never an error. */
 export function dateRange(q: Query): { gte?: Date; lte?: Date } | undefined {
   const r: { gte?: Date; lte?: Date } = {};
@@ -344,13 +373,7 @@ export function buildCustomerExportWhere(q: Query): Prisma.CustomerWhereInput {
   if (range) where.createdAt = range;
 
   const search = searchTerm(q);
-  if (search) {
-    where.OR = [
-      { name: { contains: search, mode: 'insensitive' } },
-      { phone: { contains: search } },
-      { email: { contains: search, mode: 'insensitive' } },
-    ];
-  }
+  if (search) Object.assign(where, customerSearchWhere(search));
 
   const stalled = parseInt(qStr(q.stalledMinutes) ?? '', 10);
   if (Number.isFinite(stalled) && stalled > 0) {

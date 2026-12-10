@@ -38,6 +38,7 @@ import { adminAlertsRouter } from './modules/adminAlerts.routes.js';
 import { adminEmailRouter } from './modules/adminEmail.routes.js';
 import { adminTimingsRouter } from './modules/adminTimings.routes.js';
 import { adminTestNumbersRouter } from './modules/adminTestNumbers.routes.js';
+import { adminDeletedAccountsRouter } from './modules/adminDeletedAccounts.routes.js';
 import { whatsappStatusRouter } from './modules/whatsappStatus.routes.js';
 import { agentsRouter } from './modules/agents.routes.js';
 import { stallRulesRouter } from './modules/stallRules.routes.js';
@@ -190,6 +191,7 @@ export function createApp() {
   app.use('/api/admin/email', adminEmailRouter); // emails our team writes to a customer (verified addresses only)
   app.use('/api/admin/api-errors', adminApiErrorsRouter); // failed API/webhook calls (ApiLog), with payloads
   app.use('/api/admin/timings', adminTimingsRouter); // every admin-editable timing and limit
+  app.use('/api/admin/deleted-accounts', adminDeletedAccountsRouter); // sealed copies of deleted accounts (super admins only)
   app.use('/api/admin/test-numbers', adminTestNumbersRouter); // numbers that may sign in with the shared test code
   app.use('/api/admin/agents', agentsRouter);
   app.use('/api/admin/stall-rules', stallRulesRouter);
