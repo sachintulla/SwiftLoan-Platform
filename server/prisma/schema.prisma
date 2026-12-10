@@ -926,17 +926,17 @@ model AppDownload {
   // ── The ad that brought the install (lib/metaInstallReferrer.ts) ──
   /// The Play Install Referrer text, kept only when it names an ad. No personal data: our Meta app ID, a timestamp
   /// and Meta's encrypted ad details. NOT `referrer` above, which is the reference of one of OUR links.
-  playReferrer   String?
+  playReferrer     String?
   /// Filled once the encrypted part is opened with Meta's key (env META_INSTALL_REFERRER_KEY). Names are Ads Manager's:
   /// Campaign > Ad set > Ad.
-  adAccountId    String?
-  adCampaignId   String?
-  adCampaignName String?
-  adSetId        String?
-  adSetName      String?
-  adId           String?
-  adName         String?
-  adDecodedAt    DateTime?
+  adAccountId      String?
+  adCampaignId     String?
+  adCampaignName   String?
+  adSetId          String?
+  adSetName        String?
+  adId             String?
+  adName           String?
+  adDecodedAt      DateTime?
   /// md5 of `playReferrer`. Google Play hands a reinstall the SAME text as the first install of that ad click, so a second
   /// claim with a known hash returns the first row instead of counting the click twice (lib/referral.ts claimInstall).
   playReferrerHash String?
@@ -1007,11 +1007,17 @@ model AdminAuditLog {
   userAgent  String?
   /// Request body with secrets stripped.
   metadata   Json?
+  /// added | edited | deleted | sent | signin | security | viewed | exported (lib/auditKinds.ts). Only important actions are recorded.
+  kind       String?
+  /// One line in plain words, e.g. "Deleted customer" or "Edited timing setting · install.schedule".
+  summary    String?
   createdAt  DateTime   @default(now())
 
   @@index([adminId, createdAt])
   @@index([action, createdAt])
   @@index([entity, entityId])
+  @@index([kind, createdAt])
+  @@index([createdAt])
 }
 
 /// WS6 — single-use password reset tokens.
@@ -2013,4 +2019,52 @@ model WaCampaignRecipient {
 
   @@unique([campaignId, phone])
   @@index([campaignId, status, rowNumber])
+}
+
+/// A sealed copy of a person's details, saved in the same transaction that deletes their account (app/website
+/// DELETE /users/me, or admin erasure). Owner, 2026-12-10: kept permanently (no expiry yet), super admins only
+/// (Admin → Deleted accounts). The full copy is AES-256-GCM encrypted in `dataEnc` (lib/pii.ts); only the list
+/// columns below are stored in the clear; the PAN is never shown. Not linked to User/Customer: those rows are gone.
+model DeletedAccount {
+  id               String    @id @default(uuid())
+  deletedAt        DateTime  @default(now())
+  /// app | website | admin
+  source           String
+  /// The admin's email when an admin deleted it; null when the person deleted it themself.
+  deletedBy        String?
+  reasonCode       String?
+  reasonDetails    String?
+  formerUserId     String?
+  /// Shown in the list and searchable by name.
+  displayName      String?
+  /// The 10-digit number (owner, 2026-12-10: everything is shown except the PAN, which is always masked).
+  phone            String?
+  phoneLast4       String?
+  /// Their real status at the moment of deletion (lib/customerStatus.ts), e.g. "No offers found" + its detail.
+  statusKey        String?
+  statusLabel      String?
+  statusDetail     String?
+  /// Where they left off (lib/dropoffSteps.ts deriveDropoff): which step, since when, and why (no offers).
+  leftOffKey       String?
+  leftOffLabel     String?
+  leftOffAt        DateTime?
+  leftOffReason    String?
+  /// Latest application at deletion: reference, amount (whole rupees) and status.
+  lastAppRef       String?
+  lastAppAmount    Int?
+  lastAppStatus    String?
+  accountCreatedAt DateTime?
+  hadApplication   Boolean   @default(false)
+  hadLoan          Boolean   @default(false)
+  hadActiveLoan    Boolean   @default(false)
+  /// How many of each record the copy holds, e.g. { applications: 2, calls: 5 }.
+  counts           Json?
+  snapshotVersion  Int       @default(1)
+  sizeBytes        Int       @default(0)
+  dataEnc          String
+
+  @@index([deletedAt])
+  @@index([phone])
+  @@index([phoneLast4])
+  @@index([statusKey])
 }

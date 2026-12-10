@@ -14,6 +14,7 @@ import { reconcileStaleCalls, CALL_STALE_MINUTES } from '../lib/callReconcile.js
 import { scoped } from '../lib/log.js';
 import { toCsv } from '../lib/csv.js';
 import { auditExport, sendCsv, csvFilename } from '../lib/exportAudit.js';
+import { AUDIT_KINDS } from '../lib/auditKinds.js';
 import { EXPORT_LIMIT, buildCustomerExportWhere, customerOtpWhere, qStr } from '../lib/listFilters.js';
 import { isCustomerStatusKey } from '../lib/customerStatus.js';
 import { customerIdsByStatus, loadCustomerStatuses } from '../lib/customerStatusDb.js';
@@ -27,27 +28,52 @@ adminOpsRouter.use(auditAdmin);
 
 /* ─────────────────────────── audit log ─────────────────────────── */
 
-// GET /api/admin/ops/audit?adminId=&action=&entity=&page=
+// GET /api/admin/ops/audit?kind=&from=&to=&search=&adminEmail=&entity=&entityId=&page=
+// Important admin actions only (rows with a `kind`, lib/auditKinds.ts), newest first, with the machine's IP and the time.
+// search = an admin email, an IP address, an id or words of the summary.
 adminOpsRouter.get('/audit', requireRole(...CAN_ADMINISTER), ah(async (req, res) => {
   const { page, pageSize, skip, take } = pageParams(req.query as Record<string, unknown>, 50);
   const q = req.query as Record<string, string | undefined>;
 
-  const where: Record<string, unknown> = {};
-  if (q.adminId) where.adminId = q.adminId;
-  if (q.action) where.action = { contains: q.action };
-  if (q.entity) where.entity = q.entity;
-  if (q.entityId) where.entityId = q.entityId;
+  const base: Record<string, unknown> = { kind: { not: null } };
+  if (q.adminId) base.adminId = q.adminId;
+  if (q.adminEmail) base.adminEmail = q.adminEmail;
+  if (q.action) base.action = { contains: q.action };
+  if (q.entity) base.entity = q.entity;
+  if (q.entityId) base.entityId = q.entityId;
+  const from = q.from ? new Date(q.from) : null;
+  const to = q.to ? new Date(q.to) : null;
+  if ((from && !Number.isNaN(+from)) || (to && !Number.isNaN(+to))) {
+    base.createdAt = { ...(from && !Number.isNaN(+from) ? { gte: from } : {}), ...(to && !Number.isNaN(+to) ? { lte: to } : {}) };
+  }
+  const term = (q.search ?? '').trim().slice(0, 80);
+  if (term) {
+    base.OR = [
+      { adminEmail: { contains: term, mode: 'insensitive' } },
+      { ip: { contains: term } },
+      { summary: { contains: term, mode: 'insensitive' } },
+      { entityId: term },
+    ];
+  }
+  const where = q.kind && (AUDIT_KINDS as readonly string[]).includes(q.kind) ? { ...base, kind: q.kind } : base;
 
-  const [rows, total, actions] = await Promise.all([
+  const [rows, total, kinds, admins] = await Promise.all([
     prisma.adminAuditLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take }),
     prisma.adminAuditLog.count({ where }),
-    // Distinct actions, so the UI filter offers only what actually occurs.
-    prisma.adminAuditLog.groupBy({ by: ['action'], _count: { _all: true }, orderBy: { _count: { action: 'desc' } }, take: 40 }),
+    // Counts per kind for the same slice (ignoring the kind filter itself), so the chips show what each would list.
+    prisma.adminAuditLog.groupBy({ by: ['kind'], where: base, _count: { _all: true } }),
+    prisma.adminAuditLog.groupBy({ by: ['adminEmail'], where: { kind: { not: null }, adminEmail: { not: null } }, _count: { _all: true }, orderBy: { _count: { adminEmail: 'desc' } }, take: 50 }),
   ]);
 
+  const kindCounts: Record<string, number> = {};
+  for (const k of kinds) if (k.kind) kindCounts[k.kind] = k._count._all;
   return ok(
     res,
-    { entries: rows, actions: actions.map((a) => ({ action: a.action, count: a._count._all })) },
+    {
+      entries: rows,
+      kinds: kindCounts,
+      admins: admins.map((a) => ({ email: a.adminEmail, count: a._count._all })),
+    },
     'Audit log',
     paginate(page, pageSize, total),
   );

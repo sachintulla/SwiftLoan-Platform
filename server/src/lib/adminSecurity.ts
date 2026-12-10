@@ -10,6 +10,7 @@ import { timing } from './timings.js';
 import crypto from 'node:crypto';
 import type { Request } from 'express';
 import { prisma } from './prisma.js';
+import { auditKindOf, auditSummary, clientIp, type AuditKind } from './auditKinds.js';
 
 /* ─────────────────────────── audit log ─────────────────────────── */
 
@@ -41,17 +42,27 @@ export function redactBody(value: unknown, depth = 0): unknown {
 export function deriveAction(method: string, path: string): { action: string; entity?: string; entityId?: string } {
   const parts = path.replace(/^\/+/, '').split('/').filter(Boolean);
   const i = parts.indexOf('admin');
-  const rest = i >= 0 ? parts.slice(i + 1) : parts;
+  const rest = i >= 0 ? parts.slice(i + 1) : parts[0] === 'api' ? parts.slice(1) : parts; // /api/notify → notify
   const entity = rest[0]?.replace(/s$/, '');
-  const maybeId = rest[1] && /^[0-9a-f-]{8,}$/i.test(rest[1]) ? rest[1] : undefined;
+  // An id segment: a uuid / hex id, a cuid (TestLoginNumber, …) or a plain number.
+  const maybeId = rest[1] && (/^[0-9a-f-]{8,}$/i.test(rest[1]) || /^c[a-z0-9]{20,32}$/.test(rest[1]) || /^\d+$/.test(rest[1])) ? rest[1] : undefined;
   const verb = rest[maybeId ? 2 : 1];
   const op = verb ?? ({ POST: 'create', PATCH: 'update', PUT: 'update', DELETE: 'delete' }[method] ?? 'read');
   return { action: `${entity ?? 'admin'}.${op}`, entity, entityId: maybeId };
 }
 
-export async function writeAuditLog(req: Request, status: number): Promise<void> {
+/**
+ * Record one admin request in the audit log, IF it is an important action (lib/auditKinds.ts: added / edited / deleted /
+ * sent / exported; reads and routine writes such as a token refresh are skipped). `opts.kind` forces a kind, for the few
+ * sensitive reads a route records itself (e.g. opening a deleted account). The IP is `req.ip` (trust proxy), never a header
+ * the caller could set.
+ */
+export async function writeAuditLog(req: Request, status: number, opts: { kind?: AuditKind; summary?: string } = {}): Promise<void> {
   try {
-    const { action, entity, entityId } = deriveAction(req.method, req.originalUrl.split('?')[0]);
+    const path = req.originalUrl.split('?')[0];
+    const { action, entity, entityId } = deriveAction(req.method, path);
+    const kind = opts.kind ?? auditKindOf(req.method, action, path);
+    if (!kind) return;
     await prisma.adminAuditLog.create({
       data: {
         adminId: req.admin?.sub ?? null,
@@ -60,15 +71,48 @@ export async function writeAuditLog(req: Request, status: number): Promise<void>
         entity: entity ?? null,
         entityId: entityId ?? null,
         method: req.method,
-        path: req.originalUrl.split('?')[0],
+        path,
         status,
-        ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || null,
+        ip: clientIp(req.ip, req.socket?.remoteAddress),
         userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null,
         metadata: redactBody(req.body) as object,
+        kind,
+        summary: opts.summary ?? auditSummary(kind, action, entity, req.body),
       },
     });
   } catch {
     // Auditing must never fail the request it is recording.
+  }
+}
+
+/**
+ * Record an event the generic middleware cannot see: sign-in (also a failed one), sign-out, password and 2FA changes.
+ * `admin` may be unknown (a failed sign-in for an email that is not an admin): the typed email is kept so the attempt shows.
+ */
+export async function writeAuditEvent(
+  req: Request,
+  e: { kind: AuditKind; action: string; summary: string; status: number; admin?: { id?: string | null; email?: string | null } | null },
+): Promise<void> {
+  try {
+    await prisma.adminAuditLog.create({
+      data: {
+        adminId: e.admin?.id ?? req.admin?.sub ?? null,
+        adminEmail: e.admin?.email ?? req.admin?.email ?? null,
+        action: e.action,
+        entity: 'admin',
+        entityId: e.admin?.id ?? req.admin?.sub ?? null,
+        method: req.method,
+        path: req.originalUrl.split('?')[0],
+        status: e.status,
+        ip: clientIp(req.ip, req.socket?.remoteAddress),
+        userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null,
+        metadata: undefined,
+        kind: e.kind,
+        summary: e.summary,
+      },
+    });
+  } catch {
+    // never fail the request
   }
 }
 

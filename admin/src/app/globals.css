@@ -104,6 +104,8 @@ h1, h2, h3, h4 { font-family: var(--font-display); }
 .nav-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; color: #a9d3d3; font-weight: 500; font-size: 13.5px; transition: background .15s, color .15s; }
 .nav-item:hover { background: rgba(255,255,255,.06); color: #fff; }
 .nav-item.active { background: var(--brand); color: #fff; }
+.nav-icon { opacity: .85; }
+.nav-item:hover .nav-icon, .nav-item.active .nav-icon { opacity: 1; }
 .nav-badge { background: var(--red); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; }
 .nav-item.active .nav-badge { background: rgba(255,255,255,.28); }
 .nav-section { color: #5f9a9a; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; padding: 16px 12px 6px; }

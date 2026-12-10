@@ -558,11 +558,11 @@ export default function Compare() {
                   onPress={onApply}
                 />
                 {picked && best && selected.id !== best.id ? (
-                  <Text style={[font(700), styles.pickNote]}>You chose {selected.lenderName} instead of the recommended {best.lenderName}.</Text>
+                  <Text style={[font(700), styles.pickNote]}>{fill(t.cmpPickNote, { lender: selected.lenderName, best: best.lenderName })}</Text>
                 ) : null}
               </View>
             ) : null}
-            <Text style={[font(400), styles.note]}>SwiftLoan is a marketplace — loans are provided by RBI-regulated lenders.</Text>
+            <Text style={[font(400), styles.note]}>{t.cmpMarketNote}</Text>
           </>
         )}
       </View>

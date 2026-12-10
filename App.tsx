@@ -2,6 +2,7 @@
  * SwiftLoan — native React Native port of the SwiftLoan design bundle.
  * A faithful, screen-for-screen mirror with the original navigation flow.
  */
+import { loginCanGoBack } from './src/utils/loginBack';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { AppState, BackHandler, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -60,7 +61,9 @@ function BackHandlerBridge() {
       if (state.screen === 'mobile') {
         // On the OTP view (otpSent=true) Back returns to the number-entry state.
         if (state.otpSent) { set({ otpSent: false }); return true; }
-        // Number-entry is a root screen: the privacy policy is accepted once at first
+        // Opened from inside the app (Basic details / PAN asked to sign in, Intro): go back there (SL-19).
+        if (loginCanGoBack(state.history)) { back(); return true; }
+        // First-launch login is a root screen: the privacy policy is accepted once at first
         // launch and never shown again, so Back doesn't return to it — let Android
         // background/exit the app as it would from Home.
         return false;
@@ -69,7 +72,7 @@ function BackHandlerBridge() {
       return true;
     });
     return () => sub.remove();
-  }, [state.screen, state.otpSent, back, set]);
+  }, [state.screen, state.otpSent, state.history, back, set]);
   return null;
 }
 

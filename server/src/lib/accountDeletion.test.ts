@@ -35,3 +35,29 @@ describe('parseDeletionFeedback', () => {
     expect(parseDeletionFeedback({ source: 'hacker', reason: 'privacy' })).toMatchObject({ ok: true, value: { source: 'app' } });
   });
 });
+
+import { deletionBlock } from './accountDeletion.js';
+
+describe('deletionBlock (no self-deletion once money is involved)', () => {
+  const none = { loans: [], lenderApplications: [], yubiReferrals: [] };
+  it('allows early stages', () => {
+    expect(deletionBlock(none)).toBeNull();
+    expect(deletionBlock({ ...none, lenderApplications: [{ status: 'handoff' }, { status: 'under_review' }, { status: 'rejected' }] })).toBeNull();
+    expect(deletionBlock({ ...none, yubiReferrals: [{ lastStatus: 'NEW_APPLICATION' }, { lastStatus: 'OFFER_GENERATED' }, { lastStatus: null }] })).toBeNull();
+    expect(deletionBlock({ ...none, loans: [{ status: 'closed' }] })).toBeNull();
+  });
+  it('blocks a disbursed loan (Aurix side or Yubi)', () => {
+    expect(deletionBlock({ ...none, lenderApplications: [{ status: 'disbursed' }] })).toBe('disbursed');
+    expect(deletionBlock({ ...none, yubiReferrals: [{ lastStatus: 'DISBURSED' }] })).toBe('disbursed');
+  });
+  it('blocks the agreement stage (approved, sanction, signing, signed, ready to pay out)', () => {
+    expect(deletionBlock({ ...none, lenderApplications: [{ status: 'approved' }] })).toBe('agreement');
+    for (const s of ['APPLICATION_SANCTIONED', 'SANCTION_GENERATED', 'SIGNING_INITIATED', 'AGREEMENT_SIGNED', 'READY_FOR_DISBURSEMENT']) {
+      expect(deletionBlock({ ...none, yubiReferrals: [{ lastStatus: s }] })).toBe('agreement');
+    }
+  });
+  it('blocks a loan that is not closed', () => {
+    expect(deletionBlock({ ...none, loans: [{ status: 'active' }] })).toBe('loan');
+    expect(deletionBlock({ ...none, loans: [{ status: 'defaulted' }] })).toBe('loan');
+  });
+});

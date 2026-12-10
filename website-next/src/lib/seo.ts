@@ -143,6 +143,14 @@ const CORE_PAGES: PublicPage[] = [
     changeFrequency: 'yearly',
   },
   {
+    path: '/terms',
+    title: 'Terms of Service — SwiftLoan.ai',
+    description:
+      'The terms for using SwiftLoan.ai, a loan marketplace and Lending Service Provider that helps you compare and apply for loans from RBI-regulated lenders.',
+    priority: 0.3,
+    changeFrequency: 'yearly',
+  },
+  {
     path: '/privacy-policy',
     title: 'Privacy Policy — SwiftLoan.ai',
     description:

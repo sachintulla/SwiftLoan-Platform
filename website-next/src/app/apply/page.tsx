@@ -112,8 +112,8 @@ export default function ApplyPhonePage() {
           <label className="bg-muted mt-4 flex items-start gap-3 rounded-xl p-3.5 text-xs">
             <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} required className="accent-primary mt-0.5 h-5 w-5 shrink-0" />
             <span className="text-muted-foreground">
-              {t.termsA}<a className="text-primary font-semibold underline">{t.termsLink}</a>{t.termsAnd}
-              <a href="/privacy-policy" className="text-primary font-semibold underline">{t.privacyLink}</a>{t.termsB}
+              {t.termsA}<a href="/terms" target="_blank" rel="noopener" className="text-primary font-semibold underline">{t.termsLink}</a>{t.termsAnd}
+              <a href="/privacy-policy" target="_blank" rel="noopener" className="text-primary font-semibold underline">{t.privacyLink}</a>{t.termsB}
             </span>
           </label>
 

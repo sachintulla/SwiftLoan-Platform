@@ -32,14 +32,17 @@ export default function ApplicationsPage() {
       .finally(() => setLoading(false));
   }, [accountLoading]);
 
-  const name = (user?.fullName as string)?.split(' ')[0] || t.guestName;
+  // SL-22: no "Welcome back, there" when we have no name: the greeting simply leaves the name out. A name stored in capitals
+  // ("ASHA RAO", from the PAN check) is shown in normal capitals.
+  const rawFirst = String((user?.firstName as string) || (user?.fullName as string) || '').trim().split(/\s+/)[0] || '';
+  const name = rawFirst ? rawFirst[0].toUpperCase() + rawFirst.slice(1).toLowerCase() : '';
 
   return (
     <AccountShell>
       {/* Phones: stacked, so the greeting isn't squeezed beside the button. */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold">{t.welcome(name)}</h1>
+          <h1 className="text-2xl font-extrabold">{name ? t.welcome(name) : t.welcomeNoName}</h1>
           <p className="text-muted-foreground mt-1 text-sm">{t.welcomeSub}</p>
         </div>
         <Link href="/apply/step-1" className="border-border self-start rounded-full border px-4 py-2 text-sm font-bold whitespace-nowrap">

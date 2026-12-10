@@ -1,10 +1,11 @@
 'use client';
 // Dashboard: the pie beside the lender chart. The SAME four groups as the header cards (Offer received, In progress,
 // Disbursed, Rejected), people once each, so its total = the Applied card.
-// Numbers: GET /api/admin/dashboard/partners -> overall (all time). Hover a slice or a row to light it up.
+// Numbers: GET /api/admin/dashboard/partners -> overall (all time). Hover a slice or a row to light it up; its numbers then
+// replace the total in the centre (there is no floating hover box: it used to cover the total, SL-118).
 import React, { useState } from 'react';
 import useSWR from 'swr';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import { swrFetcher } from '@/lib/api';
 import { Card, Callout, TableSkeleton } from '@/components/ui';
 import { num } from '@/lib/format';
@@ -19,14 +20,6 @@ interface Payload { overall: { total: number; slices: Slice[] } }
 const COLOR: Record<Slice['key'], string> = { offerReceived: DS.green400, inProgress: '#3b82c4', disbursed: '#0b6e6f', rejected: DS.muted };
 const LENDER_NAME: Record<Lender, string> = { aurix: 'Aurix', yubi: 'Yubi', revasure: 'Revasure' };
 const split = (s: Slice) => (Object.keys(LENDER_NAME) as Lender[]).filter((l) => s.byLender[l] > 0).map((l) => `${LENDER_NAME[l]} ${num(s.byLender[l])}`).join(' · ');
-
-function Tip({ active, payload, total }: { active?: boolean; payload?: { payload: Slice }[]; total: number }) {
-  if (!active || !payload?.length) return null;
-  const s = payload[0].payload;
-  return (
-    <div className="op-tip"><b>{s.label}</b><span>{num(s.count)} of {num(total)} · {s.pct}%</span><span>{split(s)}</span></div>
-  );
-}
 
 export default function OutcomePie() {
   const { data, error, mutate } = useSWR('/api/admin/dashboard/partners', swrFetcher, { refreshInterval: 60_000 });
@@ -53,10 +46,17 @@ export default function OutcomePie() {
                 >
                   {o.slices.map((s) => <Cell key={s.key} fill={COLOR[s.key]} opacity={hot && hot !== s.key ? 0.35 : 1} />)}
                 </Pie>
-                <Tooltip content={<Tip total={o.total} />} />
               </PieChart>
             </ResponsiveContainer>
-            <div className="op-centre" aria-hidden><b>{num(o.total)}</b><span>applied</span></div>
+            {/* SL-118: no floating hover box (it covered this total). Hovering a slice or a row shows its numbers HERE instead. */}
+            {(() => {
+              const h = hot ? o.slices.find((s) => s.key === hot) : null;
+              return h ? (
+                <div className="op-centre hot" aria-live="polite"><b style={{ color: COLOR[h.key] }}>{num(h.count)}</b><span>{h.label}</span><em>{h.pct}% of {num(o.total)}</em></div>
+              ) : (
+                <div className="op-centre" aria-hidden><b>{num(o.total)}</b><span>applied</span></div>
+              );
+            })()}
           </div>
           <ul className="op-legend">
             {o.slices.map((s) => (

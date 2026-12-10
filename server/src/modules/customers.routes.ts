@@ -22,7 +22,7 @@ import { NEXT_ACTION_BY_STAGE, nextActionFor } from '../lib/nextAction.js';
 import { eraseCustomer } from '../lib/customerErasure.js';
 import { scoped } from '../lib/log.js';
 import { attachLenderNotes } from '../lib/lenderNote.js';
-import { customerOtpWhere } from '../lib/listFilters.js';
+import { customerOtpWhere, customerSearchWhere } from '../lib/listFilters.js';
 import { CUSTOMER_STATUSES, isCustomerStatusKey } from '../lib/customerStatus.js';
 import { customerIdsByStatus, loadCustomerStatuses } from '../lib/customerStatusDb.js';
 import { METRIC_STATUSES, peopleMetrics } from '../lib/peopleMetrics.js';
@@ -63,12 +63,7 @@ function customerListWhere(q: Record<string, string | undefined>): Prisma.Custom
   if (to && !Number.isNaN(to.getTime())) createdAt.lte = to;
   if (Object.keys(createdAt).length) where.createdAt = createdAt;
   if (q.search) {
-    const s = q.search.trim();
-    where.OR = [
-      { name: { contains: s, mode: 'insensitive' } },
-      { phone: { contains: s } },
-      { email: { contains: s, mode: 'insensitive' } },
-    ];
+    Object.assign(where, customerSearchWhere(q.search));
   }
   // "Active today" = any genuine activity since the start of the current India day
   // (00:00 IST). lastActivityAt tracks customer-caused activity only (system events
@@ -550,7 +545,7 @@ customersRouter.post('/:id/nudge', requireRole(...CAN_WRITE), validate(nudgeSche
 // the linked User account. Super-admin only (destructive, irreversible) and
 // audited by the router-wide auditAdmin middleware.
 customersRouter.delete('/:id', requireRole(...CAN_ADMINISTER), ah(async (req, res) => {
-  const result = await eraseCustomer(req.params.id);
+  const result = await eraseCustomer(req.params.id, { deletedBy: req.admin?.email ?? null });
   if (!result.found) throw new HttpError(404, 'Customer not found');
   log.warn('customer deleted by admin', { customerId: req.params.id, deletedUser: result.deletedUser });
   return ok(res, result, result.deletedUser ? 'Customer and linked account deleted' : 'Customer deleted');

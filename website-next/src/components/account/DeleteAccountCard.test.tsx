@@ -2,14 +2,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const m = vi.hoisted(() => ({ deleteAccount: vi.fn(), replace: vi.fn() }));
-vi.mock('@/lib/applyApi', () => ({ deleteAccount: m.deleteAccount }));
+const m = vi.hoisted(() => ({ deleteAccount: vi.fn(), replace: vi.fn(), deletionCheck: vi.fn() }));
+vi.mock('@/lib/applyApi', () => ({ deleteAccount: m.deleteAccount, deletionCheck: m.deletionCheck }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: m.replace }) }));
 
 import { DeleteAccountCard } from './DeleteAccountCard';
 
+import { beforeEach } from 'vitest';
+beforeEach(() => { m.deletionCheck.mockResolvedValue({ allowed: true, reason: null }); });
+
 afterEach(() => {
   cleanup();
+  m.deletionCheck.mockReset();
   m.deleteAccount.mockReset();
   m.replace.mockReset();
 });
@@ -74,5 +78,13 @@ describe('DeleteAccountCard', () => {
     const marked = document.querySelectorAll('[data-voice-sensitive]').length;
     expect(marked).toBeGreaterThanOrEqual(5);
     expect(screen.getByLabelText(/Type DELETE to confirm/).getAttribute('data-voice-sensitive')).toBeTruthy();
+  });
+
+  it('says the account cannot be deleted once a loan is approved or disbursed, and offers no form', async () => {
+    m.deletionCheck.mockResolvedValue({ allowed: false, reason: 'disbursed' });
+    render(<DeleteAccountCard />);
+    await waitFor(() => expect(screen.getByText("You can't delete your account right now")).toBeTruthy());
+    expect(screen.getByText(/Your loan has been disbursed/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull();
   });
 });
