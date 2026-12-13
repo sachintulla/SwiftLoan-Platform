@@ -318,6 +318,8 @@ export interface Offer {
   offerLikelihood?: string | null;
   redirectionUrl?: string | null;
   externalPartnerId?: string | null;
+  // Revasure offers: the lender's own details (interest wording, tenure text, charges, KFS link).
+  rawOffer?: Record<string, any> | null;
   // Per-lender application tracking. `applied` once the user applies to this
   // lender's offer; `lenderStatus` is that lender application's own status,
   // advanced by KFT status webhooks (independent of the parent application).
@@ -604,6 +606,12 @@ export const api = {
     request('POST', `/applications/${id}/offers/${offerId}/select`, emiOptionId ? { emiOptionId } : undefined),
   // Apply to a specific lender's offer — creates a tracked per-lender
   // application (returns { offer, lenderApplicationId, alreadyApplied }).
+  // Revasure (AryseFin ONDC): does the lender want the customer to choose an amount first? (server lib/revasureAmount.ts)
+  revasureAmountStep: (id: string, offerId: string): Promise<{ needsAmount: boolean; min?: number; max?: number; step?: number }> =>
+    request('GET', `/applications/${id}/offers/${offerId}/revasure-amount`, undefined, false, 20000),
+  // Send the chosen amount; the lender answers with an updated offer (10-30 s on staging).
+  revasureSetAmount: (id: string, offerId: string, amount: number): Promise<{ offer: Offer }> =>
+    request('POST', `/applications/${id}/offers/${offerId}/revasure-amount`, { amount }, false, 60000),
   applyOffer: (id: string, offerId: string, emiOptionId?: string) =>
     request('POST', `/applications/${id}/offers/${offerId}/apply`, emiOptionId ? { emiOptionId } : undefined).then((r: any) => {
       const o = knownOffers.get(offerId);

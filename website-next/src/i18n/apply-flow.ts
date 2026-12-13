@@ -175,6 +175,7 @@ export const applyFlowCopy = defineCopy({
       blockedBody: "Open it in a new tab to continue — we'll keep tracking your status either way.",
       continueWith: (lender: string) => `Continue with ${lender} ↗`,
       frameTitle: (lender: string) => `${lender} application`,
+      kycNewTab: (lender: string) => `${lender}'s identity check (KYC) opens in a new tab. Finish it there, then come back to this tab to continue.`,
       noteA: (lender: string) =>
         `SwiftLoan can't see anything you enter above — it's handled directly and securely by ${lender}. Trouble loading? `,
       noteLink: "Continue here instead",
@@ -340,6 +341,7 @@ export const applyFlowCopy = defineCopy({
       blockedBody: "जारी रखने के लिए इसे नए टैब में खोलें — हम दोनों स्थितियों में आपकी स्थिति ट्रैक करते रहेंगे।",
       continueWith: (lender: string) => `${lender} के साथ जारी रखें ↗`,
       frameTitle: (lender: string) => `${lender} आवेदन`,
+      kycNewTab: (lender: string) => `${lender} की पहचान जाँच (KYC) एक नए टैब में खुलेगी। उसे वहाँ पूरा करें, फिर आगे बढ़ने के लिए इस टैब पर वापस आएँ।`,
       noteA: (lender: string) =>
         `आप ऊपर जो भी दर्ज करते हैं, उसे SwiftLoan नहीं देख सकता — इसे ${lender} सीधे और सुरक्षित रूप से संभालता है। लोड होने में दिक्कत? `,
       noteLink: "इसके बजाय यहाँ से जारी रखें",
@@ -505,6 +507,7 @@ export const applyFlowCopy = defineCopy({
       blockedBody: "కొనసాగడానికి దీన్ని కొత్త ట్యాబ్‌లో తెరవండి — ఏ విధంగానైనా మేము మీ స్థితిని ట్రాక్ చేస్తూనే ఉంటాము.",
       continueWith: (lender: string) => `${lender}తో కొనసాగండి ↗`,
       frameTitle: (lender: string) => `${lender} దరఖాస్తు`,
+      kycNewTab: (lender: string) => `${lender} గుర్తింపు తనిఖీ (KYC) కొత్త ట్యాబ్‌లో తెరుచుకుంటుంది. అక్కడ పూర్తి చేసి, కొనసాగడానికి ఈ ట్యాబ్‌కి తిరిగి రండి.`,
       noteA: (lender: string) =>
         `మీరు పైన నమోదు చేసేది SwiftLoanకు కనిపించదు — దీన్ని ${lender} నేరుగా మరియు సురక్షితంగా నిర్వహిస్తుంది. లోడ్ కావడంలో ఇబ్బందా? `,
       noteLink: "బదులుగా ఇక్కడ కొనసాగండి",
