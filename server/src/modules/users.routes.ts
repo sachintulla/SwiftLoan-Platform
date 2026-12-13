@@ -12,6 +12,8 @@ import { fail } from '../lib/http.js';
 import { userPanData } from '../lib/storedPan.js';
 import { parseDeletionFeedback } from '../lib/accountDeletion.js';
 import { crmErasureOps } from '../lib/customerErasure.js';
+import { prepareDeletionBackup } from '../lib/deletedAccountsDb.js';
+import { deletionBlock, DELETION_BLOCK_MESSAGE, DELETION_BLOCKED_STATUS } from '../lib/accountDeletion.js';
 import { emailChangePatch } from '../lib/emailVerification.js';
 
 const log = scoped('users');
@@ -208,10 +210,33 @@ usersRouter.post('/me/consents',
  * The reason is stored anonymously (AccountDeletionFeedback has no user id or phone) so it
  * survives the erasure as product feedback only.
  */
+/** Whether this person may delete their own account right now (no money involved yet). */
+async function deletionBlockFor(userId: string) {
+  const [loans, lenderApplications, yubiReferrals] = await Promise.all([
+    prisma.loan.findMany({ where: { userId }, select: { status: true } }),
+    prisma.lenderApplication.findMany({ where: { application: { userId } }, select: { status: true } }),
+    prisma.partnerReferral.findMany({ where: { userId }, select: { lastStatus: true } }),
+  ]);
+  return deletionBlock({ loans, lenderApplications, yubiReferrals });
+}
+
+/** GET /users/me/deletion-check: lets the website/app say "you can't delete" before the person fills the form. */
+usersRouter.get('/me/deletion-check', ah(async (req, res) => {
+  const reason = await deletionBlockFor(req.user!.sub);
+  res.json({ allowed: !reason, reason, message: reason ? DELETION_BLOCK_MESSAGE[reason] : null });
+}));
+
 usersRouter.delete('/me', ah(async (req, res) => {
   const userId = req.user!.sub;
   const parsed = parseDeletionFeedback(req.body);
   if (!parsed.ok) return fail(res, 400, parsed.message);
+
+  // Owner, 2026-12-10: no self-deletion once a loan is approved (agreement stage) or disbursed, or a loan is still open.
+  const blocked = await deletionBlockFor(userId);
+  if (blocked) {
+    log.warn('account deletion refused', { userId, reason: blocked });
+    return res.status(DELETION_BLOCKED_STATUS).json({ error: DELETION_BLOCK_MESSAGE[blocked], code: 'deletion_blocked', reason: blocked });
+  }
 
   // Read these BEFORE the delete — they are gone afterwards.
   const [application, activeLoan] = await Promise.all([
@@ -230,7 +255,14 @@ usersRouter.delete('/me', ah(async (req, res) => {
     where: { OR: [{ userId }, ...(me?.phone ? [{ phone: me.phone }] : [])] },
     select: { id: true },
   });
+  // Deleted-account backup (owner, 2026-12-10): a sealed copy is saved FIRST in the same transaction, so
+  // no copy = no delete. Super admins read it in Admin -> Deleted accounts.
+  const backup = await prepareDeletionBackup(
+    { userId, customerIds: customers.map(c => c.id), phone: me?.phone },
+    { source: parsed.value?.source ?? 'app', reasonCode: parsed.value?.reasonCode ?? null, reasonDetails: parsed.value?.details ?? null },
+  );
   await prisma.$transaction([
+    backup.create,
     ...(parsed.value
       ? [prisma.accountDeletionFeedback.create({
           data: { ...parsed.value, hadApplication: !!application, hadActiveLoan: !!activeLoan },

@@ -1,6 +1,42 @@
 fileignoreconfig:
+- filename: admin/src/app/(dash)/deleted-accounts/\[id\]/page.tsx
+  checksum: ed50b7c1723e20f42b1a254a5b7fc52d38e223c02c3ec8896ad62c7124cfd237
+- filename: website-next/src/app/terms/page.tsx
+  checksum: ee6788f6c3c0016d680c0e49ff3004526e7aeac1c7290a797a3bcf7bc27e3cb4
+- filename: server/src/lib/deletedAccountsDb.ts
+  checksum: 74b904e9bb64ffb1c0cfefff31b42f26a0776b60f9c98f37ad171ce8cb7e8c6c
+- filename: server/src/lib/deletedAccounts.ts
+  checksum: 889cb7d7225f7a1cd8aaca154bf3a5e1e115f2a91503a66613c7c8724cf500ac
+- filename: server/src/lib/deletedAccounts.test.ts
+  checksum: d16fcff738b3cde3c46d7d5e8815e1a35f4a04e2d48e785c51e3b02eeaedeeaf
+- filename: server/src/lib/auditKinds.ts
+  checksum: fc02b67a3d70d5f90912eb95773210a8262e2353118a07a8a4d9cb23c2c14368
+- filename: server/src/lib/auditKinds.test.ts
+  checksum: 860398446a94b38d9c2978f4878d1d2b633f3b23cb83c0ebcfe0f86fb81fbed4
+- filename: server/scripts/journey/run-deleted-account.sh
+  checksum: 709db19b4aaffbb2e5a6c4dc018207bf97c1261805c062808afca7bbf235e556
+- filename: server/scripts/journey/run-deleted-account-ui.sh
+  checksum: fbf9ccbc2b703233274989c99da41cbef5b69e8d21c0718a42f5168cc47c51e8
+- filename: server/scripts/journey/deleted-account-ui-seed.mts
+  checksum: ea22f8b8d30a197fc8d765892fef3667d4f4b55e75b22d95dbf3ad2965ac1144
+- filename: server/scripts/journey/deleted-account-check.mts
+  checksum: 94f7ba8c9e2d374db9daece065c2ccdafdc9a24ef60c3b1a7ca849b9a0760ef6
+- filename: server/prisma/migrations/20261210130000_admin_audit_kind/migration.sql
+  checksum: 95440399797bcfc92adf89f2bf7603e2ab8ef73ff9d49883e645391e9d34e593
+- filename: server/prisma/migrations/20261210120000_deleted_account_backup/migration.sql
+  checksum: fac01042b5243f075745fe13433909b15752e8a2e2cff205a8e26ade6793dc54
+- filename: admin/src/lib/deletedAccounts.ts
+  checksum: 83de24ec819364a2b7d618fd0cdfadedb5ef876dc8e668ac640642c58502667a
+- filename: admin/src/components/deletedAccounts/Journey.tsx
+  checksum: 3c9d7e3b8b74e5fce6ccd93f6bceb41956b887df6a6730e52dad7e1dc06d6438
+- filename: admin/src/app/(dash)/deleted-accounts/page.tsx
+  checksum: f4abf94ef9ec9e74a5a8c8d2a3b6a3ff532f47bf1cbdd00bd04f6c7aaacac8af
+- filename: admin/src/app/(dash)/deleted-accounts/deleted.css
+  checksum: 68488b69dcef42c23892e0eafdb3a3b7f6c93a305ec9e25af910a4990a57d7fa
+- filename: admin/src/app/(dash)/audit/page.tsx
+  checksum: 8ea360563662ec6e0e0d04c9813be27ca7a0b272f32223b950c1c29c6f90d504
 - filename: CLAUDE.md
-  checksum: 486ef0ad8f80b2cb43ee997c035a3439aa90354378702e7f453ce7730e2d68af
+  checksum: b3acf29a9f32d82b1bbb72838c1a7512a7692571d8af4d9a6f0f07cd40ee4bef
 - filename: admin/src/app/(dash)/analytics/analytics.css
   checksum: d5069ede07de54a66c94197702b33add2a1f5b29fb6d6662ca610d3a51d3f9fb
 - filename: admin/src/app/(dash)/analytics/page.tsx
@@ -10,7 +46,7 @@ fileignoreconfig:
 - filename: admin/src/app/(dash)/loans/page.tsx
   checksum: d95fba773b7204815b49a88f74d0f4432484301506e68f43438ca04d652ddfd0
 - filename: admin/src/components/OutcomePie.tsx
-  checksum: b5b4cda8eb64e0a0d2084a46757c3c97fc18a3e1748be09bbf6a29610c89540e
+  checksum: d2ba67d103426c5b0fb0e3d62f3f91f59934b621a90935d771f84b9276065fff
 - filename: admin/src/components/costs/MetaFlow.tsx
   checksum: 7628ecc32ef7367535b0d757c5d1399098989637eb4296e1cdec8d7da8605152
 - filename: admin/src/components/costs/metaCosts.css
@@ -90,7 +126,7 @@ fileignoreconfig:
 - filename: __tests__/voice.test.tsx
   checksum: 7b0541b9a2ea73541b83d14f7b5b5ffac612a230aeb1c7a9aaba2d5596164b75
 - filename: prompts/ello-inapp-copilot-prompt.md
-  checksum: a8c26573ee7110e103124584ce6e735bd1a034bdaa42dea224d2d0f6eeb4e366
+  checksum: 86a444867643ae6da399f8ca098686da08d6b1c8b9a467266ffac475cb254448
 - filename: voiceCredentials.local.example.js
   checksum: db3db77450bad95b90739759c74a92121c03d3ec45837c8bcc6e4295c8c3f8d7
 - filename: src/voice/types.ts
@@ -134,7 +170,7 @@ fileignoreconfig:
 - filename: admin/src/app/(dash)/leads/page.tsx
   checksum: 615b3f991bedff1e3d897fc0cae6848dbc79b3d2ba2cf87d3835dc33c0a8b84e
 - filename: server/src/modules/adminAuth.routes.ts
-  checksum: 1102c8a1378aa7d4b97caff6a7dfeb20f47b7c4a06ac388d2b07a93d9cc27a15
+  checksum: 047a327e1a2824a7a83b573255d9a208eecdb9fba37aad2c3d368a5b3bf16b95
 - filename: admin/src/components/charts.tsx
   checksum: b5dfe92f8fc3689f43471ce273e303d2b2940f8827b562c66afc356e4de1b459
 - filename: admin/src/app/(dash)/downloads/page.tsx
@@ -176,7 +212,7 @@ fileignoreconfig:
 - filename: admin/src/components/AppBuilds.tsx
   checksum: 81d18dbb59e20fc65f8c672b43d53caf46b99fb04e88c34c1c6f70ee2f519a49
 - filename: admin/src/components/Shell.tsx
-  checksum: 82714a1d841deb5acef492be26889a7b7169c390b9031666f3f0bbc122119b50
+  checksum: d2af7a2e24f38605875adfc5548a0b283a0702c2abd9fc84cf4979353aedaa09
 - filename: website/js/core.js
   checksum: 4a9b3f8d06c4cf808ba44e8118f8b5598dee8b0af699f6f6c589c2f5151add6e
 - filename: server/src/modules/admin.routes.ts
@@ -214,7 +250,7 @@ fileignoreconfig:
 - filename: src/voice/transports/webrtc/WebRTCAgent.ts
   checksum: deee7d6c7fb19d25319c2876b14445aa649520efb1737cdf389d131be12a373c
 - filename: server/.env.example
-  checksum: de8c200a9ece27e4672afdf0ed8b7291594244d89bffa150a9dabf14bab31ef1
+  checksum: 741a3e31f859fa74fd75136768939390bed6a4264156d3e3844a50f5f8ba9dc9
 - filename: server/prisma/migrations/20261118120000_mobile_prefill/migration.sql
   checksum: ec4393672e106058572c002208002d49df0682eacb995ae09e377b496cb9f225
 - filename: server/scripts/journey/run-mobile-prefill.sh
@@ -388,7 +424,7 @@ fileignoreconfig:
 - filename: server/src/lib/messageStatus.test.ts
   checksum: bdc93f6976692aa8a3cdf03dd68f50061e7c89b6f5658164dfe55e942fd5be94
 - filename: admin/src/components/PeopleDailyChart.tsx
-  checksum: 14a503140743c7ed8e4c81db37506430fb47667faac21a3ad165c0b130465381
+  checksum: f9041a7e5140d1318dee3f343c3184f21b5fbf5399a07c4e67a90dc9d29a78ca
 - filename: server/scripts/journey/run-whatsapp-pacing.sh
   checksum: 39bd217cc49a1839d8350bffe56a0e466dda4e4741064b2bb9ba3acde1372802
 - filename: admin/src/components/DashboardGraphs.tsx
@@ -472,7 +508,7 @@ fileignoreconfig:
 - filename: server/src/lib/mail.ts
   checksum: f19582c92e8db47e35511f85a27a6f79c21c403318d938f2802809b4a9cae344
 - filename: server/scripts/journey/run-support-thread.sh
-  checksum: 19d7d5386940a64424351d7465a33522621c98549c955b08aafedf60356f517c
+  checksum: efc1771da9000fdc67c156c724e134788cf9689adbbb384597f629bd3bebcc70
 - filename: admin/src/lib/notify.ts
   checksum: 95854d20db682343bfd83229194a85d04b6d2830566b2f2543fe091833829419
 - filename: website-next/src/app/account/support/page.tsx

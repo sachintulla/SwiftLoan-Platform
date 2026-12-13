@@ -60,6 +60,7 @@ import { execFileSync } from 'node:child_process';
   process.env.SMTP_PORT = String(smtpPort);
   process.env.MAIL_FROM = 'SwiftLoan Support <support@swiftloan.ai>';
   process.env.SUPPORT_NOTIFY_TO = 'desk@swiftloan.ai';
+  process.env.SUPPORT_NOTIFY_CC = 'lead@swiftloan.ai';
   process.env.ADMIN_DASHBOARD_URL = 'https://admin.example.test';
 
   const { prisma } = await import(`${SRC}/lib/prisma.js`);
@@ -130,6 +131,8 @@ import { execFileSync } from 'node:child_process';
   check('7  it greets by first name in normal capitals and gives the reference', textOf(ack).includes('Hi Asha,') && textOf(ack).includes(t1.ref));
   check('8  it carries NO phone number or account detail (the address is not proven)', !textOf(ack).includes('9000000061') && !textOf(ack).includes(asha.id));
   check('9  the team mail has the customer, the typed email and the admin link', textOf(teamNew).includes('9000000061') && textOf(teamNew).includes('asha@example.com') && textOf(teamNew).includes(`https://admin.example.test/support?ticket=${t1.id}`));
+  check('9b the team alert copies SUPPORT_NOTIFY_CC (delivered, and shown as Cc)', teamNew.to.includes('lead@swiftloan.ai') && (header(teamNew, 'Cc') ?? '').includes('lead@swiftloan.ai'), `${teamNew.to.join(',')} / Cc: ${header(teamNew, 'Cc')}`);
+  check('9c the customer mail is NOT copied to our team', !ack.to.includes('lead@swiftloan.ai') && !header(ack, 'Cc'), ack.to.join(','));
   const row1 = await prisma.supportTicket.findUniqueOrThrow({ where: { id: t1.id } });
   check('10 both outcomes are recorded on the ticket, and where it was raised', !!row1.ackEmailSentAt && !!row1.emailSentAt && row1.source === 'website', `ack ${row1.ackEmailSentAt} team ${row1.emailSentAt} source ${row1.source}`);
 
@@ -188,7 +191,7 @@ import { execFileSync } from 'node:child_process';
   await mailCount(beforeFollow + 1);
   check('26 the customer message is added to the conversation', follow.status === 201 && follow.json?.ticket?.messages?.length === 2 && follow.json.ticket.messages[1].author === 'customer');
   const followMail = mails[mails.length - 1];
-  check('27 our team is told, and only our team', mails.length === beforeFollow + 1 && followMail.to[0] === 'desk@swiftloan.ai' && (header(followMail, 'Subject') ?? '').includes(`Customer replied on ticket ${t1.ref}`) && textOf(followMail).includes('Which account will it come to?'), header(followMail, 'Subject') ?? '');
+  check('27 our team is told, and only our team', mails.length === beforeFollow + 1 && followMail.to[0] === 'desk@swiftloan.ai' && followMail.to.includes('lead@swiftloan.ai') && (header(followMail, 'Subject') ?? '').includes(`Customer replied on ticket ${t1.ref}`) && textOf(followMail).includes('Which account will it come to?'), header(followMail, 'Subject') ?? '');
   const det = await call('GET', `/api/admin/support/${t1.id}`, adminTok);
   check('28 the desk sees the whole conversation, who answered, and that it waits for us', det.json?.data?.messages?.length === 2 && det.json.data.messages[0].adminName === 'Priya Agent' && det.json.data.messages[0].emailTo === 'asha@example.com' && !!det.json.data.messages[0].emailSentAt && det.json.data.awaitingReply === true);
   const listAwait = await call('GET', '/api/admin/support?awaiting=1', adminTok);

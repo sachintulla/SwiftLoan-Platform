@@ -97,7 +97,13 @@ const FORWARD_WORDS = ['continue', 'next', 'get started', 'proceed', 'send otp',
 // A single boolean (not per-screen state) is enough: it's set once continuing
 // is actually allowed, and reset the moment the user isn't on this screen, so
 // a later re-visit (e.g. going back to fix a field) re-triggers the review.
-const CONFIRM_BEFORE_CONTINUE_SCREENS = new Set(['aboutyou']);
+// SL-27 (2026-12-10): `basic` (Step 2, "Your details") is gated too: the agent used to go on to Step 3 without reading
+// the details back. ('aboutyou' no longer exists as a screen; kept so an old route still behaves.)
+const CONFIRM_BEFORE_CONTINUE_SCREENS = new Set(['aboutyou', 'basic']);
+const CONFIRM_FIELDS: Record<string, string> = {
+  aboutyou: 'name, date of birth, gender, email, pincode',
+  basic: 'name, date of birth, gender, email, PIN code / city, employment type, monthly income, loan amount and tenure',
+};
 let reviewConfirmed = false;
 
 // "Skip for now" / "Skip" in English, Hindi, Telugu. Skipping is the user's own
@@ -297,10 +303,9 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
         ok: false,
         reason: 'confirm_before_continue',
         message:
-          'Before continuing, read back every entered detail on this screen (name, date of birth, ' +
-          'gender, email, pincode) to the user and ask them to confirm it is correct. Call this ' +
-          'action again only after they explicitly confirm — do not proceed on silence or an ' +
-          'unrelated reply.',
+          `Before continuing, read back the entered details on this screen (${CONFIRM_FIELDS[screen] ?? 'every entered detail'}) ` +
+          'to the user in one short summary and ask them to confirm they are correct. Call this action again only after ' +
+          'they explicitly confirm — do not proceed on silence or an unrelated reply. If they want a change, make it first.',
       };
     }
 

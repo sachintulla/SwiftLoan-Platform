@@ -24,6 +24,8 @@ export function serverErrorText(e: unknown, fallback: string, t: Record<string, 
   if (!isHttpFailure(e)) return fallback;
   if (lang === 'en') return e.message || fallback;
   if (e.status === 429) return t.loginErrTooMany;
+  // 423 = the account cannot be deleted: a loan is approved (agreement stage) or disbursed (server accountDeletion.ts).
+  if (e.status === 423) return t.deleteBlockedLoan || fallback;
   // 409 on a save = "this <field> is already in use by another account" (the field is named in the sentence).
   if (e.status === 409) return /e-?mail/i.test(e.message) ? t.errEmailInUse : t.errDetailInUse;
   // 400 = the server rejected a value ("MonthlyIncome: Number must be…"): its field-by-field wording is English.

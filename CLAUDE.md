@@ -1474,6 +1474,11 @@ escalation, assignment, saved replies. This replaces the "one `adminNote`, only 
   are in the deploy files. Also still to do in DNS (checked 2026-12-01: MX = Google, DKIM present with a 1024-bit key, **no SPF, no DMARC**):
   add SPF `v=spf1 include:_spf.google.com ~all` and a DMARC record, or the mails can land in spam. One Workspace mailbox sends about 2,000
   mails a day: support only, never reminders or marketing.
+- **Team alerts are copied to `SUPPORT_NOTIFY_CC` (owner, 2026-12-10).** Prod has `SUPPORT_NOTIFY_TO=support@swiftloan.ai` and sends FROM
+  support@, and Gmail files mail an account sends to itself only under **Sent**, so the alerts went out ("✓ sent" on the Support page) but reached
+  nobody's inbox. `SUPPORT_NOTIFY_CC` (comma-separated, server env) is CC'd on every team alert (new ticket, customer replied / reopened, and the
+  admin's resend): `supportAlertRecipients()` in `lib/supportTickets.ts` (tested; an address in both is sent once; CC alone becomes To).
+  Customer-facing mails are never copied. Set it in `~/secrets/server.env` on prod and restart the API container.
 - **Not checked against real Gmail:** Gmail's SMTP may replace our Message-ID with its own, in which case the customer's mail client groups the
   mails by subject only. The `[SL-T-…]` subject is what phase 2 matches on, so nothing depends on it; phase 2 (Gmail API) settles it.
 - **Env values may be quoted.** Dev and prod hand `~/secrets/server.env` to the container with `docker run --env-file`, which keeps quotes as part
@@ -1799,3 +1804,79 @@ Income bands assume Digitap's `income_range` is MONTHLY (still to confirm with D
   Offer received / In progress / Disbursed / Rejected, people once each, total = the Applied card (3,744 on the 9 Dec copy; was 3 slices "got offers / no
   offers / rejected" over 3,736 "decided", which used "Rejected" for a different number than the card). Each slice's lender split = Aurix when the Aurix
   side alone gives the same status, else Yubi (Yubi answered after Aurix).
+
+## Deleted-account backup (owner, 2026-12-10)
+
+Every account deletion now saves a sealed copy FIRST, in the same transaction: the app/website `DELETE /api/users/me` and the admin
+erasure `DELETE /api/admin/customers/:id` (`eraseCustomer`). If the copy cannot be saved, nothing is deleted. Owner's decisions:
+**super admins only**, and copies are **kept permanently** (no expiry, "for testing for now, will change later").
+- **Table `DeletedAccount`** (migration `20261210120000_deleted_account_backup`, additive + idempotent; **deploy with the code**: the
+  delete routes write it). Clear columns for the list: name, phone, last 4, source (`app | website | admin`), who (admin email), reason,
+  **status at deletion** (`statusKey/Label/Detail`, the Customers rule `loadCustomerStatuses`), **where they left off** (`leftOffKey/Label/At/Reason`,
+  the drop-off rule `deriveDropoff`; reason = why no offers), **latest application** (ref, amount, status), had application / loan / unpaid loan,
+  counts. Reading status/left-off never blocks a delete (left blank on error). The full copy is in `dataEnc`, AES-GCM with `PII_ENCRYPTION_KEY`,
+  omitted from every query by default (`lib/prisma.ts`).
+- **What the copy holds** (`lib/deletedAccountsDb.ts prepareDeletionBackup`): profile with the PAN decrypted, Digitap prefill, applications
+  + offers + lender applications (with the lender note), loans + repayments, KYC, consents, tickets + messages, Yubi/Revasure, CRM customer +
+  journey events, calls, conversation summaries, WhatsApp/SMS/email logs, outbound requests, leads, reminders, drop-off and "you applied" runs,
+  onboarding steps, the newest 500 tracking sessions and 2,000 activity events. Login secrets are stripped (`stripSecrets`).
+  `prepareDeletionBackup` returns `{ create }` (wrapped: an awaited Prisma query runs at once, outside the transaction).
+- **Admin:** sidebar **Deleted accounts** (`admin/src/app/(dash)/deleted-accounts`, super admins only). API `/api/admin/deleted-accounts`
+  (`modules/adminDeletedAccounts.routes.ts`, every route `CAN_ADMINISTER`): list (search name / full number / last 4, date, source) and `GET /:id`.
+  **Owner (2026-12-10): everything is shown except the PAN, which is ALWAYS masked** (`maskSnapshot`: PAN fields at any depth + any PAN-shaped
+  text, last 4 kept). There is no way to unmask it in the admin. Every view is in the Admin Audit Log. Read-only: no restore, no delete.
+  The detail page shows status / left-off / latest application, an Applications table (reason, offers, lenders), the profile and every saved part.
+  Design (2026-12-10): own styles in `deleted-accounts/deleted.css` (`da-` prefix), journey bar/stepper `components/deletedAccounts/Journey.tsx`
+  (rule `journeyStage`), role read after mount with `useAdminRole()` (`components/SuperAdminOnly.tsx`; reading localStorage while rendering
+  caused a hydration error).
+- **Sidebar icons:** one SVG line-icon set, `admin/src/components/Icon.tsx` (`<Icon name=… />`); every `NAV` item names one (`IconName`).
+  It replaced text symbols and emoji that rendered at different sizes per OS. Add an icon there, never a glyph in `Shell.tsx`.
+- **No self-deletion once money is involved (owner, 2026-12-10).** `DELETE /api/users/me` answers **423** (`code: deletion_blocked`, plain
+  `error` sentence) when `deletionBlock` (`lib/accountDeletion.ts`, tested) finds: a lender application `disbursed` or a Yubi referral at
+  DISBURSED (`disbursed`); a `Loan` not `closed` (`loan`); a lender application `approved` or a Yubi referral at sanction / signing /
+  agreement signed / ready for disbursement (`agreement`). Nothing is deleted or copied. `GET /api/users/me/deletion-check` lets a client ask
+  first: the website's Delete card shows "You can't delete your account right now" instead of the form. The app shows the server's sentence
+  (English, works on installed builds) or `deleteBlockedLoan` (Hindi/Telugu, new build). **Admin erasure is NOT blocked** (owner's decision,
+  2026-12-10: an admin can still erase these customers from the Customers page; the backup copy is still saved first).
+- Not covered: accounts deleted before this shipped. The customer-facing "permanently deleted" wording and the privacy policy are NOT updated
+  yet; set a retention period or change the wording before a real launch (DPDP erasure).
+- Tests: `server/src/lib/deletedAccounts.test.ts`, `admin/src/lib/deletedAccounts.test.ts`, and `cd server && bash scripts/journey/run-deleted-account.sh`
+  (41 checks, throwaway DB: app/website/admin delete, status + left-off saved, contents, PAN-only masking, super-admin gate, search, audit,
+  "no copy = no delete"). Local look: `bash scripts/journey/run-deleted-account-ui.sh db|seed|drop` (throwaway DB, sample people deleted via the real routes).
+
+## Admin Audit Log: important actions only, with IP and exact time (owner, 2026-12-10)
+
+Admin → **Audit Log** (`admin/src/app/(dash)/audit`, super admins only; API `GET /api/admin/ops/audit` with `kind`, `from`, `to`, `search`
+(admin email / IP / words / id), `adminEmail`; returns `kinds` counts and `admins`). One row per IMPORTANT action: who, exact India time to the
+second, the machine's IP, device, what was done in words, and whether it worked.
+- **What is recorded (`server/src/lib/auditKinds.ts`, pure, tested):** `auditKindOf(method, action, path)` → `added | edited | deleted | sent |
+  exported`, or null = not recorded (every GET, token refresh, previews, re-syncs, parse, search …). DELETE = deleted; PUT/PATCH = edited; POST by
+  its verb (create/add/upload → added; remove/cancel/revoke/erase → deleted; send/reply/resend/test → sent; anything else, e.g. start/pause → edited).
+  `auditSummary` writes the one line ("Edited test number · Renamed check"). Every admin write goes through `auditAdmin` → `writeAuditLog`
+  (`lib/adminSecurity.ts`), which skips non-important ones. Sign-in, failed sign-in (also for an unknown email), sign-out, password change/reset and
+  2FA on/off are written by `adminAuth.routes.ts` with `writeAuditEvent` (kinds `signin` / `security`). Opening a deleted account is `viewed`;
+  CSV exports are `exported` (`lib/exportAudit.ts`). Newly covered: Pre-Qualifying Offers add/edit/delete, Send Notification (admin only, not API-key calls).
+- **IP:** `clientIp(req.ip)` — Express resolves it through `trust proxy` (app.ts trusts ONE proxy). It used to read `X-Forwarded-For` directly,
+  which a caller can fake. If prod ever sits behind two proxies (e.g. a CDN + nginx), raise `trust proxy` or every IP will be the proxy's.
+  `::1` is shown as `127.0.0.1` (a local run). Passwords, tokens and codes are removed from the stored body (`redactBody`).
+- **Table:** `AdminAuditLog.kind` + `summary` (migration `20261210130000_admin_audit_kind`, additive + idempotent; it also sorts existing rows into
+  kinds and gives them a summary; rows that were never important keep `kind` NULL and are not listed). Deploy with the code.
+- Tests: `server/src/lib/auditKinds.test.ts`, `exportAudit.test.ts`, `admin/src/lib/auditLog.test.ts`. Checked in a browser on the local throwaway
+  setup (failed + real sign-in, add / edit / delete test number, customer erase; the token refresh was correctly not recorded).
+
+## Issue sheet fixes (2026-12-10)
+
+- **SL-113** Customers search (list + CSV export) also matches the linked account's full/first/last name and email, several words each
+  matching a name, and a number typed in any form (`customerSearchWhere`, `server/src/lib/listFilters.ts`).
+- **SL-116** Every admin CSV writes dates in India time `YYYY-MM-DD HH:MM:SS` (`istDateTime` in `server/src/lib/csv.ts`); it used to write UTC.
+- **SL-118** Dashboard "Overall outcome" pie has no floating hover box: hovering a slice or row shows its numbers in the centre (`OutcomePie.tsx`).
+- **SL-115** Daily activity's Got offers / No offers boxes say the base of the % ("x% of N checked").
+- **SL-20** Website login's "Terms of Service" now opens the public `/terms` page (new; same text as `/account/terms`, `content/terms.ts`); both legal links open in a new tab.
+- **SL-22** Website account greeting leaves the name out when there is none ("Welcome back 👋"), never "there"; names in capitals are shown normally.
+- **SL-9** App Compare: the last two English lines are in en/hi/te (`cmpPickNote`, `cmpMarketNote`).
+- **SL-19** App login number step: a back arrow (and Android Back) ONLY when login was opened from inside the app (`utils/loginBack.ts`);
+  the first-launch login still has none.
+- **SL-27** Voice: Step 2 (`basic`) is confirm-gated like About You was: the first `continue_next` returns `confirm_before_continue` until the
+  user confirms a read-back (`src/voice/tools.ts`); prompt updated locally (`prompts/ello-inapp-copilot-prompt.md`, paste into Ello by hand).
+- Not code: SL-21 (set `YUBI_RETURN_URL=https://dev.swiftloan.ai/partner/return` on the dev server), SL-29 / SL-98 (Ello side),
+  SL-112 / SL-117 (by design), SL-16 / SL-18 / SL-97 (need a live test).

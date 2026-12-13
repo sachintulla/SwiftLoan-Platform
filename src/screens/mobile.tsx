@@ -1,3 +1,4 @@
+import { loginCanGoBack } from '../utils/loginBack';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, Platform, Keyboard } from 'react-native';
 import { getScroller } from '../feedback/agentFx';
@@ -25,7 +26,7 @@ function isValidMobile(v: string): boolean {
 }
 
 export default function Mobile() {
-  const { state, set, go, markUrgentContext, refreshUserContext } = useStore();
+  const { state, set, go, back, markUrgentContext, refreshUserContext } = useStore();
   // Terms and Privacy are two different documents: each opens its own page in the
   // in-app legal viewer (Back returns here with the number still filled in).
   const openLegal = (doc: 'terms' | 'privacy') => { set({ legalDoc: doc }); go('legal'); };
@@ -342,9 +343,9 @@ export default function Mobile() {
       }
     >
       {/* Dark welcome header on both steps. The OTP step adds a back arrow (returns
-          to number entry) and swaps the value badge for the verification context;
-          no back on number entry — the privacy gate is accepted once at first launch
-          and never reshown. */}
+          to number entry) and swaps the value badge for the verification context.
+          Number entry has a back arrow only when login was opened from inside the app
+          (SL-19); never on the first-launch path (the privacy gate is accepted once). */}
       {otpSent ? (
         <WelcomeHero
           onBack={() => { setErr(null); set({ otpSent: false }); }}
@@ -352,7 +353,8 @@ export default function Mobile() {
           showChips={false}
         />
       ) : (
-        <WelcomeHero />
+        // SL-19: Back only when login was opened from inside the app (not on the first-launch path).
+        <WelcomeHero onBack={loginCanGoBack(state.history) ? back : undefined} />
       )}
 
       {!otpSent ? (

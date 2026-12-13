@@ -121,6 +121,12 @@ export async function fetchLookupGrant(): Promise<string | null> {
   }
 }
 
+/** GET /api/users/me/deletion-check — whether the account may be deleted now (not once a loan is approved or disbursed). */
+export async function deletionCheck(): Promise<{ allowed: boolean; reason: string | null }> {
+  const body = (await authFetch('/api/users/me/deletion-check')) as { allowed?: boolean; reason?: string | null } | null;
+  return { allowed: body?.allowed !== false, reason: body?.reason ?? null };
+}
+
 /**
  * DELETE /api/users/me — permanently erase the account. The reason is mandatory from the website and is
  * stored anonymously server-side. On success the local session is cleared too.
