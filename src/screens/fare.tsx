@@ -18,6 +18,8 @@ import YubiOffersTab from '../components/YubiOffersTab';
 import { LogoLockup } from '../components/Logo';
 import { offersViewFor, unappliedOffers } from '../utils/pastApplication';
 import { offersErrorKeyFor, offersErrorText } from '../utils/offersError';
+import { REVASURE_POLL_MS, shouldPollRevasure } from '../utils/revasureSearch';
+import RevasureSearchCard, { type RevasureSearchInfo } from '../components/RevasureSearchCard';
 
 /** "just now / 5m ago / 2h ago / on 24 Aug" for the saved-offers timestamp,
  *  in the current language ('t' from useT()). */
@@ -65,7 +67,13 @@ export default function MyOffers() {
   // Tapping a tile applies inline via the shared handler. Removed from the
   // list, not just re-labelled — once applied, an offer is tracked in My
   // Loans, not shown here (same reasoning, same behaviour as the website).
-  const select = useOfferSelect(id => setOffers(prev => prev.filter(o => o.id !== id)));
+  const select = useOfferSelect(id => setOffers(prev => {
+    const left = prev.filter(o => o.id !== id);
+    // Also drop it from the saved copy: this screen shows that copy first every time it opens, and an
+    // offer already applied to would look brand new there (a tap then said "already applied").
+    if (state.applicationId) saveOffersCache({ applicationId: state.applicationId, savedAt: Date.now(), offers: left }).catch(() => {});
+    return left;
+  }));
   const callLive = useCallActive();
   // The offers list scrolls inside its own ScrollView (the <Screen> is scroll={false}),
   // so register it as the agent's scroller — lets both Ruby's `highlight` and the
@@ -202,6 +210,45 @@ export default function MyOffers() {
   }, []);
 
   useEffect(() => { hydrate(); }, [hydrate]);
+  // The server's live search status (lenders asked, offers found) for the searching card.
+  const [searchInfo, setSearchInfo] = useState<RevasureSearchInfo | null>(null);
+
+  // Revasure's lenders are still being asked (utils/revasureSearch.ts): check the application again
+  // every few seconds and show each offer as it is saved. When the search ends with no offer at all,
+  // carry on as the loader would have (the Explore-lenders tab when Yubi is on).
+  useEffect(() => {
+    if (!state.revasureSearching || !state.applicationId) return undefined;
+    const id = state.applicationId;
+    const startedAt = Date.now();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      let r: any = null;
+      try { r = await api.getApplication(id); } catch { /* offline: try again next tick */ }
+      if (stopped) return;
+      const app = r?.application;
+      if (r?.revasureOffers) setSearchInfo(r.revasureOffers);
+      const list = app ? (unappliedOffers(app) as Offer[]) : [];
+      if (list.length) {
+        const now = Date.now();
+        setOffers(list);
+        setAppId(id);
+        setSavedAt(now);
+        setPastApplied(false);
+        set({ offersError: '' });
+        saveOffersCache({ applicationId: id, savedAt: now, offers: list });
+      }
+      if (r && !shouldPollRevasure(r, startedAt, Date.now())) {
+        set({ revasureSearching: false });
+        if (!list.length && state.altOffersEnabled) openYubi();
+        return;
+      }
+      timer = setTimeout(tick, REVASURE_POLL_MS);
+    };
+    timer = setTimeout(tick, REVASURE_POLL_MS);
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.revasureSearching, state.applicationId]);
 
   // Retry: re-run eligibility (→ Aurix) through the same animated "finding
   // offers" loader as the first attempt. finding.tsx makes the prequalify call
@@ -322,8 +369,11 @@ export default function MyOffers() {
             <View style={{ paddingTop: 60, alignItems: 'center' }}>
               <ActivityIndicator color={colors.primary} />
             </View>
+          ) : !hasOffers && state.revasureSearching ? (
+            <View style={{ marginTop: 12 }}><RevasureSearchCard info={searchInfo} /></View>
           ) : hasOffers ? (
             <>
+              {state.revasureSearching ? <RevasureSearchCard info={searchInfo} /> : null}
               {offers.length >= 2 ? (
                 <Pressable
                   onPress={() => go('compare')}

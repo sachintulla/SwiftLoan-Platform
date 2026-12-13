@@ -366,7 +366,7 @@ fileignoreconfig:
 - filename: server/scripts/erase-user.mjs
   checksum: c59bd37ff0dda65b9313eedd58253458fe73e8125aba41ea5dd553f8d183cd9e
 - filename: server/package-lock.json
-  checksum: 76237b11bfd0905224531d226bd64f359aee2a9f2970149c2b0098400499ece3
+  checksum: 21e9c14cc67a8594995351cb2cdf504772aff11d008e47168442bea9b70a3f59
 - filename: server/src/lib/slackVerify.ts
   checksum: b910f4550a7ded76808bcd9902146f7acca6fdb81cb60176881894ff0046c413
 - filename: website-next/src/components/apply/ApplyConfirm.test.tsx
@@ -527,4 +527,22 @@ fileignoreconfig:
   checksum: 9f7ce21479dc7d74ec7c65367af60d9644743748fc59f8f95db468a42142fa97
 - filename: server/scripts/journey/email-verify-check.mts
   checksum: 76274921d957d9e5580a757be6a2bbab725a6ce69bd94373657c9b1cc46288e1
+- filename: server/scripts/journey/run-revasure-offers.sh
+  checksum: 2d9df95ae23d648a7c6758752717841e984a9a776c1e5831179da4873b9669d6
+- filename: src/components/RevasureOfferReview.tsx
+  checksum: f899d135e6c06656bd4c6b15885de241e7ebf2a9ed2f70a58879819d3f3bd20a
+- filename: server/src/lib/revasureLead.test.ts
+  checksum: 7eef1268270e2b7aff11cb0bc66acfad124ecd3da11d5cb1c916cc268d8c69be
+- filename: __tests__/offerUpdatingLoader.test.ts
+  checksum: 08458cc854118539e6fbe1e08d52cfc29311ec421c4d6aee61e190c1e5a918d5
+- filename: src/screens/revasureamount.tsx
+  checksum: 180961474d72e6d768a28ca15cd33ac3c0b8214bd02de67a2202071718e10416
+- filename: server/src/lib/revasureOfferSearch.ts
+  checksum: 9aa00c55495d96a9a296e40fbf6dc26495858cbcc95d753176bdbea4b6e24cee
+- filename: server/src/lib/revasureLead.ts
+  checksum: 6b316bbfa4f48825d261ab20efec209864d637edab8fc705b466e18068a466f3
+- filename: src/components/OfferUpdatingLoader.tsx
+  checksum: ed5df50b5b78aeb55fb7b5296c77f3d3b591c8c9bd7853d0c6d1d4d4ec85554c
+- filename: server/scripts/journey/revasure-offers-check.mts
+  checksum: cf4c0623f7ec93d6f6f1c4bf621c367d197de73a4f30867e0d9ffd8917040882
 version: "1.0"

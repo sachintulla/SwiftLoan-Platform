@@ -64,10 +64,11 @@ describe('revasureConfig — the bearer token is env-only (no credential in sour
     expect(revasureEnabled()).toBe(false);
   });
 
-  it('falls back to the non-secret UAT base URL and basket id', () => {
-    setEnv({ REVASURE_TOKEN: 't', REVASURE_ALLOW_INSECURE: 'true' });
+  it('falls back to the non-secret staging base URL (https) and basket id', () => {
+    setEnv({ REVASURE_TOKEN: 't' });
     const cfg = revasureConfig();
-    expect(cfg.baseUrl).toBe('http://13.126.208.232');
+    expect(cfg.enabled).toBe(true);
+    expect(cfg.baseUrl).toBe('https://staging-app.revasure.biz');
     expect(cfg.basketId).toBe('b_1t436is');
   });
 });
@@ -84,9 +85,9 @@ describe('createRevasureLead when disabled', () => {
   });
 });
 
-describe('buildRevasureBody — what the website funnel (same as the app) supplies', () => {
+describe('buildRevasureBody — the Dec 2026 field list (same for website and app)', () => {
   const cfg = { enabled: true, baseUrl: 'https://r.example', basketId: 'b_1', token: 't', product: 'Personal Loan' };
-  const app: any = { id: 'app-uuid', amount: 250000, panNumber: 'abcpa1234a' };
+  const app: any = { id: 'app-uuid', amount: 250000 };
   const user: any = {
     fullName: 'Ravi Kumar',
     phone: '+91 98765 43210',
@@ -95,57 +96,92 @@ describe('buildRevasureBody — what the website funnel (same as the app) suppli
     dob: new Date('1991-03-04T00:00:00Z'),
     employment: 'self_employed',
     monthlyIncome: 80000,
+    company: 'Acme Pvt Ltd',
+    companyEmail: 'ravi@acme.com',
+    pincode: '560001',
+    addressLine1: '12 Test Road',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    salaryMode: 'Bank transfer',
+    maritalStatus: 'unmarried',
   };
 
-  it('maps a fully-populated applicant', () => {
+  it('maps a fully-populated applicant to every required field', () => {
     const b = buildRevasureBody(app, user, '49.205.10.20', cfg, 'abcpa1234a');
-    expect(b).toMatchObject({
+    expect(b).toEqual({
       source_lead_id: 'app-uuid', // Revasure dedupes on this
       basket_id: 'b_1',
       selected_product: 'Personal Loan',
-      mobile_number: '9876543210',
-      title: 'Mr',
-      full_name: 'Ravi Kumar',
-      email_id: 'ravi@example.com',
-      pancard: 'ABCPA1234A', // upper-cased
-      date_of_birth: '1991-03-04',
-      occupation: 2, // self-employed
-      monthly_income: 80000,
-      loan_amount: 250000,
-      is_mobile_verified: 'yes',
+      mobilenumber: '9876543210',
+      nameAsPerPan: 'Ravi Kumar',
+      email: 'ravi@example.com',
+      pan: 'ABCPA1234A', // upper-cased
+      dob: '1991-03-04',
+      gender: '1',
+      residentialAddress: '12 Test Road, Bengaluru, Karnataka',
+      residentialPincode: 560001,
+      employmentType: '2', // self-employed
+      paymentType: '2', // bank transfer
+      monthlyIncome: 80000,
+      companyName: 'Acme Pvt Ltd',
+      workEmail: 'ravi@acme.com',
+      workPincode: 560001,
+      fatherName: 'Not Provided', // not collected yet
+      maritalStatus: '2',
       consent: 'yes',
-      ip_address: '49.205.10.20',
+      consentIp: '49.205.10.20',
     });
   });
 
-  it('seeds format-valid defaults so a sparse applicant never fails validation', () => {
-    const b = buildRevasureBody({ id: 'a', amount: null, panNumber: null } as any, null, undefined, cfg);
-    expect(b.pancard).toMatch(/^[A-Z]{5}[0-9]{4}[A-Z]$/);
-    expect(b.mobile_number).toMatch(/^\d{10}$/);
-    expect(b.full_name).toBe('SwiftLoan Customer');
-    expect(b.email_id).toBe('');
-    expect(b.ip_address).toBe('49.36.0.1');
-    expect(b.occupation).toBe(1);
-    expect(b.monthly_income).toBe(50_000);
-    expect(b.loan_amount).toBe(100_000);
+  it('a married applicant also carries spouseName', () => {
+    const b = buildRevasureBody(app, { ...user, maritalStatus: 'Married' }, undefined, cfg);
+    expect(b.maritalStatus).toBe('1');
+    expect(b.spouseName).toBe('Not Provided');
+  });
+
+  it.each([
+    ['female', '2'], ['other', '3'], [null, '1'],
+  ])('gender %s → %s', (gender, code) => {
+    expect(buildRevasureBody(app, { ...user, gender }, undefined, cfg).gender).toBe(code);
+  });
+
+  it.each([
+    ['salaried', '1'], ['business_owner', '3'], ['gig_worker', '2'],
+  ])('employment %s → %s', (employment, code) => {
+    expect(buildRevasureBody(app, { ...user, employment }, undefined, cfg).employmentType).toBe(code);
+  });
+
+  it.each([['Cash', '0'], ['Cheque', '1'], [null, '2']])('salary mode %s → paymentType %s (as text)', (salaryMode, code) => {
+    expect(buildRevasureBody(app, { ...user, salaryMode }, undefined, cfg).paymentType).toBe(code);
+  });
+
+  it('seeds format-valid values so a sparse applicant never fails validation', () => {
+    const b = buildRevasureBody({ id: 'a', amount: null } as any, null, undefined, cfg);
+    expect(b.pan).toMatch(/^[A-Z]{5}[0-9]{4}[A-Z]$/);
+    expect(b.mobilenumber).toMatch(/^\d{10}$/);
+    expect(b.nameAsPerPan).toBe('SwiftLoan Customer');
+    expect(b.email).toMatch(/^noreply\+\d{10}@swiftloan\.ai$/);
+    expect(b.workEmail).toBe(b.email);
+    expect(b.residentialPincode).toBe(411014);
+    expect(b.companyName).toBe('Not Provided');
+    expect(b.consentIp).toBe('49.36.0.1');
+    expect(b.monthlyIncome).toBe(50_000);
   });
 
   it('rejects a malformed PAN / email / IP rather than forwarding them', () => {
-    const b = buildRevasureBody(app, { ...user, email: 'not-an-email' }, 'garbage', cfg, 'NOT-A-PAN');
-    expect(b.pancard).toBe('ABCDE1234F');
-    expect(b.email_id).toBe('');
-    expect(b.ip_address).toBe('49.36.0.1');
+    const b = buildRevasureBody(app, { ...user, email: 'not-an-email', companyEmail: null }, 'garbage', cfg, 'NOT-A-PAN');
+    expect(b.pan).toBe('ABCDE1234F');
+    expect(b.email).toBe('noreply+9876543210@swiftloan.ai');
+    expect(b.consentIp).toBe('49.36.0.1');
   });
 
   it('uses the first address of an x-forwarded-for list and strips the IPv4-mapped prefix', () => {
-    expect(buildRevasureBody(app, user, '::ffff:103.21.5.9, 10.0.0.1', cfg).ip_address).toBe('103.21.5.9');
+    expect(buildRevasureBody(app, user, '::ffff:103.21.5.9, 10.0.0.1', cfg).consentIp).toBe('103.21.5.9');
   });
 
-  it('clamps out-of-range income and amount', () => {
-    const b = buildRevasureBody({ ...app, amount: 1 }, { ...user, monthlyIncome: 5 }, undefined, cfg);
-    expect(b.loan_amount).toBe(1000);
-    // Revasure's own minimum (createRevasureLead does not send a stated income this low at all)
-    expect(b.monthly_income).toBe(10_000);
+  it('drops characters Revasure refuses from free text', () => {
+    const b = buildRevasureBody(app, { ...user, addressLine1: '12 <Test> Road; "Flat 4"' }, undefined, cfg);
+    expect(b.residentialAddress).toBe('12 Test Road Flat 4, Bengaluru, Karnataka');
   });
 });
 
@@ -163,22 +199,21 @@ describe('createRevasureLead — outcomes (what the website prequalify returns, 
 
   it('201 → success with the lead id; posts the bearer token to /api/inbound/leads', async () => {
     on();
-    respond(201, { lead_id: 'L-9', message: 'created' });
+    respond(201, { status: true, lead_id: 'L-9', source_lead_id: 'app-1', offer_url: 'http://3.110.17.218:3000/ondc?mobilenumber=9876543210' });
     const r = await createRevasureLead('app-1', 'user-1', '49.1.2.3');
-    expect(r).toMatchObject({ ok: true, status: 'success', httpStatus: 201, leadId: 'L-9' });
+    expect(r).toMatchObject({ ok: true, status: 'success', httpStatus: 201, leadId: 'L-9', offerUrl: 'http://3.110.17.218:3000/ondc?mobilenumber=9876543210' });
     const [url, init] = (fetch as any).mock.calls[0];
     expect(url).toBe('https://revasure.example/api/inbound/leads');
     expect(init.headers.authorization).toBe('Bearer secret-token');
     expect(JSON.parse(init.body).source_lead_id).toBe('app-1');
   });
 
-  it('never persists the real PAN or OTP', async () => {
+  it('never persists the real PAN', async () => {
     on();
     respond(201, { lead_id: 'L-1' });
     await createRevasureLead('app-1', 'user-1');
     const stored = db.upsert.mock.calls[0][0].create.requestBody;
-    expect(stored.pancard).toBe('ABCPA****A');
-    expect(stored.otp).toBe('******');
+    expect(stored.pan).toBe('ABCPA****A');
     expect(JSON.stringify(stored)).not.toContain('secret-token');
   });
 
@@ -194,6 +229,15 @@ describe('createRevasureLead — outcomes (what the website prequalify returns, 
     expect(await createRevasureLead('app-1', 'user-1')).toMatchObject({ ok: false, status: 'ineligible' });
   });
 
+  it('422 "Lead rejected by provider" → ineligible (the provider declined; not a technical failure)', async () => {
+    on();
+    respond(422, { status: false, result: 'rejected', message: 'Lead rejected by provider', lead_id: 'L-5' });
+    expect(await createRevasureLead('app-1', 'user-1')).toMatchObject({ ok: false, status: 'ineligible', httpStatus: 422, leadId: 'L-5' });
+    // any other 422 stays a failure
+    respond(422, { status: false, message: 'Unprocessable' });
+    expect(await createRevasureLead('app-1', 'user-1')).toMatchObject({ ok: false, status: 'failed' });
+  });
+
   it('401 / 5xx → failed, and it never throws', async () => {
     on();
     respond(401, { message: 'bad token' });
@@ -204,7 +248,7 @@ describe('createRevasureLead — outcomes (what the website prequalify returns, 
 });
 
 describe('request/response logging never exposes personal data or the token', () => {
-  it('maskedRevasureBody hides PAN, OTP, phone, email, name and birth date', () => {
+  it('maskedRevasureBody hides PAN, phone, email, names, address and birth date', () => {
     const cfg = { enabled: true, baseUrl: 'https://r.example', basketId: 'b', token: 'secret-token', product: 'Personal Loan' };
     const full = buildRevasureBody(
       { id: 'a', amount: 100000, panNumber: 'ABCPA1234A' } as any,
@@ -214,11 +258,11 @@ describe('request/response logging never exposes personal data or the token', ()
       'ABCPA1234A',
     );
     const m = maskedRevasureBody(full);
-    expect(m).toMatchObject({ pancard: 'ABCPA****A', otp: '******', mobile_number: '******3210', email_id: 'r***@example.com', full_name: 'R. K.', date_of_birth: '1991-**-**' });
+    expect(m).toMatchObject({ pan: 'ABCPA****A', mobilenumber: '******3210', email: 'r***@example.com', nameAsPerPan: 'R. K.', dob: '1991-**-**', residentialAddress: '***' });
     const text = JSON.stringify(m);
     for (const secret of ['ABCPA1234A', '9876543210', 'ravi@example.com', 'Ravi', 'Kumar', '1991-03-04']) expect(text).not.toContain(secret);
     expect(m.source_lead_id).toBe('a'); // the non-personal fields stay readable
-    expect(m.loan_amount).toBe(100000);
+    expect(m.monthlyIncome).toBe(50000);
   });
 
   it('logs the call and the response when a lead is sent', async () => {
@@ -260,10 +304,11 @@ describe('one Revasure lead per phone number', () => {
 
   it.each(['success', 'duplicate', 'ineligible'])('a lead already %s for this number → NOT sent again', async (status) => {
     on();
-    db.findFirst.mockResolvedValue({ sourceLeadId: 'app-0', status, httpStatus: status === 'success' ? 201 : 409, leadId: 'L-0' });
+    db.findFirst.mockResolvedValue({ sourceLeadId: 'app-0', status, httpStatus: status === 'success' ? 201 : 409, leadId: 'L-0', responseBody: { offer_url: 'https://p.example/ondc?mobilenumber=9876543210' } });
     const f = spyFetch();
     const r = await createRevasureLead('app-2', 'user-1');
-    expect(r).toMatchObject({ ok: true, status: 'skipped', leadId: 'L-0' });
+    // the earlier lead's page is handed back, so its offers can still be fetched
+    expect(r).toMatchObject({ ok: true, status: 'skipped', leadId: 'L-0', offerUrl: 'https://p.example/ondc?mobilenumber=9876543210' });
     expect(f).not.toHaveBeenCalled();
     expect(db.upsert).not.toHaveBeenCalled(); // no new lead row either
   });
@@ -275,7 +320,8 @@ describe('one Revasure lead per phone number', () => {
     const where = db.findFirst.mock.calls[0][0].where;
     const text = JSON.stringify(where);
     expect(text).toContain('"success"'); expect(text).toContain('"duplicate"'); expect(text).toContain('"ineligible"');
-    expect(text).toContain('mobile_number'); expect(text).toContain('9876543210');
+    // the new field name, and the old one for leads sent before Dec 2026
+    expect(text).toContain('"mobilenumber"'); expect(text).toContain('"mobile_number"'); expect(text).toContain('9876543210');
     expect(text).toContain('user-1');
   });
 
@@ -354,7 +400,7 @@ describe('one Revasure lead per phone number', () => {
         const f = spyFetch();
         expect((await createRevasureLead('app-1', 'user-1')).status).toBe('success');
         const sent = JSON.parse(f.mock.calls[0][1].body);
-        expect(sent.monthly_income).toBe(monthlyIncome ?? 50_000);
+        expect(sent.monthlyIncome).toBe(monthlyIncome ?? 50_000);
         vi.unstubAllGlobals();
       }
     } finally {

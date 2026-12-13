@@ -18,6 +18,11 @@ export const applyOffersCopy = defineCopy({
     failedFallback: "We couldn't reach our lending partners just now. Please try again in a moment.",
     duplicateBody: 'We already have an application on file for this mobile number. You can explore more offers instead.',
     // none
+    rsTitle: 'Finding more offers for you',
+    rsAsking: 'Asking our partner lenders…',
+    rsChecked: (n: number) => `${n} lenders checked so far…`,
+    rsFound: (k: number) => `${k} new offers found so far. More may come…`,
+    rsTakes: 'This usually takes under a minute. New offers will appear at the top; you can look at your offers meanwhile.',
     noOffersTitle: 'No offers yet',
     noOffersBody:
       "We couldn't find a matching offer right now — update something in your application, or just try the check again.",
@@ -75,6 +80,11 @@ export const applyOffersCopy = defineCopy({
     failedTitle: 'कुछ गड़बड़ हो गई',
     failedFallback: 'हम अभी हमारे लेंडिंग पार्टनर्स तक नहीं पहुँच पाए। कृपया थोड़ी देर में फिर से प्रयास करें।',
     duplicateBody: 'इस मोबाइल नंबर के लिए हमारे पास पहले से एक आवेदन मौजूद है। आप इसके बजाय और ऑफ़र देख सकते हैं।',
+    rsTitle: 'आपके लिए और ऑफ़र खोज रहे हैं',
+    rsAsking: 'हमारे पार्टनर लेंडर्स से पूछ रहे हैं…',
+    rsChecked: (n: number) => `अब तक ${n} लेंडर्स से पूछा गया…`,
+    rsFound: (k: number) => `अब तक ${k} नए ऑफ़र मिले। और भी आ सकते हैं…`,
+    rsTakes: 'इसमें आमतौर पर एक मिनट से कम लगता है। नए ऑफ़र सबसे ऊपर दिखेंगे; तब तक आप अपने ऑफ़र देख सकते हैं।',
     noOffersTitle: 'अभी कोई ऑफ़र नहीं',
     noOffersBody:
       'हमें अभी कोई मेल खाता ऑफ़र नहीं मिला — अपने आवेदन में कुछ अपडेट करें, या बस जांच फिर से चलाएं।',
@@ -129,6 +139,11 @@ export const applyOffersCopy = defineCopy({
     failedTitle: 'ఏదో తప్పు జరిగింది',
     failedFallback: 'ఇప్పుడు మేము మా లెండింగ్ భాగస్వాములను చేరుకోలేకపోయాము. దయచేసి కాసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.',
     duplicateBody: 'ఈ మొబైల్ నంబర్‌కు సంబంధించిన దరఖాస్తు ఇప్పటికే మా వద్ద ఉంది. బదులుగా మరిన్ని ఆఫర్లను చూడవచ్చు.',
+    rsTitle: 'మీ కోసం మరిన్ని ఆఫర్స్ వెతుకుతున్నాం',
+    rsAsking: 'మా పార్ట్‌నర్ లెండర్స్ ని అడుగుతున్నాం…',
+    rsChecked: (n: number) => `ఇప్పటివరకు ${n} లెండర్స్ ని అడిగాం…`,
+    rsFound: (k: number) => `ఇప్పటివరకు ${k} కొత్త ఆఫర్స్ దొరికాయి. మరిన్ని రావచ్చు…`,
+    rsTakes: 'దీనికి సాధారణంగా ఒక నిమిషం కంటే తక్కువ పడుతుంది. కొత్త ఆఫర్స్ పైన కనిపిస్తాయి; అప్పటివరకు మీ ఆఫర్స్ చూడవచ్చు.',
     noOffersTitle: 'ఇంకా ఆఫర్లు లేవు',
     noOffersBody:
       'ప్రస్తుతం సరిపోయే ఆఫర్ మాకు కనిపించలేదు — మీ దరఖాస్తులో ఏదైనా అప్‌డేట్ చేయండి, లేదా చెక్‌ను మళ్లీ ప్రయత్నించండి.',

@@ -8,11 +8,12 @@ import { LenderLogo, prettyLenderName } from '@/components/apply/LenderLogo';
 import { fmtINR } from '@/lib/core';
 import { useApply } from '@/lib/applyContext';
 import { useAccountUser } from '@/hooks/useAccountUser';
-import { getApplication, listApplications, offerNeedsReapply, type LoanApplication, type Offer } from '@/lib/applyApi';
+import { getApplicationWithSearch, listApplications, offerNeedsReapply, type LoanApplication, type Offer } from '@/lib/applyApi';
 import { useApplyToOffer } from '@/hooks/useApplyToOffer';
 import { GetMoreOffers } from '@/components/apply/GetMoreOffers';
 import { AltOfferConfirm } from '@/components/apply/AltOfferConfirm';
 import { useAltOffer } from '@/hooks/useAltOffer';
+import { RevasureSearchCard, type RevasureSearchInfo } from '@/components/apply/RevasureSearchCard';
 import { ArrowRight, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { useCopy } from '@/lib/i18n';
 import { applyOffersCopy } from '@/i18n/apply-offers';
@@ -36,12 +37,19 @@ export default function OffersPage() {
   const error = loadError ?? applyError;
   // One partner-journey controller for every "Get more offers" button on the page.
   const alt = useAltOffer(applicationId);
+  // Revasure's lenders are still being asked in the background: check again every few seconds.
+  const [revasureSearching, setRevasureSearching] = useState(false);
+  const [revasureInfo, setRevasureInfo] = useState<RevasureSearchInfo | null>(null);
   const load = useCallback(() => {
     setLoading(true);
     setLoadError(null);
     if (applicationId) {
-      getApplication(applicationId)
-        .then(setApp)
+      getApplicationWithSearch(applicationId)
+        .then(({ application, revasureSearching: searching, revasureInfo: info }) => {
+          setApp(application);
+          setRevasureSearching(searching);
+          setRevasureInfo(info);
+        })
         .catch((e) => setLoadError(e instanceof Error ? e.message : tRef.current.loadFailed))
         .finally(() => setLoading(false));
       return;
@@ -68,6 +76,32 @@ export default function OffersPage() {
       .catch((e) => setLoadError(e instanceof Error ? e.message : tRef.current.loadFailed))
       .finally(() => setLoading(false));
   }, [applicationId, setApplicationId]);
+
+  useEffect(() => {
+    if (!revasureSearching || !applicationId) return;
+    const startedAt = Date.now();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      const r = await getApplicationWithSearch(applicationId).catch(() => null);
+      if (stopped) return;
+      if (r) {
+        setApp(r.application);
+        setRevasureInfo(r.revasureInfo);
+      }
+      // Same limits as the app (utils/revasureSearch.ts): every 5 s, for at most 2 minutes.
+      if (r && (!r.revasureSearching || Date.now() - startedAt > 120_000)) {
+        setRevasureSearching(false);
+        return;
+      }
+      timer = setTimeout(tick, 5_000);
+    };
+    timer = setTimeout(tick, 5_000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [revasureSearching, applicationId]);
 
   useEffect(() => {
     // Wait for ApplyProvider to sync applicationId in from sessionStorage —
@@ -142,7 +176,8 @@ export default function OffersPage() {
   return (
     <ApplyShell progressPct={100} accountUser={accountUser} wide>
       <div className="flex flex-col gap-5">
-        {allOffers.length === 0 ? (
+        {revasureSearching && <RevasureSearchCard info={revasureInfo} />}
+        {allOffers.length === 0 && revasureSearching ? null : allOffers.length === 0 ? (
           // Two real, different situations were showing the exact same copy:
           // a genuine "you don't qualify" decline from Aurix (status
           // 'rejected') vs an actual technical
