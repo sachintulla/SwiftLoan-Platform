@@ -4,6 +4,10 @@ One page to get a new engineer from zero to a working voice call, with the code 
 everything we changed for Ello. Deeper references are linked at the end.
 
 > **Ello** is the external voice-agent platform (getello). **Ruby** is the name of our assistant.
+>
+> For the **client-facing, end-to-end architecture** (mic → Ello/Gemini Live → commands → the app
+> filling the form, navigating and responding to voice), see
+> **[ELLO_VOICE_COMPANION_ARCHITECTURE.md](ELLO_VOICE_COMPANION_ARCHITECTURE.md)**.
 > Ello owns the conversation (model, voice, telephony, prompts in its console). **We own** identity,
 > data, consent, call records, outcomes, calling-hours and spend guards.
 >
