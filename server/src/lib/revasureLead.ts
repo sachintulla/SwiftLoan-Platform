@@ -361,7 +361,10 @@ export async function createRevasureLead(
           create: { ...claim, applicationId: app.id, userId, sourceLeadId: app.id, basketId: cfg.basketId, requestBody: storedBody },
         });
         return null;
-      });
+      // Prequalify runs the lender calls side by side, so the pool can be busy for a few seconds: wait for a
+      // connection instead of giving up after Prisma's default 2 s (seen on dev: "Unable to start a transaction
+      // in the given time" → the lead was never sent).
+      }, { maxWait: 20_000, timeout: 30_000 });
     } catch (e: any) {
       // Can't prove we haven't already sent one (or can't record this one) → don't send.
       log.warn('not sent — could not check/record the lead', { applicationId, error: e?.message });
