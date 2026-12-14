@@ -13,6 +13,7 @@ import { offersErrorKeyFor, offersErrorText } from '../utils/offersError';
 import { saveOffersCache } from '../state/session';
 import { PrimaryButton } from '../components/Controls';
 import { FALLBACK_POPUP_MS, noOffersReason, shouldContinueToAltOffers, type NoOffersReason } from '../utils/offersFallback';
+import { revasureStillSearching } from '../utils/revasureSearch';
 
 const AnimatedSvg = Animated.createAnimatedComponent(Svg);
 
@@ -64,7 +65,10 @@ export default function Finding() {
     // On success (offers returned) go straight to My Offers, which now shows the
     // results — the old "Review your offers" screen is only used for the
     // error/empty case. Keeps a ~2.6s minimum on the loader.
-    const finish = (hasOffers: boolean, reason: NoOffersReason = 'none') => {
+    // moreComing: Aurix found nothing but Revasure's lenders are still being asked in the background.
+    // My Offers then waits for them ("Checking more lenders…") and only falls back to Yubi if they
+    // find nothing either, so the no-offers pop-up is skipped here.
+    const finish = (hasOffers: boolean, reason: NoOffersReason = 'none', moreComing = false) => {
       if (done) return;
       done = true;
       const wait = Math.max(0, 2600 - (Date.now() - started));
@@ -79,7 +83,7 @@ export default function Finding() {
         if (hasOffers) markUrgentContext();
         // No offers, for whatever reason: never stop on "not eligible". Show the pop-up, then
         // continue into the Yubi journey (My Offers opens on its tab). Yubi off → today's empty state.
-        if (!hasOffers && shouldContinueToAltOffers({ offerCount: 0, altOffersEnabled: state.altOffersEnabled, applicationId: state.applicationId })) {
+        if (!hasOffers && !moreComing && shouldContinueToAltOffers({ offerCount: 0, altOffersEnabled: state.altOffersEnabled, applicationId: state.applicationId })) {
           trackEvent('flow', 'alt_offer_auto_continue', 'finding', { reason, application_id: state.applicationId });
           mergeApiContext({ offersFallback: { continuing_to: 'more_lenders', reason } });
           let proceeded = false;
@@ -130,7 +134,10 @@ export default function Finding() {
             // Cache so My Offers renders instantly (before its own re-fetch).
             saveOffersCache({ applicationId: state.applicationId!, savedAt: Date.now(), offers: list });
           }
-          finish(list.length > 0, noOffersReason(reason));
+          const moreComing = revasureStillSearching(res);
+          set({ revasureSearching: moreComing });
+          // The no-offers reason is kept for later: My Offers shows it only if Revasure finds nothing too.
+          finish(list.length > 0, noOffersReason(reason), moreComing);
         })
         .catch(() => {
           set({ offersError: offersErrorKeyFor('network') });

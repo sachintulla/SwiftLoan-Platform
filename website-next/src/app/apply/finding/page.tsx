@@ -6,7 +6,7 @@ import { Loader2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { ApplyShell } from '@/components/apply/ApplyShell';
 import { useAccountUser } from '@/hooks/useAccountUser';
 import { useApply } from '@/lib/applyContext';
-import { prequalify } from '@/lib/applyApi';
+import { prequalifyWithSearch } from '@/lib/applyApi';
 import { fetchAltOffersEnabled, requestAltOffer } from '@/lib/altOffers';
 import { AUTO_CONTINUE_KEY, FALLBACK_POPUP_MS, shouldContinueToAltOffers } from '@/lib/offersFallback';
 import { useCopy } from '@/lib/i18n';
@@ -32,6 +32,8 @@ export default function FindingPage() {
   const requestRef = useRef<Promise<void> | null>(null);
   // How many offers came back (0 also when the request failed) — decides the no-offers fallback.
   const offerCountRef = useRef(0);
+  // Revasure's lenders are still being asked in the background (see applyApi prequalifyWithSearch).
+  const revasureRef = useRef(false);
   // No offers: the "we are trying with different lenders" pop-up, then straight into the Yubi journey.
   const [fallback, setFallback] = useState(false);
   const proceedRef = useRef<() => void>(() => {});
@@ -57,9 +59,10 @@ export default function FindingPage() {
     // page sat on this loader forever in dev.)
     if (!requestRef.current) {
       const start = Date.now();
-      requestRef.current = prequalify(applicationId)
-        .then((offers) => {
+      requestRef.current = prequalifyWithSearch(applicationId)
+        .then(({ offers, revasureSearching }) => {
           offerCountRef.current = offers?.length ?? 0;
+          revasureRef.current = revasureSearching;
         })
         .catch((e) => {
           // Mirrors finding.tsx: failure/empty results are rendered by the
@@ -84,7 +87,9 @@ export default function FindingPage() {
     async function continueOrShowOffers() {
       const enabled = await fetchAltOffersEnabled();
       if (cancelled) return;
-      if (!shouldContinueToAltOffers({ offerCount: offerCountRef.current, altOffersEnabled: enabled, applicationId })) {
+      // Revasure's lenders are still being asked: the offers page waits for them ("Checking more
+      // lenders…") before anything else, so no partner pop-up here.
+      if (revasureRef.current || !shouldContinueToAltOffers({ offerCount: offerCountRef.current, altOffersEnabled: enabled, applicationId })) {
         router.replace('/apply/offers');
         return;
       }

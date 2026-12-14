@@ -11,6 +11,7 @@ import { generateAurixTokenFromEnv } from './lenderOffers.js';
 import { scoped } from './log.js';
 import { isReviewPhone, isReviewOtp, isMasterOtp, masterOtps } from './reviewLogin.js';
 import { isTestLoginNumber, isTestLoginOtp } from './testLogin.js';
+import { applyReviewProfileAtLogin } from './reviewNumbers.js';
 
 const log = scoped('authSession');
 
@@ -120,7 +121,7 @@ export async function verifyOtpAndLogin(params: {
   // this user.id, so the eligible_offers call after PAN reuses it instead of
   // paying a cold token round-trip. Fire-and-forget: never blocks or fails login.
   // (Skipped for the app-store reviewer account — it never calls a lender.)
-  if (!isReview) {
+  if (!isReview && !isReviewPhone(phone)) {
     void generateAurixTokenFromEnv(user.id, user.phone)
       .then((token) =>
         prisma.user.update({
@@ -134,6 +135,8 @@ export async function verifyOtpAndLogin(params: {
   // The number is proven now: fill the profile from the details fetched when the OTP was requested (Digitap
   // Mobile to Prefill, lib/mobilePrefill.ts), so the form pre-fill and the voice agent's basic details are ready
   // before the app loads the account's context. Waits at most ~2 s for a lookup still running; never fails a login.
+  // A test number with a saved review profile (Admin → Test numbers) gets its details from that profile instead.
+  await applyReviewProfileAtLogin(user);
   await finishMobilePrefillAtLogin(user);
 
   // Website inquiries made under this phone number before this login (either

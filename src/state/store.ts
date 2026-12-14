@@ -43,6 +43,7 @@ export const SCREEN_NAMES = [
   'basic', 'basicpan', 'moredetails', 'finding', 'offers', 'handoff', 'lenderweb', 'altweb',
   'apply', 'income', 'residence', 'consent', 'prequalify',
   'status', 'disbursed', 'repay', 'calculator', 'compare', 'notifications',
+  'revasureamount',
 ] as const;
 
 // Friendly/spoken screen names → canonical screen id. The voice agent used to
@@ -184,6 +185,7 @@ const PREV: Partial<Record<Screen, Screen>> = {
   // Fallback only — back() dynamically returns offers to its actual origin
   // (state.offersReturn); this parent is used if that's ever unset.
   offers: 'home', handoff: 'offers', lenderweb: 'offers', altweb: 'fare', status: 'home',
+  revasureamount: 'fare',
   disbursed: 'home', repay: 'home',
   loans: 'home', fare: 'home', calculator: 'home',
   compare: 'fare',
@@ -303,6 +305,12 @@ export interface AppState {
   // In-app lender web view: URL + title shown by the 'lenderweb' screen when a
   // user taps Continue on an offer that carries a lender deep link.
   webUrl: string; webTitle: string;
+  // The lender's logo for the lender screen's loading card ('' = initials).
+  webLogo: string;
+  // Revasure offers: the offer shown on our own review screen over AryseFin's summary page, and whether
+  // the customer already reviewed it on our amount screen (then their Next is pressed for them).
+  webOffer: import('../api/client').Offer | null;
+  webAutoNext: boolean;
   // Whether the alternative-offers facility (Yubi/YMPL) tile is available —
   // fetched from /config/features on launch. Optimistically true so the tile
   // shows immediately; only an explicit server `false` hides it.
@@ -323,6 +331,11 @@ export interface AppState {
   // Set by the loading screen when no offers came back and it is continuing to the Yubi journey
   // (utils/offersFallback.ts). My Offers reads it once on arrival to open the Yubi tab, then clears it.
   offersFallback: boolean;
+  // Revasure's lenders are still being asked in the background (utils/revasureSearch.ts): My Offers
+  // shows "Checking more lenders…" and re-checks until the search ends.
+  revasureSearching: boolean;
+  // The Revasure offer whose loan amount is chosen on our own screen ('revasureamount'), and its range.
+  revasureAmountOffer: { offer: import('../api/client').Offer; min: number; max: number; step: number } | null;
   // One-line summary of the offers the user just received (or the issue), pushed
   // to the voice agent so it can proactively talk about them / any problem.
   offersSummary: string;
@@ -397,9 +410,11 @@ export const initialState: AppState = {
   userContext: null,
   savedApplicantDraft: null,
   introPitchHeard: false,
-  webUrl: '', webTitle: '', altOffersEnabled: true, supportPhone: null, altPrefill: {}, altResumeToOffers: false,
+  webUrl: '', webTitle: '', webLogo: '', webOffer: null, webAutoNext: false, altOffersEnabled: true, supportPhone: null, altPrefill: {}, altResumeToOffers: false,
   offersError: '',
   offersFallback: false,
+  revasureSearching: false,
+  revasureAmountOffer: null,
   offersSummary: '',
   apiContext: {},
   offersReturn: 'home',

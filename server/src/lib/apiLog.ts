@@ -46,7 +46,7 @@ const SENSITIVE_KEYS = new Set([
   'firstname', 'middlename', 'lastname', 'addressline1', 'addressline2',
   // Partner-body variants (Revasure flat snake_case uses `pancard`/`email_id` etc;
   // separators are stripped before matching, so mobile_number/full_name/date_of_birth all hit).
-  'pancard',
+  'pancard', 'nameasperpan', 'fathername', 'spousename', 'workemail', 'residentialaddress', 'consentip',
   'redirecturl', 'redirectionurl', 'rawauth', 'rawcreate', 'xapikey',
 ]);
 

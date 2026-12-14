@@ -16,6 +16,9 @@ import { sendOffersNotice } from '../lib/offersNotice.js';
 import { callNoOffersNow } from '../lib/appDropoff.js';
 import { kickoffRedirect, ensureRedirectUrl, yubiEnabled, markReferralApplied, getReferralStatus } from '../lib/yubiReferral.js';
 import { createRevasureLead } from '../lib/revasureLead.js';
+import { revasureSearchStatus, startRevasureOfferSearch } from '../lib/revasureOfferSearch.js';
+import { AmountStepError, amountStepInfo, submitRevasureAmount } from '../lib/revasureAmount.js';
+import { revasureFirst, REVASURE_OFFER_TYPE } from '../lib/revasureOffers.js';
 import { offersInputSignature, pickReusable, reuseWindowMs, shouldReuseApplication } from '../lib/offersReuse.js';
 import { loadPan, panFingerprint, applicationPanData } from '../lib/storedPan.js';
 import { panHash } from '../lib/pii.js';
@@ -91,18 +94,23 @@ applicationsRouter.get('/', ah(async (req, res) => {
     list.push(r);
     byApp.set(r.applicationId, list);
   }
-  const withReferrals = apps.map(a => ({ ...a, partnerReferrals: byApp.get(a.id) ?? [] }));
+  // Revasure offers are listed first (lib/revasureOffers.ts revasureFirst).
+  const withReferrals = apps.map(a => ({ ...a, offers: revasureFirst(a.offers), partnerReferrals: byApp.get(a.id) ?? [] }));
   res.json({ applications: withReferrals });
 }));
 
 /** Get one application with offers + loan. */
 applicationsRouter.get('/:id', ah(async (req, res) => {
   const app = await owned(req.user!.sub, req.params.id);
+  // Read the search status BEFORE the offers: read after, a search finishing in between would report
+  // "done" next to an offer list from before its last save, and the screens would stop checking too early.
+  const revasureOffers = revasureSearchStatus(app.id);
   const full = await prisma.loanApplication.findUnique({
     where: { id: app.id },
     include: { offers: { include: { partner: true, emiOptions: true }, orderBy: { apr: 'asc' } }, loan: true, kyc: true, lenderApplications: { orderBy: { appliedAt: 'desc' } } },
   });
-  res.json({ application: full });
+  // revasureOffers.state === 'searching' tells the screens to check again in a few seconds.
+  res.json({ application: full ? { ...full, offers: revasureFirst(full.offers) } : full, revasureOffers });
 }));
 
 /**
@@ -244,7 +252,12 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
   // partner calls and adds little/no latency. Its result is recorded
   // (RevasureLead → admin dashboard) and returned to the app for a debug alert.
   const clientIp = ((req.headers['x-forwarded-for'] as string) || req.ip || '').toString();
-  const revasurePromise = reviewer ? Promise.resolve(null) : createRevasureLead(app.id, req.user!.sub, clientIp);
+  const revasurePromise = reviewer ? Promise.resolve(null) : createRevasureLead(app.id, req.user!.sub, clientIp).then((r) => {
+    // Revasure's lenders are asked in the background (~30-75 s); their offers are saved as Offer rows
+    // and the screens pick them up through GET /:id (`revasureOffers.state`). Never awaited here.
+    startRevasureOfferSearch(app.id, req.user!.sub, r);
+    return r;
+  });
 
   // Only ask the lender again when the applicant has CHANGED something. Identical
   // details → identical offers, so reuse what we already hold (this application's own,
@@ -272,7 +285,7 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
       // Still no offers with the same details: the no-offers call (if this person's run has not had it yet), fire-and-forget.
       if (offers.length === 0) void callNoOffersNow(req.user!.sub);
       const revasureReused = await revasurePromise.catch(() => null);
-      res.json({ offers, reason: offers.length === 0 ? (app.prequalifyReason ?? 'not_eligible') : null, revasure: revasureReused, reused: true });
+      res.json({ offers: revasureFirst(offers), reason: offers.length === 0 ? (app.prequalifyReason ?? 'not_eligible') : null, revasure: revasureReused, revasureOffers: revasureSearchStatus(app.id), reused: true });
       return;
     }
   }
@@ -329,8 +342,12 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
     // `Offer.lenderApplications` is onDelete: Cascade, so deleting an applied
     // offer would silently drop the user's My Loans tracking. Only offers that
     // were never applied to are cleared.
+    // Revasure offers are NOT cleared here: they are saved by their own background search
+    // (lib/revasureOfferSearch.ts), which can finish before this point; wiping them left the
+    // application with no Revasure offers although the search had reported "done".
     await tx.offer.deleteMany({
-      where: { applicationId: app.id, applied: false, lenderApplications: { none: {} } },
+      // ("not Revasure" spelled with OR: a plain NOT would skip offers whose type is empty.)
+      where: { applicationId: app.id, applied: false, lenderApplications: { none: {} }, OR: [{ offerType: null }, { offerType: { not: REVASURE_OFFER_TYPE } }] },
     });
     const rows = [];
     for (const [i, { partner: p, raw }] of pending.entries()) {
@@ -446,7 +463,7 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
 
   // `reason` is a code ('not_eligible' | 'duplicate' | 'technical'), never lender wording — the clients
   // render their own copy for it. The raw lender response stays on the server.
-  res.json({ offers: created, reason: outcome?.reason ?? null, revasure });
+  res.json({ offers: created, reason: outcome?.reason ?? null, revasure, revasureOffers: revasureSearchStatus(app.id) });
 }));
 
 /**
@@ -528,6 +545,7 @@ applicationsRouter.post('/:id/alt-offer/applied',
 /** List offers for an application. */
 applicationsRouter.get('/:id/offers', ah(async (req, res) => {
   const app = await owned(req.user!.sub, req.params.id);
+  const revasureOffers = revasureSearchStatus(app.id); // before the offers are read (see GET /:id)
   const offers = await prisma.offer.findMany({ where: { applicationId: app.id }, include: { partner: true, emiOptions: true }, orderBy: { apr: 'asc' } });
     // The app records "offers viewed" when its Offers screen opens; the website records it here, once per application.
   if (surfaceOf(req) === 'website' && offers.length > 0) {
@@ -539,8 +557,41 @@ applicationsRouter.get('/:id/offers', ah(async (req, res) => {
       if (!seen) await trackJourney({ userId: req.user!.sub }, { channel: 'website', name: JOURNEY_EVENTS.OFFER_VIEWED, metadata: { applicationId: app.id, offerCount: offers.length } });
     })().catch(() => {});
   }
-  res.json({ offers });
+  res.json({ offers: revasureFirst(offers), revasureOffers });
 }));
+
+/**
+ * Revasure (AryseFin ONDC) offers: is the lender waiting for the customer to choose a loan amount?
+ * { needsAmount, min, max, step }. The app shows its own amount screen when it is (lib/revasureAmount.ts).
+ */
+applicationsRouter.get('/:id/offers/:offerId/revasure-amount', ah(async (req, res) => {
+  const app = await owned(req.user!.sub, req.params.id);
+  const offer = await prisma.offer.findFirst({ where: { id: req.params.offerId, applicationId: app.id } });
+  if (!offer) throw new HttpError(404, 'Offer not found');
+  res.json(await amountStepInfo(offer));
+}));
+
+/** Send the chosen amount to the Revasure lender; returns the lender's updated offer. Takes ~10-30 s. */
+applicationsRouter.post('/:id/offers/:offerId/revasure-amount',
+  validate(z.object({ amount: z.number().int().positive() })),
+  ah(async (req, res) => {
+    const app = await owned(req.user!.sub, req.params.id);
+    const offer = await prisma.offer.findFirst({ where: { id: req.params.offerId, applicationId: app.id } });
+    if (!offer) throw new HttpError(404, 'Offer not found');
+    const user = await prisma.user.findUnique({ where: { id: req.user!.sub }, select: { phone: true } });
+    const mobile = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    try {
+      await submitRevasureAmount(offer, req.body.amount, mobile);
+    } catch (e) {
+      if (e instanceof AmountStepError) {
+        res.status(e.code === 'invalid_amount' ? 400 : e.code === 'not_needed' ? 409 : 502).json({ error: e.message, code: e.code });
+        return;
+      }
+      throw e;
+    }
+    const updated = await prisma.offer.findUnique({ where: { id: offer.id }, include: { partner: true, emiOptions: true } });
+    res.json({ offer: updated });
+  }));
 
 /** Select an offer (Step 3 → 4) — optionally the specific tenure the user picked. */
 applicationsRouter.post('/:id/offers/:offerId/select',

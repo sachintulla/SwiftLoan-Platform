@@ -7,7 +7,7 @@ import { signAdminAccess } from '../lib/adminJwt.js';
 import { requireAdmin } from '../middleware/adminAuth.js';
 import {
   verifyTotp, consumeRecoveryCode, generateTotpSecret, totpUri,
-  generateRecoveryCodes, validatePasswordStrength, generateResetToken, sha256 as sha256hex,
+  generateRecoveryCodes, validatePasswordStrength, generateResetToken, sha256 as sha256hex, writeAuditEvent,
 } from '../lib/adminSecurity.js';
 import { env } from '../config/env.js';
 import { scoped } from '../lib/log.js';
@@ -28,6 +28,8 @@ adminAuthRouter.post('/login', ah(async (req, res) => {
   // rate limit on /api/admin/auth (app.ts) is the only throttle on this route.
   if (!admin || !admin.active || !(await compare(password, admin.passwordHash))) {
     log.warn(admin ? 'login rejected — bad credentials' : 'login rejected — unknown email', { email });
+    await writeAuditEvent(req, { kind: 'signin', action: 'auth.login_failed', status: 401, admin: { id: admin?.id ?? null, email },
+      summary: admin ? (admin.active ? 'Sign-in failed · wrong password' : 'Sign-in refused · account switched off') : 'Sign-in failed · unknown email' });
     return fail(res, 401, 'Invalid credentials');
   }
 
@@ -56,6 +58,7 @@ adminAuthRouter.post('/login', ah(async (req, res) => {
     }
     if (!passed) {
       log.warn('login rejected — bad 2fa code', { email });
+      await writeAuditEvent(req, { kind: 'signin', action: 'auth.login_failed', status: 401, admin: { id: admin.id, email }, summary: 'Sign-in failed · wrong 2FA code' });
       return fail(res, 401, 'Invalid authenticator code');
     }
   }
@@ -75,6 +78,7 @@ adminAuthRouter.post('/login', ah(async (req, res) => {
   });
 
   log.info('logged in', { adminId: admin.id, email: admin.email, role: admin.role });
+  await writeAuditEvent(req, { kind: 'signin', action: 'auth.login', status: 200, admin: { id: admin.id, email: admin.email }, summary: 'Signed in' });
   return ok(res, {
     accessToken,
     refreshToken: refresh,
@@ -114,6 +118,7 @@ adminAuthRouter.post('/change-password', requireAdmin, ah(async (req, res) => {
   await prisma.adminRefreshToken.updateMany({ where: { adminId: admin.id }, data: { revoked: true } });
 
   log.info('password changed', { adminId: admin.id });
+  await writeAuditEvent(req, { kind: 'security', action: 'auth.change_password', status: 200, admin: { id: admin.id, email: admin.email }, summary: 'Changed own password' });
   return ok(res, { changed: true }, 'Password updated — please sign in again');
 }));
 
@@ -173,6 +178,7 @@ adminAuthRouter.post('/reset-password', ah(async (req, res) => {
   ]);
 
   log.info('password reset via token', { adminId: row.adminId });
+  await writeAuditEvent(req, { kind: 'security', action: 'auth.reset_password', status: 200, admin: { id: row.adminId }, summary: 'Reset password with an emailed link' });
   return ok(res, { reset: true }, 'Password reset — please sign in');
 }));
 
@@ -208,6 +214,7 @@ adminAuthRouter.post('/2fa/enable', requireAdmin, ah(async (req, res) => {
   });
 
   log.info('2fa enabled', { adminId: admin.id });
+  await writeAuditEvent(req, { kind: 'security', action: 'auth.2fa_enable', status: 200, admin: { id: admin.id, email: admin.email }, summary: 'Turned on two-factor sign-in' });
   return ok(res, { enabled: true, recoveryCodes: plain },
     'Two-factor enabled. Save these recovery codes — they are shown only once.');
 }));
@@ -227,6 +234,7 @@ adminAuthRouter.post('/2fa/disable', requireAdmin, ah(async (req, res) => {
     data: { totpEnabled: false, totpSecret: null, totpRecoveryCodes: [] },
   });
   log.warn('2fa disabled', { adminId: admin.id });
+  await writeAuditEvent(req, { kind: 'security', action: 'auth.2fa_disable', status: 200, summary: 'Turned off two-factor sign-in' });
   return ok(res, { enabled: false }, 'Two-factor disabled');
 }));
 
@@ -247,6 +255,7 @@ adminAuthRouter.post('/logout', requireAdmin, ah(async (req, res) => {
   if (token) {
     await prisma.adminRefreshToken.updateMany({ where: { tokenHash: sha256(token) }, data: { revoked: true } });
   }
+  await writeAuditEvent(req, { kind: 'signin', action: 'auth.logout', status: 200, summary: 'Signed out' });
   return ok(res, null, 'Logged out');
 }));
 

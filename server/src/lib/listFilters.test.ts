@@ -222,12 +222,9 @@ describe('buildCustomerExportWhere', () => {
     expect(f.buildCustomerExportWhere({ source: 'app', campaignId: 'c1' })).toEqual({ firstSource: 'app', campaignId: 'c1' });
   });
 
-  it('searches name, mobile and email', () => {
-    expect(f.buildCustomerExportWhere({ search: 'Asha' }).OR).toEqual([
-      { name: { contains: 'Asha', mode: 'insensitive' } },
-      { phone: { contains: 'Asha' } },
-      { email: { contains: 'Asha', mode: 'insensitive' } },
-    ]);
+  it('searches like the Customers list: name, mobile, email and the linked account (SL-113)', () => {
+    expect(f.buildCustomerExportWhere({ search: 'Asha' }).OR).toEqual(f.customerSearchWhere('Asha').OR);
+    expect(JSON.stringify(f.buildCustomerExportWhere({ search: 'Asha' }))).toContain('"fullName"');
   });
 
   it('filters the joined date range and ignores invalid dates', () => {
@@ -376,5 +373,23 @@ describe('people who asked for an OTP and never entered it are never counted or 
     expect(sql).toContain(`AND NOT EXISTS`);
     expect(sql).toContain(`je."name" = 'otp_verified'`);
     expect(sql.trim().startsWith('NOT (')).toBe(true);
+  });
+});
+
+import { customerSearchWhere } from './listFilters.js';
+describe('customerSearchWhere (SL-113: search the account name and email too)', () => {
+  const flat = (w: unknown) => JSON.stringify(w);
+  it('looks at the CRM row and the linked account', () => {
+    const w = flat(customerSearchWhere('asha'));
+    for (const f of ['"name"', '"fullName"', '"firstName"', '"lastName"', '"email"']) expect(w).toContain(f);
+  });
+  it('several words must each match a name', () => {
+    const w = customerSearchWhere('Asha Kumari') as { OR: Record<string, unknown>[] };
+    const and = w.OR.find((c) => 'AND' in c) as { AND: unknown[] } | undefined;
+    expect(and?.AND).toHaveLength(2);
+  });
+  it('a number in any form is matched on its digits', () => {
+    expect(flat(customerSearchWhere('+91 98765 43210'))).toContain('"contains":"9876543210"');
+    expect(flat(customerSearchWhere('09876543210'))).toContain('"contains":"9876543210"');
   });
 });

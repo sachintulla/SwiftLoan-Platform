@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck } from 'lucide-react';
+import { ExternalLink, ShieldCheck } from 'lucide-react';
 import { ApplyShell } from '@/components/apply/ApplyShell';
 import { useApply } from '@/lib/applyContext';
 import { useAccountUser } from '@/hooks/useAccountUser';
 import { useCopy } from '@/lib/i18n';
 import { applyFlowCopy } from '@/i18n/apply-flow';
+import { isRevasureLenderUrl } from '@/lib/lenderFrame';
 
 const LOAD_TIMEOUT_MS = 6000;
 
@@ -38,6 +39,7 @@ export default function LenderFramePage() {
 
   const lenderName = selectedOffer.lenderName || t.lenderFallback;
   const url = selectedOffer.redirectionUrl;
+  const phoneFrame = isRevasureLenderUrl(url);
 
   const onFrameLoad = () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -55,7 +57,17 @@ export default function LenderFramePage() {
         </div>
 
         {/* Fills the screen: viewport minus the shell header, title and the note below. */}
-        <div className="border-border relative h-[calc(100dvh-220px)] min-h-[480px] overflow-hidden rounded-2xl border shadow-[var(--shadow-soft)]">
+        {phoneFrame && (
+          <div className="bg-accent text-foreground mx-auto flex w-full max-w-[480px] items-start gap-2 rounded-xl p-3 text-xs font-medium" role="note">
+            <ExternalLink className="text-primary mt-0.5 h-4 w-4 shrink-0" />
+            <span>{t.kycNewTab(lenderName)}</span>
+          </div>
+        )}
+        <div
+          className={`border-border relative h-[calc(100dvh-220px)] min-h-[480px] overflow-hidden rounded-2xl border shadow-[var(--shadow-soft)] ${
+            phoneFrame ? 'mx-auto w-full max-w-[480px]' : ''
+          }`}
+        >
           {!loaded && !blocked && (
             <div className="bg-card absolute inset-0 grid place-items-center gap-3 text-center" aria-busy="true">
               <div className="bg-accent grid h-16 w-16 place-items-center rounded-2xl text-lg font-extrabold">

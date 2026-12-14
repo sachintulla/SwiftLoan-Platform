@@ -18,6 +18,7 @@ export const accountCopy = defineCopy({
     // Applications list
     guestName: "there",
     welcome: (name: string) => `Welcome back, ${name} 👋`,
+    welcomeNoName: "Welcome back 👋",
     welcomeSub: "Here's where your loan applications stand.",
     applyNew: "+ Apply for a new loan",
     noApplications: "No applications yet",
@@ -128,6 +129,7 @@ export const accountCopy = defineCopy({
 
     guestName: "दोस्त",
     welcome: (name: string) => `वापसी पर स्वागत है, ${name} 👋`,
+    welcomeNoName: "वापसी पर स्वागत है 👋",
     welcomeSub: "आपके लोन आवेदनों की स्थिति यह है।",
     applyNew: "+ नए लोन के लिए आवेदन करें",
     noApplications: "अभी कोई आवेदन नहीं है",
@@ -238,6 +240,7 @@ export const accountCopy = defineCopy({
 
     guestName: "మిత్రమా",
     welcome: (name: string) => `మళ్లీ స్వాగతం, ${name} 👋`,
+    welcomeNoName: "మళ్లీ స్వాగతం 👋",
     welcomeSub: "మీ లోన్ దరఖాస్తుల స్థితి ఇక్కడ ఉంది.",
     applyNew: "+ కొత్త లోన్ కోసం దరఖాస్తు చేయండి",
     noApplications: "ఇంకా దరఖాస్తులు లేవు",

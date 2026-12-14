@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DEBUG BUILDS ONLY (src/debug overrides src/main for debug). Same as the main file plus
+  Revasure / AryseFin's STAGING offer page, which is plain http on a raw IP, so a Revasure
+  offer can be tested inside the app's lender screen. Release builds use src/main's file:
+  https only, loopback excepted. Remove the IP when staging moves to https.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">3.110.17.218</domain>
+    </domain-config>
+</network-security-config>

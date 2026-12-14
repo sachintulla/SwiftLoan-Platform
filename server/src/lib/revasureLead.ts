@@ -2,23 +2,20 @@
  * Revasure "Create Lead" integration — a THIRD lender group, run in PARALLEL to
  * Aurix (Knight Fintech) eligibility and Yubi (YMPL) at prequalify.
  *
- * Unlike Aurix (structured offers) or Yubi (a hosted web journey), Revasure is a
- * SINGLE outbound call: POST {base}/api/inbound/leads creates a lead on their
- * side. There are no offers to render — we fire the lead in parallel with the
- * offers API, record the request/response (RevasureLead) so it surfaces in the
- * admin dashboard, and hand the result back to the app (which shows a temporary
- * debug alert; removed for production).
+ * Revasure's Create Lead (POST {base}/api/inbound/leads) answers with a lead id and an
+ * `offer_url`: the page where that customer's ONDC lender offers live. The offers
+ * themselves are fetched in the background and saved as our own Offer rows by
+ * lib/revasureOfferSearch.ts, so the app and website show them like Aurix offers.
  *
  * The bearer token / basket id are SECRETS — env (REVASURE_TOKEN /
  * REVASURE_BASKET_ID), never the DB or app bundle, like the Aurix/Yubi secrets.
  * The UAT base URL / basket id are the fallback; the token has NO fallback
  * (unset = integration disabled) so no credential lives in source.
  *
- * Fields Revasure needs that our offer funnel doesn't collect (title, occupation
- * code, is_mobile_verified, otp + its timestamp, consent, ip_address) are
- * derived from what we have or seeded with safe, format-valid defaults, so the
- * POST never fails validation just for a missing optional. Everything here is
- * best-effort and non-fatal: a Revasure failure must never break prequalify.
+ * Fields Revasure needs that our funnel doesn't collect (father's name, spouse's name,
+ * a separate work pincode) are filled with format-valid placeholders, so the POST never
+ * fails validation for them. Everything here is best-effort and non-fatal: a Revasure
+ * failure must never break prequalify.
  */
 import { loadPan, type SafeApplication, type SafeUser } from './storedPan.js';
 import { prisma } from './prisma.js';
@@ -29,8 +26,8 @@ const log = scoped('revasure');
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 
-// UAT defaults (non-secret). The bearer token is env-only: REVASURE_TOKEN.
-const UAT_BASE = 'http://13.126.208.232';
+// UAT (staging) defaults (non-secret). The bearer token is env-only: REVASURE_TOKEN.
+const UAT_BASE = 'https://staging-app.revasure.biz';
 const UAT_BASKET_ID = 'b_1t436is';
 
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -84,6 +81,8 @@ export interface RevasureResult {
   httpStatus: number | null;
   leadId: string | null;
   message: string | null;
+  /** The page Revasure gives for this lead (the customer's offers live behind it). */
+  offerUrl?: string | null;
 }
 
 async function postLead(
@@ -129,20 +128,38 @@ function digits10(phone?: string | null): string {
   const d = (phone || '').replace(/\D/g, '');
   return d.length >= 10 ? d.slice(-10) : '';
 }
-function titleFromGender(gender?: string | null): 'Mr' | 'Mrs' | 'Miss' {
+/** Revasure's gender code: "1" male, "2" female, "3" other. */
+function genderCode(gender?: string | null): '1' | '2' | '3' {
   const g = (gender || '').trim().toLowerCase();
-  if (g === 'female' || g === 'f' || g === 'woman') return 'Mrs';
-  return 'Mr'; // default / male / unknown
+  if (g === 'female' || g === 'f') return '2';
+  if (g === 'other') return '3';
+  return '1'; // default / male / unknown
 }
-function occupationCode(employment?: string | null): 1 | 2 {
-  return /self|business|propriet/i.test(employment || '') ? 2 : 1; // 1 Salaried, 2 Self-employed
+/** Revasure's employment code: "1" salaried, "2" self-employed, "3" business. */
+function employmentCode(employment?: string | null): '1' | '2' | '3' {
+  const e = (employment || '').toLowerCase();
+  if (/business|propriet/.test(e)) return '3';
+  if (/self|gig|freelan/.test(e)) return '2';
+  return '1';
+}
+/** How income is received: "0" cash, "1" cheque, "2" bank transfer (the default). Sent as text. */
+function paymentTypeCode(salaryMode?: string | null): '0' | '1' | '2' {
+  const m = (salaryMode || '').toLowerCase();
+  if (/cash/.test(m)) return '0';
+  if (/cheque|check/.test(m)) return '1';
+  return '2';
+}
+/** "1" married, "2" unmarried (default), "3" divorced, "4" widowed. */
+function maritalCode(status?: string | null): '1' | '2' | '3' | '4' {
+  const m = (status || '').toLowerCase();
+  if (/widow/.test(m)) return '4';
+  if (/divorc|separat/.test(m)) return '3';
+  if (/unmarried|single|never/.test(m)) return '2';
+  if (/married/.test(m)) return '1';
+  return '2';
 }
 function isoDate(d?: Date | null): string {
   return d ? d.toISOString().slice(0, 10) : '1990-01-01'; // YYYY-MM-DD; seed if unknown
-}
-/** "YYYY-MM-DD HH:mm:ss" (UTC), 2 min in the past so it's never "in the future". */
-function verifiedTimestamp(): string {
-  return new Date(Date.now() - 120_000).toISOString().slice(0, 19).replace('T', ' ');
 }
 function clamp(n: number | null | undefined, lo: number, hi: number, seed: number): number {
   const v = typeof n === 'number' && Number.isFinite(n) ? n : seed;
@@ -151,6 +168,14 @@ function clamp(n: number | null | undefined, lo: number, hi: number, seed: numbe
 function validIp(ip?: string | null): string {
   const first = (ip || '').split(',')[0].trim().replace(/^::ffff:/, '');
   return IPV4_RE.test(first) ? first : '49.36.0.1'; // seed a valid public IPv4
+}
+function pin6(v?: string | null): number | null {
+  const d = (v || '').replace(/\D/g, '');
+  return d.length === 6 ? Number(d) : null;
+}
+/** Revasure refuses some punctuation ("text contains characters that are not allowed"): keep it plain. */
+function plainText(v: string, max: number): string {
+  return v.replace(/[^\p{L}\p{N} ,.\-/#()&']/gu, ' ').replace(/\s+/g, ' ').replace(/ ,/g, ',').trim().slice(0, max);
 }
 function maskPan(pan: string): string {
   return pan.length === 10 ? `${pan.slice(0, 5)}****${pan.slice(-1)}` : '****';
@@ -164,37 +189,42 @@ function maskEmail(v: unknown): string {
   const m = /^(.)[^@]*(@.+)$/.exec(String(v ?? ''));
   return m ? `${m[1]}***${m[2]}` : '';
 }
+function initials(v: unknown): string {
+  return String(v ?? '').trim().split(/\s+/).filter(Boolean).map((w) => `${w[0]}.`).join(' ');
+}
 
 /**
- * Body as it is safe to LOG (and what the existing DB copy mirrors): no PAN, OTP,
- * full phone, email or name — see lib/log.ts (logs are kept in plaintext).
+ * Body as it is safe to LOG: no PAN, full phone, email, names, address or birth date
+ * (see lib/log.ts — logs are kept in plaintext).
  */
 export function maskedRevasureBody(body: Record<string, unknown>): Record<string, unknown> {
-  const name = String(body.full_name ?? '').trim().split(/\s+/).map((w) => `${w[0] ?? ''}.`).join(' ');
   return {
     ...body,
-    full_name: name,
-    mobile_number: maskTail(body.mobile_number),
-    email_id: maskEmail(body.email_id),
-    pancard: maskPan(String(body.pancard)),
-    otp: '******',
-    date_of_birth: String(body.date_of_birth ?? '').slice(0, 4) + '-**-**',
+    nameAsPerPan: initials(body.nameAsPerPan),
+    fatherName: initials(body.fatherName),
+    ...(body.spouseName !== undefined ? { spouseName: initials(body.spouseName) } : {}),
+    mobilenumber: maskTail(body.mobilenumber),
+    email: maskEmail(body.email),
+    workEmail: maskEmail(body.workEmail),
+    pan: maskPan(String(body.pan)),
+    dob: String(body.dob ?? '').slice(0, 4) + '-**-**',
+    residentialAddress: '***',
   };
 }
 
 /**
- * Revasure refuses a lead whose monthly_income is below this ("Invalid monthly_income: must be a
- * number from 10000 to 9999999"). An applicant who TOLD us a lower income is not sent: their lead
- * row is saved with status `low_income` (shown in admin as "Not eligible: low income") instead of
- * a failed call. Raising their number to the minimum would give the lender a false income. An
- * unknown income still gets the 50,000 placeholder, as before.
+ * Revasure refused a lead whose monthly income was below 10,000 under the first version of their
+ * API. An applicant who TOLD us a lower income is not sent: their lead row is saved with status
+ * `low_income` (shown in admin as "Not eligible: low income") instead of a failed call. Raising
+ * their number to the minimum would give the lender a false income. An unknown income still gets
+ * the 50,000 placeholder, as before.
  */
 export const REVASURE_MIN_MONTHLY_INCOME = 10_000;
 export const REVASURE_LOW_INCOME_MESSAGE = 'Not eligible: monthly income below ₹10,000';
 
-/** True for Revasure's own refusal of the income field (kept for a lead sent before this rule). */
+/** True for Revasure's own refusal of the income field (old and new field names). */
 export function isRevasureIncomeRefusal(httpStatus: number, message: string | null): boolean {
-  return httpStatus === 400 && /monthly_income/i.test(message || '');
+  return httpStatus === 400 && /monthly_?income/i.test(message || '');
 }
 
 /** True when the applicant's own stated income is below what Revasure accepts. */
@@ -202,7 +232,16 @@ export function incomeBelowRevasureMinimum(monthlyIncome: number | null | undefi
   return typeof monthlyIncome === 'number' && Number.isFinite(monthlyIncome) && monthlyIncome < REVASURE_MIN_MONTHLY_INCOME;
 }
 
-/** Build the flat Create-Lead body. Required fields are always present/valid. */
+/** Placeholder for a required field we do not collect yet (father's / spouse's name). */
+export const REVASURE_NOT_COLLECTED = 'Not Provided';
+
+/**
+ * Build the Create-Lead body (Revasure API sheet "Swiftloan_Createlead_API_Updated", Dec 2026).
+ * Every field is required by Revasure, so a value we do not hold is filled with a format-valid
+ * placeholder rather than failing validation: father's name and spouse's name are not collected
+ * by our funnel yet, the work pincode falls back to the home pincode, and an applicant without an
+ * email gets a no-reply placeholder.
+ */
 export function buildRevasureBody(
   app: SafeApplication,
   user: SafeUser | null,
@@ -210,29 +249,46 @@ export function buildRevasureBody(
   cfg: RevasureConfig,
   pan = '',
 ): Record<string, unknown> {
-  const fullName = (user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ')).trim() || 'SwiftLoan Customer';
+  const u = (user ?? {}) as SafeUser & Record<string, any>;
+  const fullName = (u.fullName || [u.firstName, u.lastName].filter(Boolean).join(' ')).trim() || 'SwiftLoan Customer';
   const rawPan = pan.toUpperCase(); // decrypted in memory by the caller (lib/storedPan.ts); never stored in the clear
-  const pancard = PAN_RE.test(rawPan) ? rawPan : 'ABCDE1234F'; // seed valid-format if absent
-  const email = user?.email && EMAIL_RE.test(user.email) ? user.email : '';
+  const mobile = digits10(u.phone) || '9999999999';
+  const email = u.email && EMAIL_RE.test(u.email) ? u.email : `noreply+${mobile}@swiftloan.ai`;
+  const workEmail = [u.companyEmail, u.businessEmail, u.email].find((e) => e && EMAIL_RE.test(e)) || email;
+  const homePin = pin6(u.pincode) ?? 411014;
+  const address = plainText([u.addressLine1, u.addressLine2, u.landmark, u.city, u.state].filter(Boolean).join(', '), 500)
+    || plainText([u.city, u.state].filter(Boolean).join(', '), 500) || 'Not Provided';
+  const marital = maritalCode(u.maritalStatus);
   return {
     source_lead_id: app.id, // our unique id — Revasure dedupes on it
     basket_id: cfg.basketId,
     selected_product: cfg.product, // exact "Personal Loan"
-    mobile_number: digits10(user?.phone) || '9999999999',
-    title: titleFromGender(user?.gender),
-    full_name: fullName.slice(0, 100),
-    email_id: email,
-    pancard,
-    date_of_birth: isoDate(user?.dob ?? null),
-    occupation: occupationCode(user?.employment),
-    monthly_income: clamp(user?.monthlyIncome ?? null, REVASURE_MIN_MONTHLY_INCOME, 9_999_999, 50_000),
-    loan_amount: clamp(app.amount ?? null, 1000, 999_999_999, 100_000), // app.amount is rupees
-    is_mobile_verified: 'yes',
-    otp: process.env.REVASURE_SEED_OTP || '123456', // verified in our own OTP flow; seeded value
-    otp_verified_timestamp: verifiedTimestamp(),
+    mobilenumber: mobile,
+    nameAsPerPan: plainText(fullName, 100),
+    email,
+    pan: PAN_RE.test(rawPan) ? rawPan : 'ABCDE1234F', // seed valid-format if absent
+    dob: isoDate(u.dob ?? null),
+    gender: genderCode(u.gender),
+    residentialAddress: address,
+    residentialPincode: homePin,
+    employmentType: employmentCode(u.employment),
+    paymentType: paymentTypeCode(u.salaryMode),
+    monthlyIncome: clamp(u.monthlyIncome ?? null, 1, 9_999_999, 50_000),
+    companyName: plainText(String(u.company || ''), 200) || 'Not Provided',
+    workEmail,
+    workPincode: homePin,
+    fatherName: REVASURE_NOT_COLLECTED,
+    maritalStatus: marital,
+    ...(marital === '1' ? { spouseName: REVASURE_NOT_COLLECTED } : {}),
     consent: 'yes',
-    ip_address: validIp(ip),
+    consentIp: validIp(ip),
   };
+}
+
+/** The `offer_url` from a Create-Lead response body (http/https only), or null. */
+export function offerUrlOf(body: unknown): string | null {
+  const u = body && typeof body === 'object' ? (body as Record<string, unknown>).offer_url : null;
+  return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null;
 }
 
 /** Outcomes Revasure itself decided on — once one exists for a number, we never send another. */
@@ -271,15 +327,15 @@ export async function createRevasureLead(
     const lowIncome = incomeBelowRevasureMinimum(user?.monthlyIncome);
 
     const body = buildRevasureBody(app, user, ip, cfg, await loadPan(userId, applicationId));
-    // Masked copy for storage — never persist the real PAN / OTP.
-    const storedBody = { ...body, pancard: maskPan(String(body.pancard)), otp: '******' };
+    // Masked copy for storage — never persist the real PAN.
+    const storedBody = { ...body, pan: maskPan(String(body.pan)) };
 
     // ONE lead per phone number, ever. Check-and-claim happens under a per-number lock so two
     // prequalify runs at the same moment (double click, retry, two tabs) cannot both send.
     // Only a lead Revasure actually decided on (created / duplicate / ineligible) blocks a new one;
     // a failed attempt (bad token, outage) may be retried once it is fixed.
-    const mobile = String(body.mobile_number);
-    let existing: { sourceLeadId: string; status: string; httpStatus: number | null; leadId: string | null } | null;
+    const mobile = String(body.mobilenumber);
+    let existing: { sourceLeadId: string; status: string; httpStatus: number | null; leadId: string | null; responseBody: unknown } | null;
     try {
       existing = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'revasure:' + mobile}))`;
@@ -289,10 +345,10 @@ export async function createRevasureLead(
               { status: { in: [...REVASURE_SENT] } },
               { status: 'pending', updatedAt: { gt: new Date(Date.now() - PENDING_STALE_MS) } }, // one in flight right now
             ],
-            AND: [{ OR: [{ userId }, { requestBody: { path: ['mobile_number'], equals: mobile } }] }],
+            AND: [{ OR: [{ userId }, { requestBody: { path: ['mobilenumber'], equals: mobile } }, { requestBody: { path: ['mobile_number'], equals: mobile } }] }],
           },
           orderBy: { createdAt: 'asc' },
-          select: { sourceLeadId: true, status: true, httpStatus: true, leadId: true },
+          select: { sourceLeadId: true, status: true, httpStatus: true, leadId: true, responseBody: true },
         });
         if (prior) return prior;
         // Low income: record the decision instead of claiming a send.
@@ -305,7 +361,10 @@ export async function createRevasureLead(
           create: { ...claim, applicationId: app.id, userId, sourceLeadId: app.id, basketId: cfg.basketId, requestBody: storedBody },
         });
         return null;
-      });
+      // Prequalify runs the lender calls side by side, so the pool can be busy for a few seconds: wait for a
+      // connection instead of giving up after Prisma's default 2 s (seen on dev: "Unable to start a transaction
+      // in the given time" → the lead was never sent).
+      }, { maxWait: 20_000, timeout: 30_000 });
     } catch (e: any) {
       // Can't prove we haven't already sent one (or can't record this one) → don't send.
       log.warn('not sent — could not check/record the lead', { applicationId, error: e?.message });
@@ -315,7 +374,7 @@ export async function createRevasureLead(
       log.info('skipped — a lead was already sent for this number', { applicationId, previous: existing.sourceLeadId, previousStatus: existing.status });
       return {
         provider: 'revasure', ok: true, status: 'skipped', httpStatus: existing.httpStatus, leadId: existing.leadId,
-        message: 'already sent for this number; not sent again',
+        message: 'already sent for this number; not sent again', offerUrl: offerUrlOf(existing.responseBody),
       };
     }
     if (lowIncome) {
@@ -332,7 +391,11 @@ export async function createRevasureLead(
     // source_lead_id — benign, the lead exists) vs a business "not eligible"
     // decline. Distinguish on the message so a decline isn't counted as success.
     const duplicate = res.status === 409 && /duplicate/i.test(msg || '');
-    const ineligible = res.status === 409 && !duplicate;
+    // 422 { result: "rejected", message: "Lead rejected by provider" }: Revasure took the lead but its
+    // provider declined it (seen on staging for a monthly income of 2,00,000 or more). A business
+    // decision, not a technical failure.
+    const providerRejected = res.status === 422 && res.body && typeof res.body === 'object' && res.body.result === 'rejected';
+    const ineligible = (res.status === 409 && !duplicate) || providerRejected;
     // Revasure refusing the income field is a "not eligible: low income", not a technical failure.
     const incomeRefused = isRevasureIncomeRefusal(res.status, msg);
     const ok = res.ok || duplicate;
@@ -346,7 +409,7 @@ export async function createRevasureLead(
     if (ok) log.info('lead created', { applicationId, httpStatus: res.status, leadId, duplicate });
     else log.warn('lead failed', { applicationId, httpStatus: res.status, message: msg, error: res.error });
 
-    return { provider: 'revasure', ok, status, httpStatus: res.status || null, leadId, message: msg };
+    return { provider: 'revasure', ok, status, httpStatus: res.status || null, leadId, message: msg, offerUrl: offerUrlOf(res.body) };
   } catch (e: any) {
     log.warn('lead threw', { applicationId, error: e?.message });
     return { provider: 'revasure', ok: false, status: 'failed', httpStatus: null, leadId: null, message: e?.message || 'error' };

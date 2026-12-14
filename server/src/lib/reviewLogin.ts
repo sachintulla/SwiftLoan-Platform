@@ -32,8 +32,26 @@ export function reviewLogin(): ReviewLogin | null {
   return { phone, otp };
 }
 
+/**
+ * Admin-listed test numbers marked "sandbox" (Admin → Test numbers) behave exactly like the reviewer number: sample
+ * PAN answer, sample offers, no lender / bureau call, no follow-up messages. The list lives in the database; it is
+ * loaded into these sets by lib/reviewNumbers.ts (every 30 s and on every admin save), so this check stays synchronous.
+ */
+let sandboxPhones: ReadonlySet<string> = new Set();
+let profilePhones: ReadonlySet<string> = new Set();
+export function setReviewNumbers(v: { sandbox: Iterable<string>; profile: Iterable<string> }): void {
+  sandboxPhones = new Set(v.sandbox);
+  profilePhones = new Set(v.profile);
+}
+
+/** The store-reviewer number (env) or an admin-listed sandbox number. */
 export function isReviewPhone(phone: string): boolean {
-  return reviewLogin()?.phone === phone;
+  return reviewLogin()?.phone === phone || sandboxPhones.has(phone);
+}
+
+/** A listed number whose details come from its saved review profile (so no lookup by mobile number is made for it). */
+export function hasReviewProfilePhone(phone: string): boolean {
+  return profilePhones.has(phone);
 }
 
 /**

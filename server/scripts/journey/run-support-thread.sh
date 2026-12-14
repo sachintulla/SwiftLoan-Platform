@@ -21,5 +21,5 @@ if [ -n "$DRIFT" ]; then echo "FAIL  migration and schema.prisma disagree:"; ech
 echo "PASS  migration 20261201120000_support_ticket_conversation matches schema.prisma"
 DATABASE_URL="$TEST_URL" MIGRATION_SQL="prisma/migrations/20261201120000_support_ticket_conversation/migration.sql" PSQL_URL="${TEST_URL%%\?*}" \
   SMS_PROVIDER= AURIX_AUTH_BASE_URL= AURIX_OFFERS_BASE_URL= AURIX_AUDIENCE_SECRET_CODE= REDIS_URL= \
-  NUDGES_DISABLED=true NODE_ENV=development SMTP_HOST= SMTP_USER= SMTP_PASS= MAIL_FROM= SUPPORT_NOTIFY_TO= WEBSITE_URL= \
+  NUDGES_DISABLED=true NODE_ENV=development SMTP_HOST= SMTP_USER= SMTP_PASS= MAIL_FROM= SUPPORT_NOTIFY_TO= SUPPORT_NOTIFY_CC= WEBSITE_URL= \
   node --import tsx scripts/journey/support-thread-check.mts

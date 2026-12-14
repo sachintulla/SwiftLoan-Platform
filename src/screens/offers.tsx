@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Image, Pressable, StyleSheet, Animated, Easing } from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet, Animated, Easing, Linking, Alert, Platform } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { Screen, AppHeader } from '../components/Frame';
 import Icon from '../components/Icon';
@@ -13,6 +13,7 @@ import { colors, font, rupee } from '../theme/tokens';
 import { useStore, useT } from '../state/store';
 import { api, Offer } from '../api/client';
 import { offersErrorText } from '../utils/offersError';
+import { isRevasureLenderUrl, kycNewTabText, opensInApp } from '../utils/lenderFrame';
 import { agent } from '../voice';
 import { useVoiceTarget } from '../voice/useVoiceTarget';
 
@@ -80,7 +81,18 @@ function SparkleButton({ label, onPress, accessibilityLabel }: { label: string; 
 export function useOfferSelect(onApplied?: (offerId: string) => void) {
   const { state, set, mergeApiContext, go, showToast, markUrgentContext } = useStore();
   const t = useT();
-  return useCallback(async (offer: Offer, emiOptionId?: string) => {
+  return useCallback(async (offer: Offer, emiOptionId?: string, opts?: { amountChosen?: boolean }) => {
+    // A Revasure (AryseFin ONDC) lender that wants the customer to choose a loan amount first gets our own
+    // screen ('revasureamount') instead of AryseFin's; it comes back here with amountChosen once the lender
+    // has updated the offer, and AryseFin's page then continues from the lender's next step (KYC).
+    if (offer.offerType === 'revasure_ondc' && !opts?.amountChosen && state.applicationId) {
+      const step = await api.revasureAmountStep(state.applicationId, offer.id).catch(() => null);
+      if (step?.needsAmount && step.min != null && step.max != null) {
+        set({ revasureAmountOffer: { offer, min: step.min, max: step.max, step: step.step ?? 1000 } });
+        go('revasureamount');
+        return;
+      }
+    }
     // The link to open. The apply response carries the hand-off copy (for an Aurix offer it includes the
     // customer's token, so the lender page skips its own OTP); the offer's stored link is the fallback.
     let lenderUrl = offer.redirectionUrl;
@@ -102,7 +114,10 @@ export function useOfferSelect(onApplied?: (offerId: string) => void) {
       // whatever she's saying rather than queue behind it.
       // The hand-off link can carry the customer's lender token: it never goes into the voice agent's context.
       if (res) { const forAgent = { ...res }; delete forAgent.redirectionUrl; mergeApiContext({ offerApplyResult: forAgent }); markUrgentContext(); }
-      if (res?.duplicate) {
+      // A Revasure (AryseFin ONDC) journey has several steps (amount, KYC, bank details…), so applying
+      // again means "continue": reopen the lender's page, which picks up where the customer left off.
+      const resumeRevasure = !!res?.duplicate && offer.offerType === 'revasure_ondc' && !!lenderUrl;
+      if (res?.duplicate && !resumeRevasure) {
         set({
           applicationId: res.applicationId ?? state.applicationId,
           selectedOfferId: offer.id,
@@ -120,7 +135,30 @@ export function useOfferSelect(onApplied?: (offerId: string) => void) {
     // link, else the handoff screen. If the user abandons/fails on the lender
     // page, lenderweb marks THIS application failed (via selectedLenderApplicationId).
     if (lenderUrl) {
-      set({ webUrl: lenderUrl, webTitle: offer.lenderName || t.completeApplicationTitle });
+      // The in-app browser only loads https (iOS ATS / Android network security config), except
+      // Revasure's staging page in an Android debug build (utils/lenderFrame.ts opensInApp). Any other
+      // plain-http link opens in the phone's own browser. Production lender pages are https.
+      if (!opensInApp(lenderUrl, Platform.OS, __DEV__)) {
+        const open = (u: string) => {
+          Linking.openURL(u).catch(() => showToast(t.offersLoadProblem, { kind: 'warning' }));
+          go('loans');
+        };
+        // Revasure's page opens the lender's KYC as another tab: say so before the browser opens.
+        if (isRevasureLenderUrl(lenderUrl)) {
+          const target = lenderUrl;
+          Alert.alert(t.kycNewTabTitle, kycNewTabText(t.kycNewTab, lenderName), [{ text: t.continueBtn, onPress: () => open(target) }], { cancelable: false });
+          return;
+        }
+        open(lenderUrl);
+        return;
+      }
+      set({
+        webUrl: lenderUrl,
+        webTitle: offer.lenderName || t.completeApplicationTitle,
+        webLogo: offer.lenderLogoUrl || offer.partner?.logoUrl || '',
+        webOffer: offer.offerType === 'revasure_ondc' ? offer : null,
+        webAutoNext: !!opts?.amountChosen,
+      });
       go('lenderweb');
       return;
     }

@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, SectionLabel } from '@/components/apply/primitives';
-import { deleteAccount } from '@/lib/applyApi';
+import { deleteAccount, deletionCheck } from '@/lib/applyApi';
 import { useCopy } from '@/lib/i18n';
 import { accountDeleteCopy } from '@/i18n/account-delete';
 
@@ -29,6 +29,14 @@ export function DeleteAccountCard() {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Not allowed once a loan is approved (agreement stage) or disbursed: say so instead of offering the form.
+  const [blocked, setBlocked] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    deletionCheck().then((c) => { if (live && !c.allowed) setBlocked(c.reason ?? 'loan'); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
 
   const detailsOk = reason !== 'other' || details.trim().length >= DETAILS_MIN_OTHER;
   const confirmed = typed.trim().toUpperCase() === t.confirmWord;
@@ -60,7 +68,13 @@ export function DeleteAccountCard() {
       <SectionLabel>{t.title}</SectionLabel>
       <p className="text-muted-foreground text-sm">{t.sub}</p>
 
-      {!open ? (
+      {blocked ? (
+        <div className="border-border bg-muted/40 mt-4 rounded-xl border p-3.5 text-sm" role="status">
+          <p className="font-bold">{t.blockedTitle}</p>
+          <p className="mt-1">{t.blockedBody[blocked] ?? t.blockedBody.loan}</p>
+          <p className="text-muted-foreground mt-2 text-xs">{t.blockedHelp}</p>
+        </div>
+      ) : !open ? (
         <button
           type="button"
           onClick={() => setOpen(true)}

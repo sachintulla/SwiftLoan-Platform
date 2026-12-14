@@ -31,9 +31,12 @@ describe('auditExport', () => {
         method: 'GET',
         path: '/api/admin/list-actions/loans.csv',
         status: 200,
-        ip: '203.0.113.9',
+        // req.ip (Express resolves it through `trust proxy`), never the raw X-Forwarded-For the caller could set.
+        ip: '10.0.0.1',
         userAgent: 'Mozilla/5.0',
         metadata: { filters: { status: 'rejected' }, rows: 42, truncated: false },
+        kind: 'exported',
+        summary: 'Exported loans · 42 rows',
       },
     });
   });

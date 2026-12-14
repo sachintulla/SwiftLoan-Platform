@@ -5,6 +5,7 @@
  * export of the customer list left no record of who took it. Each export route
  * calls `auditExport` once, after it knows how many rows it is returning.
  */
+import { clientIp } from './auditKinds.js';
 import type { Request, Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
@@ -36,9 +37,11 @@ export async function auditExport(req: Request, info: ExportAuditInfo): Promise<
         method: 'GET',
         path,
         status: 200,
-        ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || null,
+        ip: clientIp(req.ip, req.socket?.remoteAddress),
         userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) || null,
         metadata: { filters: info.filters, rows: info.rows, truncated: info.truncated } as Prisma.InputJsonValue,
+        kind: 'exported',
+        summary: `Exported ${info.name.replace(/[-_]/g, ' ')} · ${info.rows} rows`,
       },
     });
   } catch {

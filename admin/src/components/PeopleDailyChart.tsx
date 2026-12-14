@@ -154,7 +154,10 @@ export default function PeopleDailyChart() {
                   ) : null;
                 })()}
               </span>
-              <span className="pdc-key-hint">{share != null && p && p.totals.applied > 0 ? `${share}% of checked` : s.hint}</span>
+              <span className="pdc-key-hint" title={share != null && p && p.totals.applied > 0 ? `${num(total ?? 0)} of the ${num(p.totals.applied)} people who checked eligibility in this period` : undefined}>
+                {/* SL-115: say the base of the %, so the count and the % can be checked against each other. */}
+                {share != null && p && p.totals.applied > 0 ? `${share}% of ${num(p.totals.applied)} checked` : s.hint}
+              </span>
             </button>
           );
         })}

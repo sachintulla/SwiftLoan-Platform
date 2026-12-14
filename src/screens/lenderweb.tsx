@@ -1,10 +1,15 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, ActivityIndicator, StyleSheet, Pressable, Linking } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, Linking, BackHandler, Image, ScrollView } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { Screen, AppHeader, RUBY_CLEARANCE } from '../components/Frame';
 import { Icon } from '../components/Icon';
+import { LogoLockup } from '../components/Logo';
 import { colors, font } from '../theme/tokens';
-import { useStore } from '../state/store';
+import { useStore, useT } from '../state/store';
+import { isRevasureLenderUrl, kycNewTabText, revasureRoute, isAutoAmountLender, AMOUNT_FORM_SETTLE_MS } from '../utils/lenderFrame';
+import RevasureOfferReview from '../components/RevasureOfferReview';
+import { PrimaryButton } from '../components/Controls';
+import { lenderInitials } from '../components/ApplyConfirm';
 import { api } from '../api/client';
 
 // URL fragments that a lender's page uses to signal the flow ended badly —
@@ -53,10 +58,118 @@ const INJECTED_BRIDGE = `
  * since the KFT webhook doesn't report these client-side dead-ends. Returning
  * lands the user on My Loans, where the lender now shows "Failed".
  */
+/**
+ * Injected into a lender step opened on top (AryseFin's window.open): window.close() and self.close()
+ * tell the app to close that screen, since a web view cannot close its own window.
+ */
+const CLOSE_BRIDGE = `(function () {
+  var post = function () { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'CLOSE_WINDOW' })); } catch (e) {} };
+  try { window.close = post; } catch (e) {}
+  try { Object.defineProperty(window, 'close', { value: post, writable: true, configurable: true }); } catch (e) {}
+  // A page that ends with "you may close the window" (and no button) cannot be closed by the customer
+  // here, so tell the app once when that sentence appears.
+  var hinted = false;
+  setInterval(function () {
+    if (hinted) return;
+    try {
+      var text = (document.body && document.body.innerText) || '';
+      if (/(you (may|can) (now )?close (the|this) window|close this window)/i.test(text)) {
+        hinted = true;
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'CLOSE_HINT' }));
+      }
+    } catch (e) {}
+  }, 700);
+})(); true;`;
+
+/** How long a finished lender step stays on screen ("KYC done… you may close the window") before going back. */
+const STEP_DONE_CLOSE_MS = 1800;
+
+/**
+ * Revasure (AryseFin) only: reports which of the page's screens is showing (it changes screens without
+ * reloading), whether its Next button is there, and whether its own amount form is on screen.
+ */
+const ROUTE_BRIDGE = `
+(function () {
+  try {
+    var last = '';
+    var tick = function () {
+      var hasNext = false, hasAmountForm = false;
+      try {
+        var bs = document.querySelectorAll('button');
+        for (var i = 0; i < bs.length; i++) if ((bs[i].textContent || '').trim() === 'Next') hasNext = true;
+        hasAmountForm = !!document.querySelector('input[placeholder="Enter Loan Amount"]');
+      } catch (e) {}
+      var sig = location.pathname + '|' + hasNext + '|' + hasAmountForm;
+      if (sig === last) return;
+      last = sig;
+      try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'ROUTE', path: location.pathname, hasNext: hasNext, hasAmountForm: hasAmountForm })); } catch (e) {}
+    };
+    setInterval(tick, 400);
+    tick();
+  } catch (e) {}
+  true;
+})();
+`;
+
+/** Presses the page's own Next button (it saves its stage and opens the lender's KYC step). */
+const PRESS_NEXT = `
+(function () {
+  var ok = false;
+  try {
+    var bs = document.querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) if ((bs[i].textContent || '').trim() === 'Next') { bs[i].click(); ok = true; break; }
+  } catch (e) {}
+  try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'NEXT_PRESSED', ok: ok })); } catch (e) {}
+  true;
+})();
+`;
+
+/** Longest our cover may hide a Revasure page that never reaches a known screen. */
+const REVIEW_WAIT_MAX_MS = 45_000;
+
+/** Longest the full loading card may cover the lender page. */
+const COVER_MAX_MS = 10_000;
+
+/** The SwiftLoan card shown while the lender's page first opens. */
+function LenderLoadingCard({ lender, logo, progress, opening, secure }: { lender: string; logo: string; progress: number; opening: string; secure: string }) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const pct = Math.max(8, Math.min(100, Math.round(progress * 100)));
+  return (
+    <View style={styles.cover} pointerEvents="none" accessibilityRole="progressbar" accessibilityLabel={opening}>
+      <View style={styles.coverCard}>
+        <View style={styles.coverLogo}>
+          {logo && !logoFailed ? (
+            <Image source={{ uri: logo }} style={styles.coverLogoImg} resizeMode="contain" onError={() => setLogoFailed(true)} />
+          ) : (
+            <Text style={[font(800), styles.coverInitials]}>{lenderInitials(lender)}</Text>
+          )}
+        </View>
+        <Text style={[font(800), styles.coverTitle]} numberOfLines={2}>{opening}</Text>
+        <View style={styles.coverTrack}>
+          <View style={[styles.coverFill, { width: `${pct}%` }]} />
+        </View>
+        <View style={styles.coverSecure}>
+          <Icon name="verified_user" size={15} color={colors.primary} />
+          <Text style={[font(500), styles.coverSecureText]}>{secure}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function LenderWeb() {
   const { state, mergeApiContext, go } = useStore();
   const url = state.webUrl;
   const [loading, setLoading] = useState(true);
+  // The full loading card covers only the FIRST load. Later loads (the lender's page moving between its
+  // own steps) show just a thin progress line, so the page stays readable. The card never stays more
+  // than COVER_MAX_MS, even if the page never reports that it finished.
+  const [firstLoaded, setFirstLoaded] = useState(false);
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const id = setTimeout(() => setFirstLoaded(true), COVER_MAX_MS);
+    return () => clearTimeout(id);
+  }, []);
   const [failed, setFailed] = useState<string | null>(null);
   // Report at most once per visit — several webview callbacks can fire for one
   // failure (onError + onHttpError, etc.).
@@ -64,6 +177,41 @@ export default function LenderWeb() {
 
   const toLoans = () => go('loans');
   const lender = state.webTitle || 'the lender';
+  const t = useT();
+  // Revasure (AryseFin) opens the lender's KYC with window.open: show it on an in-app
+  // screen while AryseFin's page keeps waiting here, and tell the customer first.
+  const revasure = isRevasureLenderUrl(url);
+  // Revasure: AryseFin's page runs underneath (it must stay live to receive the lender's answers), but its
+  // offer-summary screen is covered by OUR review screen. wait = loading card until we know where the page
+  // is; review = our review is showing; done = their page is showing.
+  const webRef = useRef<any>(null);
+  const [phase, setPhase] = useState<'wait' | 'review' | 'done'>(revasure && state.webOffer ? 'wait' : 'done');
+  useEffect(() => {
+    if (phase !== 'wait') return undefined;
+    const id = setTimeout(() => setPhase('done'), REVIEW_WAIT_MAX_MS);
+    return () => clearTimeout(id);
+  }, [phase]);
+  const nextPressed = useRef(false);
+  const pressNext = useCallback(() => {
+    nextPressed.current = true;
+    webRef.current?.injectJavaScript(PRESS_NEXT);
+    setPhase('done');
+  }, []);
+  // The lender's KYC page AryseFin opens as a new tab: shown on an in-app screen over AryseFin's page,
+  // which keeps running underneath and moves on once the lender reports the KYC done.
+  const [kycUrl, setKycUrl] = useState<string | null>(null);
+  // AryseFin's current screen (path), and the one it was on when the lender step opened.
+  const lastPath = useRef<string>('');
+  const stepOpenedAtPath = useRef<string | null>(null);
+  const lastHasAmountForm = useRef(false);
+  const amountFormTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (amountFormTimer.current) clearTimeout(amountFormTimer.current); }, []);
+  // While that screen is open, Android's back button closes just that screen (not the whole lender flow).
+  useEffect(() => {
+    if (!kycUrl) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setKycUrl(null); return true; });
+    return () => sub.remove();
+  }, [kycUrl]);
 
   // Live status of the lender web flow, mirrored into apiContext so the Ello
   // voice agent can speak about what's happening ("the page is loading", "it
@@ -109,6 +257,39 @@ export default function LenderWeb() {
       return;
     }
     switch (message?.type) {
+      // Revasure: which of AryseFin's screens is showing (see ROUTE_BRIDGE).
+      case 'ROUTE': {
+        // A lender step is open on top and AryseFin's page has moved to its next screen (e.g. bank
+        // details): the step is finished, so close it. In a browser their page closes that tab itself;
+        // a web view gives it no window to close.
+        const path = typeof message.path === 'string' ? message.path : '';
+        if (kycUrl && stepOpenedAtPath.current !== null && path && path !== stepOpenedAtPath.current) setKycUrl(null);
+        lastPath.current = path;
+        lastHasAmountForm.current = !!message.hasAmountForm;
+        const route = revasureRoute(message.path, !!message.hasAmountForm);
+        // Their summary with Next not pressed yet always gets our review, even if our cover had already
+        // lifted (e.g. the page took an unexpected path to get here).
+        if (phase !== 'wait' && !(route === 'summary' && message.hasNext && !nextPressed.current && state.webOffer)) return;
+        if (route === 'summary' && message.hasNext) {
+          // Already reviewed on our amount screen → press their Next for the customer; else show our review.
+          if (state.webAutoNext) pressNext();
+          else setPhase('review');
+        } else if (route === 'amount_form') {
+          // Their own amount form. For a lender whose amount their page sends by itself it only flashes
+          // by: keep our loading card. For any other lender, show it once it has clearly stayed.
+          if (!isAutoAmountLender(state.webOffer?.externalPartnerId)) {
+            if (amountFormTimer.current) clearTimeout(amountFormTimer.current);
+            amountFormTimer.current = setTimeout(() => {
+              if (revasureRoute(lastPath.current, lastHasAmountForm.current) === 'amount_form') setPhase(p => (p === 'wait' ? 'done' : p));
+            }, AMOUNT_FORM_SETTLE_MS);
+          }
+        } else if (route === 'other') {
+          setPhase('done');
+        }
+        return;
+      }
+      case 'NEXT_PRESSED':
+        return;
       // The injected bridge reporting what the lender page is showing — this is
       // the detail the agent speaks from. Not a terminal event; just context.
       case 'FLOW_SNAPSHOT':
@@ -170,7 +351,9 @@ export default function LenderWeb() {
   return (
     <Screen variant="plain" scroll={false}>
       <AppHeader
-        onBack={toLoans}
+        // With a lender step open on top, the back arrow closes just that step (the way out when the
+        // lender's page has no close button); otherwise it leaves the lender flow as before.
+        onBack={kycUrl ? () => setKycUrl(null) : toLoans}
         title={state.webTitle || 'Complete your application'}
         right={
           url && !failed ? (
@@ -196,14 +379,43 @@ export default function LenderWeb() {
           </View>
         ) : url ? (
           <>
+            {revasure ? (
+              // SwiftLoan bar over the partner's page: it shows the partner's own logo and colours, so the
+              // customer sees they are still in SwiftLoan (the page itself can only be re-branded by AryseFin).
+              <View style={styles.brandBar}>
+                <LogoLockup size={24} />
+                <View style={styles.brandTag}>
+                  <Icon name="verified_user" size={13} color={colors.primary} />
+                  <Text style={[font(600), styles.brandTagText]}>{t.brandBarTag}</Text>
+                </View>
+              </View>
+            ) : null}
+            {revasure ? (
+              <View style={styles.kycNote} accessibilityRole="text">
+                <Icon name="open_in_new" size={16} color={colors.primary} />
+                <Text style={[font(500), styles.kycNoteText]}>{kycNewTabText(t.kycInApp, lender)}</Text>
+              </View>
+            ) : null}
+            <View style={revasure ? styles.brandFrame : styles.plainFrame}>
             <WebView
+              ref={webRef}
               source={{ uri: url }}
+              // Revasure only: the page opens the lender's steps with window.open → our in-app step screen.
+              // (Spread: the library's prop types for iOS / Android / Windows clash on onOpenWindow.)
+              {...(revasure ? {
+                javaScriptCanOpenWindowsAutomatically: true,
+                setSupportMultipleWindows: true,
+                onOpenWindow: (e: { nativeEvent: { targetUrl: string } }) => {
+                  const target = e.nativeEvent.targetUrl;
+                  if (/^https?:\/\//i.test(target)) { stepOpenedAtPath.current = lastPath.current; setKycUrl(target); }
+                },
+              } : {})}
               // Navigation back from the KFT / lender page into native screens.
               onMessage={handleMessage}
               // Inject the page-reader bridge on every document so the agent gets
               // a fresh snapshot (title + visible text) as the user moves through
               // the lender's steps.
-              injectedJavaScript={INJECTED_BRIDGE}
+              injectedJavaScript={revasure ? INJECTED_BRIDGE + ROUTE_BRIDGE : INJECTED_BRIDGE}
               onLoadStart={() => {
                 setLoading(true);
                 if (!failed) {
@@ -212,7 +424,14 @@ export default function LenderWeb() {
                   pushFlow('loading', first, { url });
                 }
               }}
-              onLoadEnd={() => { setLoading(false); if (!failed) pushFlow('loaded', false, { url }); }}
+              // The lender's page can restart "loading" when it changes its own screens and never report
+              // the end, so reaching 100% progress also counts as loaded (else the line stays forever).
+              onLoadProgress={(e) => {
+                const p = e.nativeEvent.progress;
+                setProgress(p);
+                if (p >= 1) { setLoading(false); setFirstLoaded(true); }
+              }}
+              onLoadEnd={() => { setLoading(false); setFirstLoaded(true); setProgress(1); if (!failed) pushFlow('loaded', false, { url }); }}
               startInLoadingState
               style={styles.web}
               // Hard load failure (DNS, TLS, no route, connection reset).
@@ -233,14 +452,61 @@ export default function LenderWeb() {
                 else if (SUCCESS_URL.test(nav.url)) markSuccess(`reached a success page: ${nav.url.slice(0, 120)}`);
               }}
             />
-            {loading && (
-              <View style={styles.loader} pointerEvents="none">
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={[font(500), { color: colors.textMid, marginTop: 12 }]}>
-                  Loading lender page…
-                </Text>
+            </View>
+            {kycUrl ? (
+              <View style={styles.kycSheet}>
+                <View style={styles.kycBar}>
+                  <Icon name="verified_user" size={16} color={colors.primary} />
+                  <Text style={[font(700), styles.kycBarTitle]} numberOfLines={1}>{t.kycScreenTitle} · {lender}</Text>
+                </View>
+                <WebView
+                  source={{ uri: kycUrl }}
+                  style={styles.web}
+                  startInLoadingState
+                  // Camera / Aadhaar steps on the lender's pages.
+                  mediaPlaybackRequiresUserAction={false}
+                  allowsInlineMediaPlayback
+                  // react-native-webview has no "window closed" event, so the page's window.close()
+                  // (the lender's "Close window" button) is turned into a message that closes this screen.
+                  injectedJavaScriptBeforeContentLoaded={CLOSE_BRIDGE}
+                  onMessage={(e) => {
+                    try {
+                      const type = JSON.parse(e.nativeEvent.data)?.type;
+                      if (type === 'CLOSE_WINDOW') setKycUrl(null);
+                      // "…you may close the window": let the customer read it, then go back.
+                      else if (type === 'CLOSE_HINT') setTimeout(() => setKycUrl(null), STEP_DONE_CLOSE_MS);
+                    } catch { /* not ours */ }
+                  }}
+                />
               </View>
-            )}
+            ) : null}
+            {phase === 'review' && state.webOffer ? (
+              <View style={styles.reviewCover}>
+                <ScrollView contentContainerStyle={styles.reviewScroll} showsVerticalScrollIndicator={false}>
+                  <View style={styles.reviewHead}>
+                    <View style={styles.coverLogo}>
+                      {state.webLogo ? (
+                        <Image source={{ uri: state.webLogo }} style={styles.coverLogoImg} resizeMode="contain" />
+                      ) : (
+                        <Text style={[font(800), styles.coverInitials]}>{lenderInitials(lender)}</Text>
+                      )}
+                    </View>
+                    <Text style={[font(800), styles.reviewTitle]}>{t.rvTitle}</Text>
+                    <Text style={[font(500), styles.reviewSub]}>{t.rvSub.replace('{lender}', lender)}</Text>
+                  </View>
+                  <RevasureOfferReview offer={state.webOffer} />
+                  <View style={styles.reviewBtn}>
+                    <PrimaryButton label={t.raContinueTo.replace('{lender}', lender)} onPress={pressNext} />
+                  </View>
+                </ScrollView>
+              </View>
+            ) : (revasure && state.webOffer ? phase === 'wait' : !firstLoaded) ? (
+              <LenderLoadingCard lender={lender} logo={state.webLogo} progress={progress} opening={t.lwOpening.replace('{lender}', lender)} secure={t.lwSecure} />
+            ) : loading && progress < 1 ? (
+              <View style={styles.topLine} pointerEvents="none">
+                <View style={[styles.topLineFill, { width: `${Math.max(10, Math.round(progress * 100))}%` }]} />
+              </View>
+            ) : null}
           </>
         ) : (
           <View style={styles.loader}>
@@ -260,6 +526,34 @@ const styles = StyleSheet.create({
   // so a button the lender pins bottom-right would otherwise be covered with no way to reach it.
   body: { flex: 1, marginBottom: RUBY_CLEARANCE - 24 },
   web: { flex: 1, backgroundColor: '#fff' },
+  cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.appBg, padding: 24 },
+  coverCard: { width: '100%', maxWidth: 340, alignItems: 'center', gap: 14, padding: 24, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  coverLogo: { width: 132, height: 64, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  coverLogoImg: { width: 116, height: 50 },
+  coverInitials: { fontSize: 24, color: colors.primary },
+  coverTitle: { fontSize: 16, color: colors.text, textAlign: 'center' },
+  coverTrack: { alignSelf: 'stretch', height: 6, borderRadius: 3, backgroundColor: colors.surfaceSoft, overflow: 'hidden' },
+  coverFill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
+  coverSecure: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  coverSecureText: { fontSize: 12, color: colors.textSoft },
+  reviewCover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.appBg },
+  reviewScroll: { paddingBottom: 28 },
+  reviewHead: { alignItems: 'center', gap: 8, paddingTop: 10, paddingHorizontal: 20 },
+  reviewTitle: { fontSize: 20, color: colors.text },
+  reviewSub: { fontSize: 13, color: colors.textSoft, textAlign: 'center' },
+  reviewBtn: { marginHorizontal: 16, marginTop: 16 },
+  topLine: { position: 'absolute', top: 0, left: 0, right: 0, height: 3, backgroundColor: 'transparent' },
+  topLineFill: { height: 3, backgroundColor: colors.primary },
+  brandBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginBottom: 8 },
+  brandTag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.chip },
+  brandTagText: { fontSize: 11.5, color: colors.primary },
+  brandFrame: { flex: 1, marginHorizontal: 12, borderWidth: 2, borderColor: colors.primary, borderRadius: 18, overflow: 'hidden', backgroundColor: '#fff' },
+  plainFrame: { flex: 1 },
+  kycNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginHorizontal: 16, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: colors.chip },
+  kycNoteText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.text },
+  kycSheet: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#fff' },
+  kycBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  kycBarTitle: { flex: 1, fontSize: 14, color: colors.text },
   loader: {
     position: 'absolute',
     top: 0, left: 0, right: 0, bottom: 0,

@@ -1,5 +1,9 @@
 # Integrating Ello Voice into a React Native App
 
+> 📐 **Client-facing architecture overview:** for the end-to-end story — how audio is
+> captured, how Ello uses the commands, and how the app fills the form / navigates /
+> responds to the voice — see **[ELLO_VOICE_COMPANION_ARCHITECTURE.md](ELLO_VOICE_COMPANION_ARCHITECTURE.md)**.
+
 This document explains how to integrate [Ello](https://getello.ai) — a
 conversational voice agent that can see and control your app's UI — into a
 React Native app: the functions you need, how buttons/controls get wired up,

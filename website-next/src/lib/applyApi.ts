@@ -121,6 +121,12 @@ export async function fetchLookupGrant(): Promise<string | null> {
   }
 }
 
+/** GET /api/users/me/deletion-check — whether the account may be deleted now (not once a loan is approved or disbursed). */
+export async function deletionCheck(): Promise<{ allowed: boolean; reason: string | null }> {
+  const body = (await authFetch('/api/users/me/deletion-check')) as { allowed?: boolean; reason?: string | null } | null;
+  return { allowed: body?.allowed !== false, reason: body?.reason ?? null };
+}
+
 /**
  * DELETE /api/users/me — permanently erase the account. The reason is mandatory from the website and is
  * stored anonymously server-side. On success the local session is cleared too.
@@ -176,9 +182,26 @@ export async function patchApplication(id: string, patch: { amount?: number; ten
 }
 
 export async function getApplication(id: string) {
+  return (await getApplicationWithSearch(id)).application;
+}
+
+/**
+ * Revasure's lenders are asked in the background after the eligibility check (30-75 s); the server
+ * reports that search as `revasureOffers.state`. While it is 'searching', the offers page checks again.
+ */
+function revasureSearchingOf(body: unknown): boolean {
+  return (body as { revasureOffers?: { state?: unknown } } | null)?.revasureOffers?.state === 'searching';
+}
+
+export async function getApplicationWithSearch(id: string) {
   const body = await authFetch(`/api/applications/${id}`);
   rememberOffers(body.application?.offers);
-  return body.application as LoanApplication;
+  return {
+    application: body.application as LoanApplication,
+    revasureSearching: revasureSearchingOf(body),
+    // Live search status for the searching card: started, lenders asked, offers found.
+    revasureInfo: (body?.revasureOffers ?? null) as { startedAt?: string; lendersAsked?: number; offerCount?: number } | null,
+  };
 }
 
 /** Profile photo: presigned S3 PUT, then confirm — the same flow as the app (src/api/client.ts uploadAvatar). */
@@ -205,9 +228,13 @@ export async function listApplications() {
 }
 
 export async function prequalify(id: string) {
+  return (await prequalifyWithSearch(id)).offers;
+}
+
+export async function prequalifyWithSearch(id: string) {
   const body = await authFetch(`/api/applications/${id}/prequalify`, { method: 'POST' });
   upshotOffersFetched(body.offers);
-  return body.offers as Offer[];
+  return { offers: body.offers as Offer[], revasureSearching: revasureSearchingOf(body) };
 }
 
 /**
