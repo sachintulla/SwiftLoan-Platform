@@ -18,7 +18,7 @@ import { auditKindOf, auditSummary, clientIp, type AuditKind } from './auditKind
 const SECRET_KEYS = new Set([
   'password', 'newpassword', 'oldpassword', 'currentpassword',
   'apikey', 'api_key', 'secret', 'secrets', 'token', 'accesstoken',
-  'refreshtoken', 'totpsecret', 'code', 'otp',
+  'refreshtoken', 'totpsecret', 'code', 'otp', 'pan',
 ]);
 
 /**
