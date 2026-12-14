@@ -1496,6 +1496,16 @@ model TestLoginNumber {
   phone     String   @unique
   label     String?
   active    Boolean  @default(true)
+  /// Sample data only: this number never reaches a lender, bureau or PAN provider and gets no follow-up messages or calls.
+  sandbox   Boolean  @default(false)
+  /// Review profile (lib/reviewProfile.ts): AES-256-GCM JSON of the PAN + personal details filled into the account at sign-in.
+  profileEnc       String?
+  profileName      String?
+  /// XXXXXX234A: the only form of the profile's PAN anyone sees.
+  profileMaskedPan String?
+  /// "typed" or "copied from XXXXXX3906".
+  profileSource    String?
+  profileAt        DateTime?
   createdBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

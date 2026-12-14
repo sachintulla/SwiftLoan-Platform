@@ -4,6 +4,10 @@
  *   POST   /            { phone, label? }   add a number (super_admin only)
  *   PATCH  /:id         { active?, label? } switch a number on/off or rename it (super_admin only)
  *   DELETE /:id         remove a number (super_admin only)
+ *   PUT    /:id/profile { fromPhone } | { pan, firstName, … }  save the number's review profile (super_admin only)
+ *   DELETE /:id/profile clear it (super_admin only)
+ * `sandbox` (PATCH) = sample data only for that number: no lender, bureau or PAN-provider call, no follow-ups.
+ * A profile's PAN is stored encrypted and never returned; the list carries the masked form only.
  * The shared code itself (env TEST_LOGIN_OTP) is never returned. Writes are recorded by auditAdmin.
  */
 import { Router } from 'express';
@@ -14,6 +18,8 @@ import { ok } from '../lib/http.js';
 import { validate } from '../middleware/validate.js';
 import { requireAdmin, requireActiveAdmin, auditAdmin, requireRole, CAN_ADMINISTER } from '../middleware/adminAuth.js';
 import { testLoginOtp } from '../lib/testLogin.js';
+import type { TypedProfile } from '../lib/reviewProfile.js';
+import { refreshReviewNumbers, saveTypedProfile, saveProfileFromCustomer, clearProfile } from '../lib/reviewNumbers.js';
 
 export const adminTestNumbersRouter = Router();
 adminTestNumbersRouter.use(requireAdmin);
@@ -51,15 +57,16 @@ adminTestNumbersRouter.post('/', requireRole(...CAN_ADMINISTER), validate(z.obje
   return ok(res, row, 'Added');
 }));
 
-adminTestNumbersRouter.patch('/:id', requireRole(...CAN_ADMINISTER), validate(z.object({ active: z.boolean().optional(), label: labelSchema })), ah(async (req, res) => {
-  const { active, label } = req.body as { active?: boolean; label?: string };
+adminTestNumbersRouter.patch('/:id', requireRole(...CAN_ADMINISTER), validate(z.object({ active: z.boolean().optional(), sandbox: z.boolean().optional(), label: labelSchema })), ah(async (req, res) => {
+  const { active, sandbox, label } = req.body as { active?: boolean; sandbox?: boolean; label?: string };
   const id = String(req.params.id);
   const row = await prisma.testLoginNumber.findUnique({ where: { id } });
   if (!row) throw new HttpError(404, 'Number not found');
   const updated = await prisma.testLoginNumber.update({
     where: { id },
-    data: { ...(active !== undefined ? { active } : {}), ...(label !== undefined ? { label: label || null } : {}) },
+    data: { ...(active !== undefined ? { active } : {}), ...(sandbox !== undefined ? { sandbox } : {}), ...(label !== undefined ? { label: label || null } : {}) },
   });
+  await refreshReviewNumbers();
   return ok(res, updated, 'Saved');
 }));
 
@@ -68,5 +75,37 @@ adminTestNumbersRouter.delete('/:id', requireRole(...CAN_ADMINISTER), ah(async (
   const row = await prisma.testLoginNumber.findUnique({ where: { id } });
   if (!row) throw new HttpError(404, 'Number not found');
   await prisma.testLoginNumber.delete({ where: { id } });
+  await refreshReviewNumbers();
   return ok(res, { removed: row.phone }, 'Removed');
+}));
+
+const text = (max: number) => z.string().trim().max(max).optional();
+const profileSchema = z.union([
+  z.object({ fromPhone: phoneSchema }).strict(),
+  z.object({
+    pan: z.string().trim().min(10).max(12),
+    firstName: z.string().trim().min(1).max(60), lastName: text(60),
+    dob: z.string().trim().max(10), gender: text(10),
+    addressLine1: text(120), addressLine2: text(120), city: text(60), state: text(60), pincode: text(6),
+    employment: text(20), monthlyIncome: z.union([z.number(), z.string().trim().max(12)]).optional().nullable(),
+  }).strict(),
+]);
+
+adminTestNumbersRouter.put('/:id/profile', requireRole(...CAN_ADMINISTER), validate(profileSchema), ah(async (req, res) => {
+  const id = String(req.params.id);
+  const row = await prisma.testLoginNumber.findUnique({ where: { id } });
+  if (!row) throw new HttpError(404, 'Number not found');
+  const body = req.body as { fromPhone?: string } & Record<string, unknown>;
+  if (body.fromPhone && body.fromPhone === row.phone) throw new HttpError(400, 'Copy from a different number than the test number itself.');
+  const result = body.fromPhone ? await saveProfileFromCustomer(id, body.fromPhone) : await saveTypedProfile(id, body as TypedProfile);
+  if (!result.ok) throw new HttpError(400, result.errors.join(' '));
+  return ok(res, { name: result.name, maskedPan: result.maskedPan, filled: result.filled }, 'Review profile saved');
+}));
+
+adminTestNumbersRouter.delete('/:id/profile', requireRole(...CAN_ADMINISTER), ah(async (req, res) => {
+  const id = String(req.params.id);
+  const row = await prisma.testLoginNumber.findUnique({ where: { id } });
+  if (!row) throw new HttpError(404, 'Number not found');
+  await clearProfile(id);
+  return ok(res, { cleared: row.phone }, 'Review profile cleared');
 }));

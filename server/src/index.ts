@@ -4,6 +4,7 @@ import { prisma } from './lib/prisma.js';
 import { assertPiiKeyConfigured } from './lib/pii.js';
 import { startJobs, stopJobs } from './jobs/tracking.jobs.js';
 import { startTimingsRefresh, stopTimingsRefresh } from './lib/timingsStore.js';
+import { startReviewNumbersRefresh } from './lib/reviewNumbers.js';
 import { startApiLogRetention, stopApiLogRetention } from './lib/apiLog.js';
 import { trustExtraCaForFetch } from './lib/devCa.js';
 
@@ -18,6 +19,8 @@ const server = app.listen(env.port, () => {
   console.log(`[swiftloan-api] listening on http://localhost:${env.port}  (${env.nodeEnv})`);
   // WS4 maintenance jobs (idle sessions, stale loans/onboarding, notifications).
   // Load the admin-saved timings first, so the first job run already uses them (falls back to env/defaults if the read fails).
+  // Sandbox / review-profile test numbers (Admin → Test numbers), kept in memory for the synchronous checks.
+  void startReviewNumbersRefresh();
   startTimingsRefresh()
     .catch(() => undefined)
     .then(() => startJobs())

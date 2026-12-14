@@ -27,6 +27,7 @@ import { encryptJson, decryptJson, encryptPan, PII_KEY_VERSION } from './pii.js'
 import { panFromHolder, loadPan, userPanData } from './storedPan.js';
 import { callDigitapMobilePrefill, digitapConfig, type DigitapDetails } from './digitap.js';
 import type { PanPrefill } from './panVerification.js';
+import { hasReviewProfilePhone } from './reviewLogin.js';
 
 const log = scoped('mobile-prefill');
 
@@ -144,6 +145,8 @@ const inflight = new Map<string, Promise<void>>();
  */
 export function startMobilePrefill(user: { id: string; phone: string }, opts: { fillProfile?: boolean } = {}): void {
   try {
+    // A test number with a saved review profile gets its details from that profile, never from a lookup.
+    if (hasReviewProfilePhone(user.phone)) return;
     if (!mobilePrefillEnabled() || inflight.has(user.id)) return;
     const run = fetchAndSave(user.id, user.phone, opts.fillProfile === true)
       .catch((e) => log.error('mobile prefill failed', { userId: user.id, error: String(e?.message ?? e) }))
@@ -226,6 +229,30 @@ async function applyPrefillToUser(userId: string, known?: DigitapDetails): Promi
   return filled;
 }
 
+/** `MobilePrefill.provider` of details an admin saved for a test number (Admin → Test numbers → Review profile). */
+export const REVIEW_PROFILE_PROVIDER = 'review_profile';
+
+/**
+ * Store a test number's saved review profile as this account's details on file and fill the empty profile columns,
+ * exactly as a provider's answer would be. Runs at every sign-in of that number, so a changed profile is picked up.
+ * Works with the provider lookup switched off. Never throws.
+ */
+export async function saveReviewProfileDetails(userId: string, d: DigitapDetails): Promise<void> {
+  try {
+    const base = { provider: REVIEW_PROFILE_PROVIDER, requestId: null, nameSource: 'profile', fetchedAt: new Date(), keyVersion: PII_KEY_VERSION };
+    const data: StoredData = { details: d, raw: null };
+    await prisma.mobilePrefill.upsert({
+      where: { userId },
+      create: { userId, ...base, status: 'found', reason: null, dataEnc: encryptJson(data), hasPan: !!d.pan, attempts: 1 },
+      update: { ...base, status: 'found', reason: null, dataEnc: encryptJson(data), hasPan: !!d.pan },
+    });
+    await applyPrefillToUser(userId, d);
+    log.info('review profile saved as details on file', { userId, hasPan: !!d.pan });
+  } catch (e: any) {
+    log.error('review profile not applied', { userId, error: String(e?.message ?? e) });
+  }
+}
+
 /** How long a login waits for a lookup that is still running (it was started when the OTP was requested). */
 const LOGIN_WAIT_MS = 2_000;
 
@@ -236,6 +263,7 @@ const LOGIN_WAIT_MS = 2_000;
  */
 export async function finishMobilePrefillAtLogin(user: { id: string; phone: string }): Promise<void> {
   try {
+    if (hasReviewProfilePhone(user.phone)) return; // filled from its saved profile (lib/reviewNumbers.ts)
     if (!mobilePrefillEnabled()) return;
     const running = inflight.get(user.id);
     if (running) await Promise.race([running, new Promise((r) => setTimeout(r, LOGIN_WAIT_MS))]);
@@ -264,8 +292,10 @@ export type PrefillForApplication =
 
 /** The stored details for a number we have an answer for, or null. */
 async function readDetails(userId: string): Promise<DigitapDetails | null> {
-  const row = await prisma.mobilePrefill.findUnique({ where: { userId }, select: { status: true, dataEnc: true } });
+  const row = await prisma.mobilePrefill.findUnique({ where: { userId }, select: { status: true, dataEnc: true, provider: true } });
   if (!row || row.status !== 'found' || !row.dataEnc) return null;
+  // The provider switch only governs the provider's own answers: a saved review profile is always usable.
+  if (row.provider !== REVIEW_PROFILE_PROVIDER && !mobilePrefillEnabled()) return null;
   try {
     return decryptJson<StoredData>(row.dataEnc).details ?? null;
   } catch (e: any) {
@@ -282,7 +312,6 @@ async function readDetails(userId: string): Promise<DigitapDetails | null> {
  * A user who already has a DIFFERENT PAN on file is never switched silently: they get the normal PAN step.
  */
 export async function usePrefillForApplication(userId: string, opts: { attach: boolean }): Promise<PrefillForApplication> {
-  if (!mobilePrefillEnabled()) return { found: false };
   const running = inflight.get(userId);
   if (running) await Promise.race([running, new Promise((r) => setTimeout(r, INFLIGHT_WAIT_MS))]);
 

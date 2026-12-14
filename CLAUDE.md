@@ -1880,3 +1880,24 @@ second, the machine's IP, device, what was done in words, and whether it worked.
   user confirms a read-back (`src/voice/tools.ts`); prompt updated locally (`prompts/ello-inapp-copilot-prompt.md`, paste into Ello by hand).
 - Not code: SL-21 (set `YUBI_RETURN_URL=https://dev.swiftloan.ai/partner/return` on the dev server), SL-29 / SL-98 (Ello side),
   SL-112 / SL-117 (by design), SL-16 / SL-18 / SL-97 (need a live test).
+
+---
+
+## Review profile for a test number (app store review, 2026-12-14)
+
+Admin → **Test numbers** has two more settings per number (table `TestLoginNumber`, migration `20261214120000_test_number_review_profile`,
+additive + idempotent; apply with `prisma migrate deploy`, with the code):
+- **Sample data only** (`sandbox`): the number behaves exactly like the env reviewer number (`isReviewPhone`): sample PAN answer, three
+  "Sample Lender" offers, no lender / bureau / PAN-provider call, no follow-up messages or calls. Off (the default) = the real flow, as before.
+- **Review profile** (`profileEnc`, AES-GCM, omitted from every query by default; the list shows `profileName` + `profileMaskedPan` only):
+  a PAN and personal details, either **copied from an existing customer by mobile number** (PAN read and re-encrypted on the server; account
+  values win over looked-up ones) or **typed**. Never kept: email, alternate number, credit score.
+- At every sign-in of that number (`applyReviewProfileAtLogin`, in `verifyOtpAndLogin`) the profile becomes the account's details on file
+  (`MobilePrefill.provider = 'review_profile'`) and fills the empty profile columns. So Apply skips the PAN step and opens Basic details with
+  the PAN masked: the existing "details on file" path, no app change. No lookup by mobile number is made for such a number, and a review
+  profile is usable even with `prefill.digitapEnabled` off (a provider's own answers still obey that switch).
+- Rules: `server/src/lib/reviewProfile.ts` (pure, tested). DB side + 30 s in-memory list for the synchronous checks: `lib/reviewNumbers.ts`
+  (`setReviewNumbers` in `reviewLogin.ts`; refreshed on every admin save). API: `PATCH /api/admin/test-numbers/:id {sandbox}`,
+  `PUT|DELETE /api/admin/test-numbers/:id/profile` (super admins). `pan` is now redacted in the Admin Audit Log body.
+- Tests: `lib/reviewProfile.test.ts`, `cd server && bash scripts/journey/run-review-profile.sh` (30 checks, throwaway DB, fake lookup server).
+  Not yet seen in a browser: the changed Test numbers page.
