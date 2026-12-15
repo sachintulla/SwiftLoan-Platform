@@ -1901,3 +1901,24 @@ additive + idempotent; apply with `prisma migrate deploy`, with the code):
   `PUT|DELETE /api/admin/test-numbers/:id/profile` (super admins). `pan` is now redacted in the Admin Audit Log body.
 - Tests: `lib/reviewProfile.test.ts`, `cd server && bash scripts/journey/run-review-profile.sh` (30 checks, throwaway DB, fake lookup server).
   Not yet seen in a browser: the changed Test numbers page.
+
+---
+
+## Test numbers: keep the first real offers, or copy a customer's (2026-12-15)
+
+Third per-number setting in Admin → **Test numbers** (`TestLoginNumber.keepOffers`, migration `20261215120000_test_number_kept_offers`,
+additive + idempotent; apply with `prisma migrate deploy`, with the code). For a review / demo number that must show REAL offers
+without a new credit enquiry on every check. Rules + DB side: `server/src/lib/keptOffers.ts`.
+- **Keep first real offers** on: the first eligibility check asks the lender; its answer is saved on the test-number row
+  (`savedOffers` JSON, omitted from queries by default; `savedOffersCount`, `savedOffersAt`). Every later check for that number
+  shows the saved offers: no Aurix call, no Yubi pre-warm, no Revasure lead, and the ordinary offers-reuse rule is skipped. The
+  reply waits `KEPT_OFFERS_DELAY_MS` (3 s) so the app's "finding offers" step is seen. Saved on the number, not the account, so
+  clearing the account keeps them. **Forget** (`DELETE /api/admin/test-numbers/:id/offers`) makes the next check ask again.
+- Apply on a kept offer is the normal apply step (the saved offer carries the lender's own link + a fresh Aurix token). A lender
+  link expires (offers are "valid for 24 hours"): Forget and re-check if a review runs longer.
+- **Copy from a customer** (`POST …/:id/offers/copy {fromPhone}`): for a number the lender will not make offers to (e.g.
+  "already registered"). Copies the offers of that customer's latest application with real offers (never sample or Revasure
+  ones) and switches keep-offers on. The lender link, offer code and lender id are REMOVED (`offerRowToKept`), because they
+  belong to the customer: the test number sees real lender names / amounts / rates and Apply stays inside the app.
+- "Sample data only" wins over this switch; an inactive number and every ordinary customer are untouched.
+- Tests: `lib/keptOffers.test.ts`, `cd server && bash scripts/journey/run-kept-offers.sh` (27 checks, throwaway DB, mock lender).

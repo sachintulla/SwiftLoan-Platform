@@ -555,4 +555,10 @@ fileignoreconfig:
   checksum: 954b91deda4a9c5c0f978b12662dab6e1b9fb50e9f88a2adc84c5eeb01e217bc
 - filename: server/scripts/journey/review-profile-check.mts
   checksum: e3a576f37f377e3030d64cf7173cf12196e00c8cbbecaca4833353e7df44101c
+- filename: server/prisma/migrations/20261215120000_test_number_kept_offers/migration.sql
+  checksum: ee51106a4bf27f73ecc4d91084298beb4214d482f44eeb089d41617f5f0097a4
+- filename: server/scripts/journey/run-kept-offers.sh
+  checksum: a7cf2d1cfeb605089786f7dd49a53520eb126d3c903b4fbdc8381e4d201e44b3
+- filename: server/scripts/journey/kept-offers-check.mts
+  checksum: 4f608e6cc9aa4299c37fa0bee6fb702242e7d12cdb0c38569fee1c648d109a3f
 version: "1.0"
