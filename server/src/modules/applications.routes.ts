@@ -25,6 +25,7 @@ import { panHash } from '../lib/pii.js';
 import { copyOffersFrom, storedOffers } from '../lib/offersReuseDb.js';
 import { scoped } from '../lib/log.js';
 import { isReviewPhone, reviewOffers } from '../lib/reviewLogin.js';
+import { keptOffersFor, saveKeptOffers, keptOffersDelayMs } from '../lib/keptOffers.js';
 
 const log = scoped('applications');
 
@@ -243,8 +244,13 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
   // forget — independent of the Aurix result below; the on-tap endpoint re-mints
   // a fresh URL anyway (the token is short-lived, ~90s).
   // App-store reviewer account is sandboxed: sample offers, no partner call of any kind.
-  const reviewer = isReviewPhone((await prisma.user.findUnique({ where: { id: req.user!.sub }, select: { phone: true } }))?.phone ?? '');
-  if (!reviewer) kickoffRedirect(app.id, req.user!.sub);
+  const phone = (await prisma.user.findUnique({ where: { id: req.user!.sub }, select: { phone: true } }))?.phone ?? '';
+  const reviewer = isReviewPhone(phone);
+  // A test number set to "keep the first real offers" (Admin → Test numbers, lib/keptOffers.ts): once it holds saved
+  // offers, every check shows those and NO lender partner is asked again (each ask is a real credit enquiry).
+  const kept = reviewer ? null : await keptOffersFor(phone);
+  const useKept = !!kept && kept.offers.length > 0;
+  if (!reviewer && !useKept) kickoffRedirect(app.id, req.user!.sub);
 
   // Revasure (third lender group) — a single Create-Lead POST, fired in PARALLEL
   // with the Aurix eligibility calls below. We DON'T await it here; we start the
@@ -252,7 +258,7 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
   // partner calls and adds little/no latency. Its result is recorded
   // (RevasureLead → admin dashboard) and returned to the app for a debug alert.
   const clientIp = ((req.headers['x-forwarded-for'] as string) || req.ip || '').toString();
-  const revasurePromise = reviewer ? Promise.resolve(null) : createRevasureLead(app.id, req.user!.sub, clientIp).then((r) => {
+  const revasurePromise = reviewer || useKept ? Promise.resolve(null) : createRevasureLead(app.id, req.user!.sub, clientIp).then((r) => {
     // Revasure's lenders are asked in the background (~30-75 s); their offers are saved as Offer rows
     // and the screens pick them up through GET /:id (`revasureOffers.state`). Never awaited here.
     startRevasureOfferSearch(app.id, req.user!.sub, r);
@@ -272,7 +278,7 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
     orderBy: { offersFetchedAt: 'desc' },
     take: 10,
   });
-  const reusable = reviewer ? null : pickReusable(siblings, app.id, signature, Date.now(), reuseWindowMs());
+  const reusable = reviewer || useKept ? null : pickReusable(siblings, app.id, signature, Date.now(), reuseWindowMs());
   if (reusable) {
     const offers = reusable.id === app.id ? await storedOffers(app.id) : await copyOffersFrom(app, reusable.id);
     if (offers) {
@@ -300,7 +306,15 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
   if (reviewer) {
     reviewOffers(app.amount, app.tenureMonths).forEach((raw, i) => pending.push({ partner: partners[i % partners.length], raw }));
   }
-  for (const p of reviewer ? [] : partners) {
+  if (useKept && kept) {
+    // The saved lender answer, attached to the same lender partners. A short wait so the app's "finding offers"
+    // step is seen, as it is on a real check.
+    await new Promise((r) => setTimeout(r, keptOffersDelayMs()));
+    const byName = new Map(partners.map((p) => [p.name, p]));
+    for (const k of kept.offers) pending.push({ partner: byName.get(k.partnerName) ?? partners[0], raw: k.raw });
+    log.info('prequalify used the offers kept for this test number, lender not called', { applicationId: app.id, offerCount: pending.length });
+  }
+  for (const p of reviewer || useKept ? [] : partners) {
     try {
       const provider = getLenderOfferProvider(p);
       const list = provider.getOffers ? await provider.getOffers(p, app) : [await provider.getOffer(p, app)];
@@ -405,6 +419,8 @@ applicationsRouter.post('/:id/prequalify', ah(async (req, res) => {
   // told the applicant something broke when nothing did. Only an actual
   // thrown error (network/HTTP failure, missing config) should read as
   // 'failed'; a clean success with zero offers reads as 'rejected'.
+  // First real answer for a "keep offers" test number: save it for every later check.
+  if (kept && !useKept && pending.length > 0) await saveKeptOffers(kept.id, pending);
   const aurixDebug = takeAurixDebug(app.id) as { httpStatus?: number; response?: any } | null;
   // What the zero-offer reply means (lib/aurixOutcome.ts). The applicant only ever gets a reason CODE
   // (the website renders our own copy for it) — the lender's wording goes to the log, never the UI.

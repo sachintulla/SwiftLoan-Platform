@@ -1506,6 +1506,13 @@ model TestLoginNumber {
   /// "typed" or "copied from XXXXXX3906".
   profileSource    String?
   profileAt        DateTime?
+  /// Keep the first real offers this number gets and show them on every later eligibility check, so the
+  /// lender is asked (and the person's credit file is touched) only once. lib/keptOffers.ts.
+  keepOffers       Boolean  @default(false)
+  /// The kept offers as the lender returned them: [{ partnerName, raw }]. Read only through lib/keptOffers.ts.
+  savedOffers      Json?
+  savedOffersCount Int?
+  savedOffersAt    DateTime?
   createdBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

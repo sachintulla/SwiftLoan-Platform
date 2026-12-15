@@ -11,6 +11,7 @@ import { timeAgo } from '@/lib/format';
 interface TestNumber {
   id: string; phone: string; label: string | null; active: boolean;
   createdBy: string | null; createdAt: string; lastLoginAt: string | null;
+  keepOffers: boolean; savedOffersCount: number | null; savedOffersAt: string | null;
   sandbox: boolean; profileName: string | null; profileMaskedPan: string | null; profileSource: string | null; profileAt: string | null;
 }
 
@@ -136,7 +137,7 @@ export default function TestNumbersPage() {
       {payload && !payload.otpConfigured ? (
         <Callout tone="amber" icon="⚠">The test code is not set on this server (<span className="mono">TEST_LOGIN_OTP</span>), so these numbers cannot sign in yet. Numbers can still be listed.</Callout>
       ) : null}
-      <Callout tone="grey" icon="ℹ">A number runs the real flow (real PAN checks and lender calls) unless <b>Sample data only</b> is on for it: then it sees sample offers, nothing is sent to a lender and it gets no follow-up messages or calls. Use that, with a review profile, for app store review. The test code is held by the server and is not shown here.</Callout>
+      <Callout tone="grey" icon="ℹ">A number runs the real flow (real PAN checks and lender calls) unless <b>Sample data only</b> is on for it: then it sees sample offers, nothing is sent to a lender and it gets no follow-up messages or calls. Use that, with a review profile, for app store review. <b>Keep first real offers</b> asks the lender once for a number and shows those same offers on every later check, so the person is not checked again each time. The test code is held by the server and is not shown here.</Callout>
       {msg ? <Callout tone={msg.tone} icon={msg.tone === 'red' ? '⚠' : '✓'}>{msg.text}</Callout> : null}
 
       {!canEdit ? <Callout tone="grey" icon="ℹ">Only a super admin can add, switch off or remove numbers. You can see the list.</Callout> : null}
@@ -150,11 +151,11 @@ export default function TestNumbersPage() {
       </Card> : null}
 
       <Card title={`Listed numbers${numbers.length ? ` (${numbers.length})` : ''}`}>
-        {isLoading ? <TableSkeleton rows={4} cols={7} /> : error ? (
+        {isLoading ? <TableSkeleton rows={4} cols={8} /> : error ? (
           <div className="empty">Couldn’t load the list. <button className="btn" onClick={() => mutate()}>Retry</button></div>
         ) : numbers.length === 0 ? <Empty label="No test numbers yet. Add one above." /> : (
           <div className="table-wrap"><table className="data">
-            <thead><tr><th>Number</th><th>For</th><th>Status</th><th>Sample data only</th><th>Review profile</th><th>Last signed in</th><th>Added</th>{canEdit ? <th /> : null}</tr></thead>
+            <thead><tr><th>Number</th><th>For</th><th>Status</th><th>Sample data only</th><th>Keep first real offers</th><th>Review profile</th><th>Last signed in</th><th>Added</th>{canEdit ? <th /> : null}</tr></thead>
             <tbody>
               {numbers.map((n) => (
                 <tr key={n.id}>
@@ -173,6 +174,29 @@ export default function TestNumbersPage() {
                       onClick={() => run(() => apiFetch(`/api/admin/test-numbers/${n.id}`, { method: 'PATCH', body: JSON.stringify({ sandbox: !n.sandbox }) }))}
                       title={n.sandbox ? 'Sample offers, no lender calls' : 'Real PAN checks and lender calls'}
                     >{n.sandbox ? 'On' : 'Off'}</button>
+                  </td>
+                  <td style={{ fontSize: 12 }}>
+                    <button
+                      className="btn" style={{ padding: '4px 10px', fontSize: 11.5 }} disabled={busy || !canEdit}
+                      onClick={() => run(() => apiFetch(`/api/admin/test-numbers/${n.id}`, { method: 'PATCH', body: JSON.stringify({ keepOffers: !n.keepOffers }) }))}
+                      title={n.keepOffers ? 'The lender is asked once; later checks show the saved offers' : 'Every check asks the lender'}
+                    >{n.keepOffers ? 'On' : 'Off'}</button>
+                    {n.savedOffersAt ? (
+                      <span style={{ marginLeft: 8 }}>
+                        {n.savedOffersCount ?? 0} saved · <span className="muted" title={n.savedOffersAt}>{timeAgo(n.savedOffersAt)}</span>
+                        {canEdit ? <button className="btn" style={{ padding: '3px 8px', fontSize: 11.5, marginLeft: 8 }} disabled={busy} onClick={() => run(() => apiFetch(`/api/admin/test-numbers/${n.id}/offers`, { method: 'DELETE' }), 'Saved offers forgotten. The next check asks the lender again.')}>Forget</button> : null}
+                      </span>
+                    ) : n.keepOffers ? <span className="muted" style={{ marginLeft: 8 }}>{n.sandbox ? 'not used while sample data is on' : 'none saved yet'}</span> : null}
+                    {canEdit ? (
+                      <button
+                        className="btn" style={{ padding: '3px 8px', fontSize: 11.5, marginLeft: 8 }} disabled={busy}
+                        title="For a number the lender will not make offers to: show a real customer's offers instead. Lender links are removed, so Apply stays in the app."
+                        onClick={() => {
+                          const from = window.prompt('Copy real offers from which customer? Enter their 10-digit mobile number. The lender links are removed, so Apply stays inside the app.');
+                          if (from && from.trim()) void run(() => apiFetch(`/api/admin/test-numbers/${n.id}/offers/copy`, { method: 'POST', body: JSON.stringify({ fromPhone: from.trim() }) }), 'Offers copied. They show from the next check.');
+                        }}
+                      >Copy from a customer</button>
+                    ) : null}
                   </td>
                   <td style={{ fontSize: 12 }}>
                     {n.profileAt ? <span>{n.profileName || 'Saved'} · <span className="mono">{n.profileMaskedPan}</span></span> : <span className="muted">None</span>}
