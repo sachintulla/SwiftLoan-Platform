@@ -12,7 +12,7 @@ export const prisma = new PrismaClient({
     user: { panNumber: true, panEnc: true, creditScore: true },
     mobilePrefill: { dataEnc: true },
     // A test number's review profile holds a PAN: read it only through lib/reviewNumbers.ts.
-    testLoginNumber: { profileEnc: true },
+    testLoginNumber: { profileEnc: true, savedOffers: true },
     // The sealed copy of a deleted account: read only through lib/deletedAccountsDb.ts (super admins).
     deletedAccount: { dataEnc: true },
     loanApplication: { panNumber: true, panEnc: true },

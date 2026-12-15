@@ -6,6 +6,9 @@
  *   DELETE /:id         remove a number (super_admin only)
  *   PUT    /:id/profile { fromPhone } | { pan, firstName, … }  save the number's review profile (super_admin only)
  *   DELETE /:id/profile clear it (super_admin only)
+ *   POST   /:id/offers/copy { fromPhone }  copy a customer's real offers onto the number, lender links removed (super_admin only)
+ *   DELETE /:id/offers  forget the offers kept for the number, so its next check asks the lender again (super_admin only)
+ * `keepOffers` (PATCH) = keep the first real offers the number gets and show them on every later check.
  * `sandbox` (PATCH) = sample data only for that number: no lender, bureau or PAN-provider call, no follow-ups.
  * A profile's PAN is stored encrypted and never returned; the list carries the masked form only.
  * The shared code itself (env TEST_LOGIN_OTP) is never returned. Writes are recorded by auditAdmin.
@@ -19,6 +22,7 @@ import { validate } from '../middleware/validate.js';
 import { requireAdmin, requireActiveAdmin, auditAdmin, requireRole, CAN_ADMINISTER } from '../middleware/adminAuth.js';
 import { testLoginOtp } from '../lib/testLogin.js';
 import type { TypedProfile } from '../lib/reviewProfile.js';
+import { forgetKeptOffers, copyKeptOffersFrom } from '../lib/keptOffers.js';
 import { refreshReviewNumbers, saveTypedProfile, saveProfileFromCustomer, clearProfile } from '../lib/reviewNumbers.js';
 
 export const adminTestNumbersRouter = Router();
@@ -57,14 +61,14 @@ adminTestNumbersRouter.post('/', requireRole(...CAN_ADMINISTER), validate(z.obje
   return ok(res, row, 'Added');
 }));
 
-adminTestNumbersRouter.patch('/:id', requireRole(...CAN_ADMINISTER), validate(z.object({ active: z.boolean().optional(), sandbox: z.boolean().optional(), label: labelSchema })), ah(async (req, res) => {
-  const { active, sandbox, label } = req.body as { active?: boolean; sandbox?: boolean; label?: string };
+adminTestNumbersRouter.patch('/:id', requireRole(...CAN_ADMINISTER), validate(z.object({ active: z.boolean().optional(), sandbox: z.boolean().optional(), keepOffers: z.boolean().optional(), label: labelSchema })), ah(async (req, res) => {
+  const { active, sandbox, keepOffers, label } = req.body as { active?: boolean; sandbox?: boolean; keepOffers?: boolean; label?: string };
   const id = String(req.params.id);
   const row = await prisma.testLoginNumber.findUnique({ where: { id } });
   if (!row) throw new HttpError(404, 'Number not found');
   const updated = await prisma.testLoginNumber.update({
     where: { id },
-    data: { ...(active !== undefined ? { active } : {}), ...(sandbox !== undefined ? { sandbox } : {}), ...(label !== undefined ? { label: label || null } : {}) },
+    data: { ...(active !== undefined ? { active } : {}), ...(sandbox !== undefined ? { sandbox } : {}), ...(keepOffers !== undefined ? { keepOffers } : {}), ...(label !== undefined ? { label: label || null } : {}) },
   });
   await refreshReviewNumbers();
   return ok(res, updated, 'Saved');
@@ -100,6 +104,25 @@ adminTestNumbersRouter.put('/:id/profile', requireRole(...CAN_ADMINISTER), valid
   const result = body.fromPhone ? await saveProfileFromCustomer(id, body.fromPhone) : await saveTypedProfile(id, body as TypedProfile);
   if (!result.ok) throw new HttpError(400, result.errors.join(' '));
   return ok(res, { name: result.name, maskedPan: result.maskedPan, filled: result.filled }, 'Review profile saved');
+}));
+
+adminTestNumbersRouter.post('/:id/offers/copy', requireRole(...CAN_ADMINISTER), validate(z.object({ fromPhone: phoneSchema })), ah(async (req, res) => {
+  const id = String(req.params.id);
+  const row = await prisma.testLoginNumber.findUnique({ where: { id } });
+  if (!row) throw new HttpError(404, 'Number not found');
+  const { fromPhone } = req.body as { fromPhone: string };
+  if (fromPhone === row.phone) throw new HttpError(400, 'Copy from a different number than the test number itself.');
+  const result = await copyKeptOffersFrom(id, fromPhone);
+  if (!result.ok) throw new HttpError(400, result.error);
+  return ok(res, { count: result.count, lenders: result.lenders }, 'Offers copied');
+}));
+
+adminTestNumbersRouter.delete('/:id/offers', requireRole(...CAN_ADMINISTER), ah(async (req, res) => {
+  const id = String(req.params.id);
+  const row = await prisma.testLoginNumber.findUnique({ where: { id } });
+  if (!row) throw new HttpError(404, 'Number not found');
+  await forgetKeptOffers(id);
+  return ok(res, { forgot: row.phone }, 'Saved offers forgotten');
 }));
 
 adminTestNumbersRouter.delete('/:id/profile', requireRole(...CAN_ADMINISTER), ah(async (req, res) => {
