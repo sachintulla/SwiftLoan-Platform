@@ -37,7 +37,7 @@ export interface InboxItem {
 /** Screens a notification may open. Anything else (mid-flow screens that need state) is ignored. */
 export const LINKABLE_SCREENS: ReadonlySet<string> = new Set([
   'home', 'loans', 'fare', 'compare', 'calculator', 'help', 'profile',
-  'basicpan', 'status', 'disbursed', 'repay', 'mobile', 'notifications',
+  'basicpan', 'status', 'disbursed', 'repay', 'mobile', 'notifications', 'tickets',
 ]);
 
 /** Linkable screens a signed-out visitor may open directly; every other target waits for login. */
@@ -117,10 +117,30 @@ export function parseLinkUrl(url: string): { name: string; query: Record<string,
   return { name, query };
 }
 
+/** Our own web hosts whose Support page the app claims (Android App Links / iOS Universal Links). */
+const WEB_HOSTS: ReadonlySet<string> = new Set(['swiftloan.ai', 'www.swiftloan.ai']);
+
+/**
+ * The link in our ticket emails is a web address, `https://swiftloan.ai/account/support?ticket=<id>`: on a
+ * phone with the app the system hands it to the app instead of the browser. This turns it into the app's own
+ * form, `swiftloan://tickets?ticket=<id>`. Null for every other web address (the app claims only that page).
+ */
+export function webLinkToAppLink(url: string): string | null {
+  const m = /^https?:\/\/([^/?#]+)(\/[^?#]*)?(?:\?([^#]*))?/i.exec((url || '').trim());
+  if (!m || !WEB_HOSTS.has(m[1].toLowerCase())) return null;
+  if ((m[2] || '').replace(/\/+$/, '') !== '/account/support') return null;
+  return `swiftloan://tickets${m[3] ? `?${m[3]}` : ''}`;
+}
+
+/** A ticket id as the server makes them; anything else in a link is ignored. */
+const TICKET_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 export interface ResolvedLink {
   screen: string;
   /** True when a signed-out user must log in before landing here. */
   requiresAuth: boolean;
+  /** For `tickets`: the ticket the link names (`?ticket=<id>`), opened straight away. */
+  ticketId?: string;
 }
 
 /**
@@ -136,7 +156,12 @@ export function resolveLinkTarget(
   if (!name) return null;
   const screen = resolve(name);
   if (!screen || !LINKABLE_SCREENS.has(screen)) return null;
-  return { screen, requiresAuth: !PUBLIC_LINK_SCREENS.has(screen) };
+  const link: ResolvedLink = { screen, requiresAuth: !PUBLIC_LINK_SCREENS.has(screen) };
+  if (screen === 'tickets') {
+    const id = ((target.url ? parseLinkUrl(target.url)?.query.ticket : undefined) ?? target.kv?.ticket ?? '').trim();
+    if (TICKET_ID.test(id)) link.ticketId = id;
+  }
+  return link;
 }
 
 /** Parse Upshot's `getNotificationList` response: `{ statusCode, pageId, status, data: [...] }` (a JSON string or object). */

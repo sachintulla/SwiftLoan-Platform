@@ -1946,3 +1946,31 @@ Help → **Past tickets** opens the same screen (it used to show "coming soon").
 - Tests: `__tests__/tickets.test.tsx` (list, empty state, form rules, reply). Walked through on the Android emulator against a local
   server and mail catcher (raise → team alert with CC → admin reply → customer answer → resolve → reopen). First shipped in Android
   1.1.14 code 51; iOS needs a new build.
+
+## The ticket email's link opens the app (2026-12-22; needs the website deployed + a new app build)
+
+Every customer ticket email ("we got it", reply, resolved) links to **that ticket**: `https://swiftloan.ai/account/support?ticket=<ticket id>`
+(`supportPageUrl(t.id)` in `server/src/lib/supportCustomerMail.ts`). It is one ordinary web address; the phone decides where it opens:
+- **App installed:** the app opens on that ticket's conversation (Android App Links, iOS Universal Links). **No app, or a computer:** the
+  website's Support page opens with that ticket expanded (`website-next/src/lib/ticketLink.ts`, `linkedTicketId`). A signed-out website
+  visitor is sent to the login and brought back to the ticket after the code (`rememberTicketLink` in `accountContext.tsx`, `takeTicketReturn`
+  in `apply/verify`); before this the login dropped them on `/account`.
+- **App side:** `webLinkToAppLink` (`src/analytics/upshotLinks.ts`) turns the web address into `swiftloan://tickets?ticket=<id>`, which goes
+  through the same rules as every app link (`tickets` is now a linkable screen, login required; `resolveLinkTarget` returns `ticketId`).
+  `store.ts` puts it in `state.ticketsOpenId`; `tickets.tsx` opens that ticket and clears it. Signed out, or the app still starting: it waits in
+  `pendingLink` and opens after login. A ticket that is not on the signed-in account (404) shows the person's own list with a note
+  (`tkLinkNotFound`), not an error. The app claims ONLY `/account/support` on `swiftloan.ai` / `www.swiftloan.ai`; every other page stays in the browser.
+- **Android:** `autoVerify` intent filter in `AndroidManifest.xml`. Android opens the app only when
+  `https://swiftloan.ai/.well-known/assetlinks.json` (`website-next/public/.well-known/assetlinks.json`) lists the key the installed app is
+  signed with. It lists two: `63:59:…` (there since Aug 2026; **not checked against Play Console → App integrity → App signing key**) and
+  `16:62:…` (our upload key: the APKs we hand to the team). A Play install is signed by Google's key: if that is not `63:59:…`, add it, or the
+  link keeps opening the website for Play installs. Check on a phone: `adb shell pm get-app-links ai.swiftloan.app` must say `verified`.
+- **iPhone:** `com.apple.developer.associated-domains` in `SwiftLoan.entitlements`, the file `website-next/public/.well-known/apple-app-site-association`
+  (team `ACHVM26TBY`, served as JSON by a header in `next.config.js`), and `SceneDelegate` in `AppDelegate.swift` forwards the web link to
+  React Native (cold start and while running). **The App ID needs the Associated Domains capability in the Apple developer account** or the
+  release archive will not sign. Not testable on a simulator: Apple reads the file from the live website.
+- Order: deploy the website (both files) first, then ship the app build; an app with no live file just opens the website, as before.
+- Tests: `__tests__/{ticketLink,tickets,upshotLinks}.test.ts(x)`, `server/src/lib/supportCustomerMail.test.ts`,
+  `website-next/src/lib/ticketLink.test.ts`. Tried on the Android emulator (link approved by hand with `pm set-app-links`, since the debug app's
+  key is not in the website's file) with the app open, closed, and on another account's ticket; on the iPhone simulator only through
+  `swiftloan://tickets?ticket=…` (same code path).

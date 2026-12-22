@@ -6,5 +6,13 @@
 	     signed with an App Store / distribution profile. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- The link in our support-ticket emails (https://swiftloan.ai/account/support?ticket=<id>) opens the app's
+	     ticket screen (Universal Links). Apple checks https://swiftloan.ai/.well-known/apple-app-site-association,
+	     and the App ID needs the Associated Domains capability. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:swiftloan.ai</string>
+		<string>applinks:www.swiftloan.ai</string>
+	</array>
 </dict>
 </plist>

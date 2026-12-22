@@ -20,6 +20,11 @@ const nextConfig = {
   },
   async headers() {
     return [
+      // Apple reads this file (it has no extension) to let the iPhone app open our ticket links: it must be JSON.
+      {
+        source: '/.well-known/apple-app-site-association',
+        headers: [{ key: 'Content-Type', value: 'application/json' }],
+      },
       {
         source: '/:path*/upshot-service-worker.js',
         headers: [
