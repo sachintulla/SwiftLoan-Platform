@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderWithProviders } from './test-utils';
 import { useStore } from '../src/state/store';
@@ -209,6 +209,10 @@ describe('UC-N12 entry points open on the PAN step', () => {
 });
 
 // ── Amount step (2026-11-27): the amount is typed or picked; it is never the slider minimum by accident.
+const RED = '#D64C3F'; // colors.redDeep
+const rangeIsRed = (getByTestId: (id: string) => { props: { style?: unknown } }) =>
+  (StyleSheet.flatten(getByTestId('loan-amount-range').props.style as never) as { color?: string }).color === RED;
+
 describe('Basic details: loan amount is typed or picked', () => {
   it('starts empty, takes a typed amount and shows it formatted', () => {
     const { getByTestId, queryByText, unmount } = renderWithProviders(<Basic />);
@@ -217,18 +221,22 @@ describe('Basic details: loan amount is typed or picked', () => {
     expect(input.props.placeholder).toBe('Enter amount');
     fireEvent.changeText(input, '80000');
     expect(getByTestId('loan-amount-input').props.value).toBe('80,000');
-    expect(queryByText('Enter an amount from ₹25,000 to ₹15,00,000')).toBeNull();
+    // The range is always shown as a hint (like the website); it only turns red for a wrong amount.
+    expect(queryByText('Enter an amount from ₹25,000 to ₹15,00,000')).toBeTruthy();
+    expect(rangeIsRed(getByTestId)).toBe(false);
     unmount();
   });
 
-  it('says the range when the typed amount is too small or too big', () => {
-    const { getByTestId, getByText, queryByText, unmount } = renderWithProviders(<Basic />);
+  it('shows the range in red when the typed amount is too small or too big', () => {
+    const { getByTestId, getByText, unmount } = renderWithProviders(<Basic />);
+    expect(getByText('Enter an amount from ₹25,000 to ₹15,00,000')).toBeTruthy();
+    expect(rangeIsRed(getByTestId)).toBe(false); // nothing typed yet: a plain hint
     fireEvent.changeText(getByTestId('loan-amount-input'), '8000');
-    expect(getByText('Enter an amount from ₹25,000 to ₹15,00,000')).toBeTruthy();
+    expect(rangeIsRed(getByTestId)).toBe(true);
     fireEvent.changeText(getByTestId('loan-amount-input'), '2000000');
-    expect(getByText('Enter an amount from ₹25,000 to ₹15,00,000')).toBeTruthy();
+    expect(rangeIsRed(getByTestId)).toBe(true);
     fireEvent.changeText(getByTestId('loan-amount-input'), '150000');
-    expect(queryByText('Enter an amount from ₹25,000 to ₹15,00,000')).toBeNull();
+    expect(rangeIsRed(getByTestId)).toBe(false);
     unmount();
   });
 

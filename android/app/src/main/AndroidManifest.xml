@@ -142,6 +142,20 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="swiftloan" />
         </intent-filter>
+        <!-- The link in our support-ticket emails, https://swiftloan.ai/account/support?ticket=<id>: with the app
+             installed it opens the app's ticket screen instead of the website (Android App Links). Android only
+             does this when https://swiftloan.ai/.well-known/assetlinks.json lists this app's signing key
+             (website-next/public/.well-known/assetlinks.json); otherwise the link opens the browser as before.
+             Handled in src/state/store.ts (webLinkToAppLink). -->
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+            <data android:host="swiftloan.ai" />
+            <data android:host="www.swiftloan.ai" />
+            <data android:path="/account/support" />
+        </intent-filter>
       </activity>
     </application>
 </manifest>

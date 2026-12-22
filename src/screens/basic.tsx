@@ -164,6 +164,7 @@ export default function Basic() {
     amountSource.current = source;
     set({ appAmount: amount });
   };
+  const [amountFocused, setAmountFocused] = useState(false);
   const amountOutOfRange = state.appAmount > 0 && (state.appAmount < LOAN_AMOUNT_MIN || state.appAmount > LOAN_AMOUNT_MAX);
 
   function applyPan() {
@@ -432,11 +433,16 @@ export default function Basic() {
           <FieldLabel text={t.basicAmountLabel} required />
           {/* The amount is TYPED (or picked below); the slider is a second way to set it. It used to be the slider
               alone, and its smallest touch chose the 25,000 minimum: 46% of applications (prod, Nov 2026). */}
-          <View style={styles.amountRow}>
-            <Text style={[font(800), { fontSize: 26, color: colors.primary }]}>₹</Text>
+          {/* Same look as the website's step 2: a white bordered box on a tinted panel, and the border turns solid
+              while typing. It used to be bare text on the page, which read as a label, not a place to type. */}
+          <View style={styles.amountPanel}>
+          <View style={[styles.amountRow, amountFocused && styles.amountRowFocused, amountOutOfRange && styles.amountRowError]}>
+            <Text style={[font(800), { fontSize: 24, color: colors.primary }]}>₹</Text>
             <TextInput
               value={state.appAmount ? inr(state.appAmount) : ''}
               onChangeText={txt => chooseAmount(parseAmountInput(txt), isAgentActive() ? 'agent' : 'typed')}
+              onFocus={() => setAmountFocused(true)}
+              onBlur={() => setAmountFocused(false)}
               keyboardType="number-pad"
               inputMode="numeric"
               maxLength={9}
@@ -449,9 +455,8 @@ export default function Basic() {
               style={[font(800), styles.amountInput, !state.appAmount && styles.amountInputEmpty]}
             />
           </View>
-          {amountOutOfRange ? (
-            <Text style={[font(600), { fontSize: 12, color: colors.redDeep, marginBottom: 4 }]}>{t.basicAmountRange}</Text>
-          ) : null}
+          {/* Always shown, like the website; red when the typed amount is outside the range. */}
+          <Text testID="loan-amount-range" style={[font(amountOutOfRange ? 600 : 400), styles.amountRange, amountOutOfRange && styles.amountRangeError]}>{t.basicAmountRange}</Text>
           <View style={styles.quickRow}>
             {LOAN_AMOUNT_QUICK_PICKS.map(v => {
               const on = state.appAmount === v;
@@ -484,6 +489,7 @@ export default function Basic() {
             }}
           />
           <RangeLabels min="₹25,000" max="₹15,00,000" />
+          </View>
         </RequiredBlock>
 
         {/* Loan purpose (required by lender) */}
@@ -686,9 +692,18 @@ function RangeLabels({ min, max }: { min: string; max: string }) {
 }
 
 const styles = StyleSheet.create({
-  amountRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginVertical: 4 },
-  amountInput: { flex: 1, fontSize: 26, color: colors.primary, paddingVertical: 2, paddingHorizontal: 0 },
-  amountInputEmpty: { fontSize: 17 },
+  amountPanel: { backgroundColor: 'rgba(7,159,160,0.07)', borderRadius: 16, padding: 14, marginTop: 8 },
+  amountRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 12,
+    borderWidth: 1.5, borderColor: 'rgba(7,159,160,0.3)', paddingHorizontal: 14, paddingVertical: 6,
+  },
+  amountRowFocused: { borderColor: colors.primary },
+  amountRowError: { borderColor: colors.redDeep },
+  // Fixed height: the placeholder is smaller than the typed amount, and the box must not change size between them.
+  amountInput: { flex: 1, height: 46, fontSize: 24, color: colors.primary, paddingVertical: 0, paddingHorizontal: 0, textAlignVertical: 'center' },
+  amountInputEmpty: { fontSize: 16 },
+  amountRange: { fontSize: 11.5, color: colors.textSoft, marginTop: 8, marginBottom: 10 },
+  amountRangeError: { color: colors.redDeep },
   quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 10 },
   quickChip: { borderWidth: 1, borderColor: colors.primary, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6 },
   quickChipOn: { backgroundColor: colors.primary },

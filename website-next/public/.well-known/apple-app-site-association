@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["ACHVM26TBY.ai.swiftloan.app"],
+        "components": [
+          { "/": "/account/support", "comment": "Support tickets: the link in our ticket emails opens the app's ticket screen" }
+        ]
+      }
+    ]
+  }
+}
