@@ -259,25 +259,6 @@ export default function Profile() {
       showToast(t.couldNotSaveLanguage, { kind: 'error' });
     }
   };
-  const [exporting, setExporting] = useState(false);
-  const requestDataExport = async () => {
-    if (!isAuthed()) { showToast(t.tExportLogin, { kind: 'warning' }); return; }
-    if (exporting) return;
-    setExporting(true);
-    try {
-      await api.createTicket(
-        'Data export request',
-        'query',
-        'Please send me a copy of the personal data SwiftLoan holds about me (requested from the app: Profile → Consent & Privacy).',
-        'privacy',
-      );
-      showToast(t.tExportSent, { kind: 'success' });
-    } catch {
-      showToast(t.tExportFailed, { kind: 'error' });
-    } finally {
-      setExporting(false);
-    }
-  };
   const changeNotif = async (patch: Partial<{ loan: boolean; security: boolean; promo: boolean }>, on: boolean) => {
     const prevNotif = state.notif;
     set({ notif: { ...state.notif, ...patch } });
@@ -537,29 +518,23 @@ export default function Profile() {
         </View>
       </SectionCard>
 
-      {/* Consent & privacy */}
+      {/* Help & Support: raise a ticket to our team and follow the replies (the 'tickets' screen).
+          Replaced the Consent & Privacy card (owner, 2026-12-22); privacy questions are a ticket topic now,
+          and the Privacy Policy is still in the links below. */}
       <SectionCard>
-        <SectionHead icon="verified_user" title={t.consentPrivacy} />
+        <SectionHead icon="support_agent" title={t.supportTitle} />
         <VoiceHidden>
-          <View style={styles.protected}>
-            <View style={styles.shieldIcon}><Icon name="shield" size={20} color={colors.primary} /></View>
-            <Text style={[font(700), { fontSize: 14, color: colors.text, marginTop: 8 }]}>{t.protectedTitle}</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
-              <Icon name="check_circle" size={14} color={colors.mint} />
-              <Text style={[font(600), { fontSize: 11.5, color: colors.greenDeep }]}>{t.consentStatus}</Text>
-            </View>
-          </View>
-          <Text style={[font(400), { fontSize: 12, lineHeight: 18, color: colors.textSoft, marginTop: 12 }]}>{t.dataSharingBody}</Text>
+          <Text style={[font(400), { fontSize: 12.5, lineHeight: 18, color: colors.textSoft, marginTop: 10 }]}>{t.supportCardBody}</Text>
         </VoiceHidden>
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-          {/* Who the data goes to and how to withdraw consent: the Grievance & Consent Withdrawal document. */}
-          <Pressable style={styles.partnerBtn} onPress={() => { set({ legalDoc: 'grievance' }); go('legal'); }}><Text style={[font(600), { fontSize: 12.5, color: colors.text }]}>{t.managePartners}</Text></Pressable>
-          {/* A privacy support ticket: it reaches the team on Admin → Support, like any other ticket. */}
-          <Pressable style={styles.partnerBtn} onPress={requestDataExport} disabled={exporting}><Text style={[font(600), { fontSize: 12.5, color: colors.text }]}>{t.requestExport}</Text></Pressable>
+          <Pressable style={[styles.partnerBtn, styles.supportPrimary]} onPress={() => { set({ ticketsStart: 'new' }); go('tickets'); }}>
+            <Icon name="add" size={18} color="#fff" />
+            <Text style={[font(700), { fontSize: 12.5, color: '#fff' }]}>{t.raiseTicket}</Text>
+          </Pressable>
+          <Pressable style={styles.partnerBtn} onPress={() => { set({ ticketsStart: 'list' }); go('tickets'); }}>
+            <Text style={[font(600), { fontSize: 12.5, color: colors.text }]}>{t.myTickets}</Text>
+          </Pressable>
         </View>
-        <VoiceHidden>
-          <Text style={[font(400), { fontSize: 10.5, lineHeight: 15, color: colors.muted, marginTop: 12 }]}>{t.privacyNote} <Text style={{ color: colors.primary }} onPress={() => { set({ legalDoc: 'privacy' }); go('legal'); }}>{t.privacyPolicy}</Text>.</Text>
-        </VoiceHidden>
       </SectionCard>
 
       {/* Links */}
@@ -698,9 +673,8 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 },
   langRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, backgroundColor: '#fff' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  protected: { alignItems: 'center', backgroundColor: 'rgba(7,159,160,0.06)', borderRadius: 14, padding: 16, marginTop: 12 },
-  shieldIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(7,159,160,0.12)', alignItems: 'center', justifyContent: 'center' },
   partnerBtn: { flex: 1, height: 44, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  supportPrimary: { flexDirection: 'row', gap: 6, backgroundColor: colors.primary, borderColor: colors.primary },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, paddingVertical: 15 },
   logoutBtn: { height: 52, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(214,76,63,0.3)', alignItems: 'center', justifyContent: 'center', marginTop: 24, backgroundColor: 'rgba(239,106,94,0.06)' },
 });
