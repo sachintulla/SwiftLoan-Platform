@@ -31,10 +31,15 @@ export interface BuiltMail {
   html: string;
 }
 
-/** The customer's Support page on the website. */
-export function supportPageUrl(): string {
+/**
+ * The customer's Support page on the website, opened on one ticket when its id is given.
+ * The app claims this same address (Android App Links, iOS Universal Links), so on a phone that has
+ * the app the link opens the app's ticket screen; everywhere else it opens the website.
+ */
+export function supportPageUrl(ticketId?: string): string {
   const base = (mailEnv('WEBSITE_URL') || 'https://swiftloan.ai').replace(/\/+$/, '');
-  return `${base}/account/support`;
+  const id = (ticketId ?? '').trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${base}/account/support?ticket=${id}` : `${base}/account/support`;
 }
 
 const hello = (name: string | null) => (name ? `Hi ${name},` : 'Hi,');
@@ -46,7 +51,7 @@ const textEnd = () => ['', 'Regards,', ...textFooter(mailBrand()), '', WHY];
 
 /** The designed copy: ticket line, the paragraphs, the button, the sign-off, in the shared layout. */
 function html(t: CustomerMailTicket, blocks: string[]): string {
-  const body = [ticketLine(ticketRef(t.ticketNo), t.subject), ...blocks, button('Open my ticket', supportPageUrl()), p('Regards,<br>SwiftLoan Support')].join('\n');
+  const body = [ticketLine(ticketRef(t.ticketNo), t.subject), ...blocks, button('Open my ticket', supportPageUrl(t.id)), p('Regards,<br>SwiftLoan Support')].join('\n');
   return mailLayout(body, WHY);
 }
 
@@ -58,7 +63,7 @@ export function buildAckEmail(t: CustomerMailTicket): BuiltMail {
   const when = grievance
     ? 'Our nodal officer will respond within 24 hours.'
     : 'Our team will get back to you shortly.';
-  const link = supportPageUrl();
+  const link = supportPageUrl(t.id);
   const text = [
     hello(t.name),
     '',
@@ -88,7 +93,7 @@ export function buildAckEmail(t: CustomerMailTicket): BuiltMail {
 /** The team's reply. `resolved` adds one line when the same action also closed the ticket. */
 export function buildReplyEmail(t: CustomerMailTicket, reply: string, resolved = false): BuiltMail {
   const ref = ticketRef(t.ticketNo);
-  const link = supportPageUrl();
+  const link = supportPageUrl(t.id);
   const after = resolved
     ? 'We have marked this ticket as resolved. If you still need help, add a message on your Support page or reply to this email.'
     : 'To answer, add a message on your Support page or reply to this email.';
@@ -113,7 +118,7 @@ export function buildReplyEmail(t: CustomerMailTicket, reply: string, resolved =
 /** The ticket was marked resolved without a reply being written in the same step. */
 export function buildResolvedEmail(t: CustomerMailTicket): BuiltMail {
   const ref = ticketRef(t.ticketNo);
-  const link = supportPageUrl();
+  const link = supportPageUrl(t.id);
   const line = `Your ticket ${ref} has been marked as resolved.`;
   const more = 'If you still need help, add a message on your Support page or reply to this email.';
   const text = [hello(t.name), '', line, '', `Subject: ${t.subject}`, '', more, link, ...textEnd()].join('\n');

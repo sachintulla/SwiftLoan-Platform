@@ -1,4 +1,10 @@
 fileignoreconfig:
+- filename: ios/SwiftLoan/SwiftLoan.entitlements
+  checksum: 3ccd98315897dcdc4c8669736f4dc5ac88ce932c298ae1a3479ad2f3aa34cd12
+- filename: website-next/next.config.js
+  checksum: 847ba46e2b24d242d683af3dd0f53db7ccce185c179e2d0f5ad3b8b8459b7338
+- filename: website-next/src/lib/ticketLink.ts
+  checksum: ca2974e8771d7f788440c54b7197d6720570618e9249b48daa2e8d910663887c
 - filename: admin/src/app/(dash)/deleted-accounts/\[id\]/page.tsx
   checksum: ed50b7c1723e20f42b1a254a5b7fc52d38e223c02c3ec8896ad62c7124cfd237
 - filename: website-next/src/app/terms/page.tsx
@@ -36,7 +42,7 @@ fileignoreconfig:
 - filename: admin/src/app/(dash)/audit/page.tsx
   checksum: 8ea360563662ec6e0e0d04c9813be27ca7a0b272f32223b950c1c29c6f90d504
 - filename: CLAUDE.md
-  checksum: c7a7c04291d5c005a24baffca7133d6c9fe50479fe1586f98356f5a8af89077f
+  checksum: 0fe4d90a976f2f8b7ec274d83900f5605ce09af1216ae331e9727b6fc4a4a265
 - filename: admin/src/app/(dash)/analytics/analytics.css
   checksum: d5069ede07de54a66c94197702b33add2a1f5b29fb6d6662ca610d3a51d3f9fb
 - filename: admin/src/app/(dash)/analytics/page.tsx
@@ -512,7 +518,7 @@ fileignoreconfig:
 - filename: admin/src/lib/notify.ts
   checksum: 95854d20db682343bfd83229194a85d04b6d2830566b2f2543fe091833829419
 - filename: website-next/src/app/account/support/page.tsx
-  checksum: eb3c59529f208ca13baffa154c2266be489ee0c524c6c91308cf89bc689edb76
+  checksum: e14257b46128b4079bacf09d344edc10a196a1d2967f06d2bd9e38d4ef7fafc1
 - filename: website-next/src/components/account/EmailVerify.tsx
   checksum: 510a2a4816c9af78e9bbe1eb1a0c2d7bb0f72f79e38aece51840641b1e29a1c3
 - filename: admin/src/components/email/EmailCompose.tsx

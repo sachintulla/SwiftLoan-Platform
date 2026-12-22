@@ -8,7 +8,7 @@ import { ErrorState } from '../components/common/ErrorState';
 import { Empty } from '../components/common/Empty';
 import { colors, font } from '../theme/tokens';
 import { useStore, useT } from '../state/store';
-import { api, isAuthed, SupportTicket, TicketCategory, TICKET_CATEGORIES } from '../api/client';
+import { api, ApiError, isAuthed, SupportTicket, TicketCategory, TICKET_CATEGORIES } from '../api/client';
 import { serverErrorText } from '../utils/serverErrors';
 import { looksLikeEmail } from '../utils/emailVerify';
 
@@ -34,14 +34,28 @@ const fmtDate = (iso: string) =>
 const fmtDateTime = (iso: string) =>
   `${fmtDate(iso)}, ${new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
 
-type View_ = { kind: 'list' } | { kind: 'new' } | { kind: 'detail'; id: string; justRaised?: boolean };
+type View_ =
+  | { kind: 'list'; linkNotFound?: boolean }
+  | { kind: 'new' }
+  | { kind: 'detail'; id: string; justRaised?: boolean; fromLink?: boolean };
 
 export default function Tickets() {
   const t = useT();
   const { state, set, back } = useStore();
-  const [view, setView] = useState<View_>({ kind: state.ticketsStart === 'new' ? 'new' : 'list' });
+  const [view, setView] = useState<View_>(
+    state.ticketsOpenId
+      ? { kind: 'detail', id: state.ticketsOpenId, fromLink: true }
+      : { kind: state.ticketsStart === 'new' ? 'new' : 'list' },
+  );
   // The start view is a one-time instruction from the button that opened this screen.
   useEffect(() => { if (state.ticketsStart !== 'list') set({ ticketsStart: 'list' }); }, [state.ticketsStart, set]);
+  // So is the ticket to open: the link in one of our emails names it. It can also arrive while this screen is
+  // already showing (the customer taps the email link with the app open on their tickets).
+  useEffect(() => {
+    if (!state.ticketsOpenId) return;
+    setView({ kind: 'detail', id: state.ticketsOpenId, fromLink: true });
+    set({ ticketsOpenId: null });
+  }, [state.ticketsOpenId, set]);
 
   const title = view.kind === 'new' ? t.newTicketTitle : t.ticketsTitle;
   const onBack = view.kind === 'list' ? back : () => setView({ kind: 'list' });
@@ -58,14 +72,21 @@ export default function Tickets() {
   return (
     <Screen scroll padded>
       <AppHeader title={title} onBack={onBack} />
-      {view.kind === 'list' && <TicketList onNew={() => setView({ kind: 'new' })} onOpen={id => setView({ kind: 'detail', id })} />}
+      {view.kind === 'list' && (
+        <TicketList linkNotFound={!!view.linkNotFound} onNew={() => setView({ kind: 'new' })} onOpen={id => setView({ kind: 'detail', id })} />
+      )}
       {view.kind === 'new' && <NewTicket onRaised={id => setView({ kind: 'detail', id, justRaised: true })} />}
-      {view.kind === 'detail' && <TicketDetail id={view.id} justRaised={!!view.justRaised} />}
+      {view.kind === 'detail' && (
+        // A linked ticket that is not on this account (the email went to someone signed in as another number):
+        // show their own tickets with a note, not an error with nothing to do.
+        <TicketDetail id={view.id} justRaised={!!view.justRaised}
+          onMissing={view.fromLink ? () => setView({ kind: 'list', linkNotFound: true }) : undefined} />
+      )}
     </Screen>
   );
 }
 
-function TicketList({ onNew, onOpen }: { onNew: () => void; onOpen: (id: string) => void }) {
+function TicketList({ onNew, onOpen, linkNotFound }: { onNew: () => void; onOpen: (id: string) => void; linkNotFound?: boolean }) {
   const t = useT();
   const [tickets, setTickets] = useState<SupportTicket[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -78,6 +99,12 @@ function TicketList({ onNew, onOpen }: { onNew: () => void; onOpen: (id: string)
 
   return (
     <View>
+      {linkNotFound ? (
+        <View style={styles.notice}>
+          <Icon name="info" size={18} color={colors.textMid} />
+          <Text style={[font(500), styles.noticeText]}>{t.tkLinkNotFound}</Text>
+        </View>
+      ) : null}
       <PrimaryButton label={t.raiseTicket} icon="add" onPress={onNew} style={{ marginTop: 4 }} />
       <Text style={[font(800), styles.sectionTitle]}>{t.tkYourTickets}</Text>
       {failed ? (
@@ -168,7 +195,7 @@ function NewTicket({ onRaised }: { onRaised: (id: string) => void }) {
   );
 }
 
-function TicketDetail({ id, justRaised }: { id: string; justRaised: boolean }) {
+function TicketDetail({ id, justRaised, onMissing }: { id: string; justRaised: boolean; onMissing?: () => void }) {
   const t = useT();
   const { state } = useStore();
   const [ticket, setTicket] = useState<SupportTicket | null>(null);
@@ -179,7 +206,12 @@ function TicketDetail({ id, justRaised }: { id: string; justRaised: boolean }) {
 
   const load = useCallback(() => {
     setFailed(false);
-    api.getTicket(id).then(r => setTicket(r.ticket)).catch(() => setFailed(true));
+    api.getTicket(id).then(r => setTicket(r.ticket)).catch((e) => {
+      if (onMissing && e instanceof ApiError && e.status === 404) onMissing();
+      else setFailed(true);
+    });
+    // onMissing is a fresh closure each render; the ticket id is what decides a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   useEffect(load, [load]);
 
@@ -276,6 +308,11 @@ function StatusPill({ status }: { status: SupportTicket['status'] }) {
 
 const styles = StyleSheet.create({
   sectionTitle: { fontSize: 15.5, color: colors.text, marginTop: 24, marginBottom: 4 },
+  notice: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: 'rgba(10,63,65,0.06)',
+    borderRadius: 12, padding: 12, marginTop: 4, marginBottom: 10,
+  },
+  noticeText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.textMid },
   label: { fontSize: 13, color: colors.text },
   fieldGapFirst: { marginTop: 18 },
   fieldGap: { marginTop: 14 },

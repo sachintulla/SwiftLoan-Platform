@@ -13,6 +13,20 @@ describe('supportPageUrl', () => {
     process.env.WEBSITE_URL = 'http://localhost:4002/';
     expect(supportPageUrl()).toBe('http://localhost:4002/account/support');
   });
+  it('opens on one ticket when given its id, and ignores an id that is not a plain id', () => {
+    delete process.env.WEBSITE_URL;
+    expect(supportPageUrl('abc-123')).toBe('https://swiftloan.ai/account/support?ticket=abc-123');
+    expect(supportPageUrl('  ')).toBe('https://swiftloan.ai/account/support');
+    expect(supportPageUrl('a b&x=1')).toBe('https://swiftloan.ai/account/support');
+  });
+  it('every customer email links to its own ticket', () => {
+    delete process.env.WEBSITE_URL;
+    const link = 'https://swiftloan.ai/account/support?ticket=abc-123';
+    for (const m of [buildAckEmail(ticket), buildReplyEmail(ticket, 'Done.'), buildResolvedEmail(ticket)]) {
+      expect(m.text).toContain(link);
+      expect(m.html).toContain(link);
+    }
+  });
 });
 
 describe('acknowledgement', () => {

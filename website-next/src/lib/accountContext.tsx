@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { useRouter } from 'next/navigation';
 import { bootstrapSession, logout as logoutSession } from './session';
 import { fetchMe } from './applyApi';
+import { rememberTicketLink } from './ticketLink';
 
 interface AccountUser {
   id: string;
@@ -35,6 +36,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     const ok = await bootstrapSession();
     if (!ok) {
+      // Signed out. If they came by the link in a ticket email, keep the ticket for after the login.
+      rememberTicketLink(window.location.pathname, window.location.search);
       router.replace('/apply');
       return;
     }

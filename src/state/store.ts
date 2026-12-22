@@ -25,7 +25,7 @@ import { BUILD } from '../config/build';
 import { PRIVACY_POLICY_VERSION } from '../content/privacyPolicy';
 import { initMeta } from '../analytics/meta';
 import { initUpshot, upshotScreen, upshotEvent, upshotIdentify, registerUpshotPush, subscribeUpshotLinks, PLATFORM as UPSHOT_PLATFORM } from '../analytics/upshot';
-import { resolveLinkTarget, type LinkTarget } from '../analytics/upshotLinks';
+import { resolveLinkTarget, webLinkToAppLink, type LinkTarget } from '../analytics/upshotLinks';
 import { agent, ensureToolsRegistered } from '../voice';
 import { vlogAlways } from '../voice/log';
 import { callNameFor, resetCallName } from '../voice/callName';
@@ -338,6 +338,8 @@ export interface AppState {
   revasureSearching: boolean;
   // Support tickets screen: open on the list or straight on the "raise a ticket" form.
   ticketsStart: 'list' | 'new';
+  // A ticket to open straight away (the link in our ticket emails names it); the screen clears it once used.
+  ticketsOpenId: string | null;
   // The Revasure offer whose loan amount is chosen on our own screen ('revasureamount'), and its range.
   revasureAmountOffer: { offer: import('../api/client').Offer; min: number; max: number; step: number } | null;
   // One-line summary of the offers the user just received (or the issue), pushed
@@ -419,6 +421,7 @@ export const initialState: AppState = {
   offersFallback: false,
   revasureSearching: false,
   ticketsStart: 'list',
+  ticketsOpenId: null,
   revasureAmountOffer: null,
   offersSummary: '',
   apiContext: {},
@@ -1240,7 +1243,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // `swiftloan://<screen>` `deeplink`; see docs/UPSHOT_DEEPLINKS.md); a tap opens that screen. A target
   // that needs a signed-in user, or that arrives while the app is still on splash / the privacy gate,
   // waits in `pendingLink` and is opened once the user reaches Home signed in.
-  const pendingLink = useRef<Screen | null>(null);
+  const pendingLink = useRef<{ screen: Screen; ticketId?: string } | null>(null);
   useEffect(() => {
     const open = (target: LinkTarget) => {
       const link = resolveLinkTarget(target, resolveScreenName);
@@ -1249,18 +1252,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const s = stateRef.current;
       const booting = s.screen === 'splash' || s.screen === 'privacy';
       if (booting || (link.requiresAuth && !s.authUser)) {
-        pendingLink.current = screen;
+        pendingLink.current = { screen, ticketId: link.ticketId };
         if (!booting && s.screen !== 'mobile' && s.screen !== 'otp') dispatch({ type: 'go', screen: 'mobile' });
         return;
       }
+      if (link.ticketId) dispatch({ type: 'set', patch: { ticketsOpenId: link.ticketId, ticketsStart: 'list' } });
       dispatch({ type: 'go', screen });
     };
     // A plain `swiftloan://<screen>` link (from an SMS, the browser, another app) takes the same path.
     // `swiftloan://onboard?token=…` is the lead handoff, handled elsewhere: resolveLinkTarget ignores it.
+    // The link in our ticket emails is a web address the app claims (https://swiftloan.ai/account/support?ticket=…):
+    // webLinkToAppLink turns it into swiftloan://tickets?ticket=…, so it opens that ticket here, not in the browser.
     // iOS can deliver a link that cold-starts the app twice (initial URL + url event): act once.
     let lastUrl = { url: '', at: 0 };
-    const fromUrl = (url: string | null) => {
-      if (!url || !/^swiftloan:\/\//i.test(url)) return;
+    const fromUrl = (raw: string | null) => {
+      const url = raw && /^swiftloan:\/\//i.test(raw) ? raw : raw ? webLinkToAppLink(raw) : null;
+      if (!url) return;
       const now = Date.now();
       if (url === lastUrl.url && now - lastUrl.at < 3000) return;
       lastUrl = { url, at: now };
@@ -1273,8 +1280,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => {
     if (state.screen !== 'home' || !state.authUser?.id || !pendingLink.current) return;
-    const screen = pendingLink.current;
+    const { screen, ticketId } = pendingLink.current;
     pendingLink.current = null;
+    if (ticketId) dispatch({ type: 'set', patch: { ticketsOpenId: ticketId, ticketsStart: 'list' } });
     dispatch({ type: 'go', screen });
   }, [state.screen, state.authUser?.id]);
 

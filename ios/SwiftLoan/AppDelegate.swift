@@ -204,7 +204,19 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
           let app = UIApplication.shared.delegate as? AppDelegate else { return }
     let window = UIWindow(windowScene: windowScene)
     self.window = window
-    app.startReactNative(in: window, launchURL: connectionOptions.urlContexts.first?.url)
+    // A web link we claim (Universal Link: the support-ticket link in our emails) arrives as a "browsing web"
+    // activity, not as a URL context.
+    let webURL = connectionOptions.userActivities
+      .first { $0.activityType == NSUserActivityTypeBrowsingWeb }?.webpageURL
+    app.startReactNative(in: window, launchURL: connectionOptions.urlContexts.first?.url ?? webURL)
+  }
+
+  /// A Universal Link opened while the app is already running.
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+          let url = userActivity.webpageURL,
+          let app = UIApplication.shared.delegate as? AppDelegate else { return }
+    app.forwardOpenedURL(url)
   }
 
   /// A link opened while the app is already running (with scenes, application(_:open:options:) is not called).

@@ -2,6 +2,7 @@ import {
   extractLinkTarget,
   parseLinkUrl,
   resolveLinkTarget,
+  webLinkToAppLink,
   parseInboxResponse,
   LINKABLE_SCREENS,
 } from '../src/analytics/upshotLinks';
@@ -75,6 +76,44 @@ describe('resolveLinkTarget', () => {
 
   it('every linkable screen is a real screen id', () => {
     for (const s of LINKABLE_SCREENS) expect((SCREEN_NAMES as readonly string[]).includes(s)).toBe(true);
+  });
+
+  it('opens the tickets screen on the ticket a link names, after login', () => {
+    expect(resolveLinkTarget({ url: 'swiftloan://tickets?ticket=cmabc123', kv: {} }, resolve))
+      .toEqual({ screen: 'tickets', requiresAuth: true, ticketId: 'cmabc123' });
+    expect(resolveLinkTarget({ screen: 'tickets', kv: { ticket: 'cmabc123' } }, resolve)?.ticketId).toBe('cmabc123');
+    // No ticket, or something that is not a plain id: the ticket list.
+    expect(resolveLinkTarget({ url: 'swiftloan://tickets', kv: {} }, resolve)).toEqual({ screen: 'tickets', requiresAuth: true });
+    expect(resolveLinkTarget({ url: 'swiftloan://tickets?ticket=a%20b%2F..', kv: {} }, resolve)?.ticketId).toBeUndefined();
+    // A ticket id means nothing on another screen.
+    expect(resolveLinkTarget({ url: 'swiftloan://loans?ticket=cmabc123', kv: {} }, resolve)?.ticketId).toBeUndefined();
+  });
+});
+
+describe('webLinkToAppLink (the link in our ticket emails)', () => {
+  it('turns the website Support page address into the app\'s tickets link, keeping the ticket', () => {
+    expect(webLinkToAppLink('https://swiftloan.ai/account/support?ticket=cmabc123')).toBe('swiftloan://tickets?ticket=cmabc123');
+    expect(webLinkToAppLink('https://www.swiftloan.ai/account/support/?ticket=cmabc123#top')).toBe('swiftloan://tickets?ticket=cmabc123');
+    expect(webLinkToAppLink('https://SwiftLoan.ai/account/support')).toBe('swiftloan://tickets');
+  });
+
+  it('leaves every other address alone', () => {
+    for (const url of [
+      'https://swiftloan.ai/',
+      'https://swiftloan.ai/account',
+      'https://swiftloan.ai/account/support/other',
+      'https://swiftloan.ai/apply?ticket=cmabc123',
+      'https://evil.example/account/support?ticket=cmabc123',
+      'https://swiftloan.ai.evil.example/account/support',
+      'swiftloan://tickets',
+      '',
+    ]) expect(webLinkToAppLink(url)).toBeNull();
+  });
+
+  it('the result goes through the same rules as any app link', () => {
+    const resolve = (n: string) => resolveScreenName(n);
+    const url = webLinkToAppLink('https://swiftloan.ai/account/support?ticket=cmabc123')!;
+    expect(resolveLinkTarget({ url, kv: {} }, resolve)).toEqual({ screen: 'tickets', requiresAuth: true, ticketId: 'cmabc123' });
   });
 });
 

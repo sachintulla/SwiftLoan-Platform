@@ -38,6 +38,7 @@ import { useCopy, useLang } from '@/lib/i18n';
 import { faqsCopy } from '@/i18n/faqs';
 import { supportCopy } from '@/i18n/account-support';
 import { useSupportPhone } from '@/lib/supportContact';
+import { linkedTicketId } from '@/lib/ticketLink';
 
 // `key` is the value sent to the API; titles/subs are looked up per language from supportCopy.
 const CATEGORIES: { key: TicketCategory; icon: LucideIcon }[] = [
@@ -124,6 +125,17 @@ export default function SupportPage() {
     loadTickets();
     listApplications().then(setApps).catch(() => setApps([]));
   }, [accountLoading, loadTickets]);
+
+  // A link in one of our emails names its ticket (?ticket=<id>): open that ticket once the list is in.
+  const linkedTicketDone = useRef(false);
+  useEffect(() => {
+    if (linkedTicketDone.current || ticketsLoading) return;
+    linkedTicketDone.current = true;
+    const id = linkedTicketId(window.location.search);
+    if (!id || !tickets.some((tk) => tk.id === id)) return;
+    setOpenTicket(id);
+    requestAnimationFrame(() => document.getElementById(`ticket-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }, [ticketsLoading, tickets]);
 
   // Opening a ticket fetches the list again, so a reply from the team shows without a page reload.
   const toggleTicket = (id: string) => {
@@ -367,7 +379,7 @@ export default function SupportPage() {
               const open = openTicket === tk.id;
               const badgeLabel = t.status[tk.status] ?? tk.status;
               return (
-                <div key={tk.id} className="border-border bg-card overflow-hidden rounded-2xl border">
+                <div key={tk.id} id={`ticket-${tk.id}`} className="border-border bg-card scroll-mt-24 overflow-hidden rounded-2xl border">
                   <button onClick={() => toggleTicket(tk.id)} className="flex w-full items-start gap-3 p-4 text-left" aria-expanded={open}>
                     <div className="min-w-0 flex-1">
                       <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-[11px] font-bold">

@@ -7,6 +7,7 @@ import { PrimaryButton } from '@/components/apply/primitives';
 import { useApply } from '@/lib/applyContext';
 import { requestOtp, verifyOtp } from '@/lib/session';
 import { askForWebPush } from '@/lib/webPush';
+import { takeTicketReturn } from '@/lib/ticketLink';
 import { useCopy } from '@/lib/i18n';
 import { applyFlowCopy } from '@/i18n/apply-flow';
 
@@ -95,7 +96,8 @@ export default function VerifyOtpPage() {
       // nothing to re-verify), so it shouldn't stay in browser history.
       // With push, the browser's own Back button (not just the in-app one)
       // landed a just-verified visitor straight back on the OTP entry form.
-      router.replace(result.hasApplication ? '/account' : '/apply/step-1');
+      // A visitor who came by the link in a ticket email goes back to that ticket.
+      router.replace(takeTicketReturn() ?? (result.hasApplication ? '/account' : '/apply/step-1'));
     } catch (e) {
       setError(e instanceof Error ? e.message : t.invalidCode);
       setDigits(['', '', '', '', '', '']);
