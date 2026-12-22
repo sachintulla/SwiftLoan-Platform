@@ -710,7 +710,40 @@ export const api = {
     request('POST', '/tools/emi', { amount, tenureMonths, rate }),
   createTicket: (subject: string, type: 'query' | 'grievance' = 'query', body?: string, category?: 'privacy' | 'other') =>
     request('POST', '/support/tickets', { subject, type, body, ...(category ? { category } : {}) }),
+
+  // Support tickets (Profile → Help & Support → the 'tickets' screen). Same endpoints as the
+  // website's /account/support: raise a ticket, list your own, read one, add a message.
+  raiseTicket: (input: { category: TicketCategory; subject: string; body: string; email?: string }): Promise<{ ticket: SupportTicket }> =>
+    request('POST', '/support/tickets', { type: 'query', ...input }, false, TICKET_WRITE_TIMEOUT_MS),
+  listTickets: (): Promise<{ tickets: SupportTicket[] }> => request('GET', '/support/tickets'),
+  getTicket: (id: string): Promise<{ ticket: SupportTicket }> => request('GET', `/support/tickets/${id}`),
+  addTicketMessage: (id: string, body: string): Promise<{ ticket: SupportTicket }> =>
+    request('POST', `/support/tickets/${id}/messages`, { body }, false, TICKET_WRITE_TIMEOUT_MS),
 };
+
+// A ticket write can be slow when the database is (seen on dev, 22 Dec: the ticket was saved after 16 s while the
+// app had given up at 12 s and showed an error, inviting a duplicate). Wait longer for these two writes.
+const TICKET_WRITE_TIMEOUT_MS = 30_000;
+
+/** Ticket topics: API values (server `TICKET_CATEGORIES`), shown translated. */
+export const TICKET_CATEGORIES = ['application', 'repayments', 'documents', 'disbursement', 'fees', 'privacy', 'other'] as const;
+export type TicketCategory = (typeof TICKET_CATEGORIES)[number];
+
+export interface SupportTicket {
+  id: string;
+  ref: string; // public reference, e.g. SL-T-00042
+  type: 'query' | 'grievance';
+  category: string;
+  subject: string;
+  body: string | null; // the opening message
+  status: 'open' | 'in_progress' | 'resolved';
+  contactEmail: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  // Everything after the opening message: the customer's own follow-ups and our team's replies.
+  messages: { id: string; author: 'customer' | 'team'; body: string; createdAt: string }[];
+}
 
 // ─────────────────────────── WS4 activity tracking ───────────────────────────
 // Fire-and-forget instrumentation feeding the admin dashboard's funnel/analytics.

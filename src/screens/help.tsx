@@ -48,7 +48,7 @@ export default function Help() {
             <Text style={[font(700), { fontSize: 14, color: colors.primary }]}>{t.startChat}</Text>
             <Icon name="arrow_forward" size={16} color={colors.primary} />
           </Pressable>
-          <Pressable style={styles.ticketBtn} onPress={() => showToast(t.tTickets)}>
+          <Pressable style={styles.ticketBtn} onPress={() => { set({ ticketsStart: 'list' }); go('tickets'); }}>
             <Text style={[font(600), { fontSize: 14, color: '#fff' }]}>{t.pastTickets}</Text>
           </Pressable>
         </View>

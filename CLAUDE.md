@@ -1922,3 +1922,27 @@ without a new credit enquiry on every check. Rules + DB side: `server/src/lib/ke
   belong to the customer: the test number sees real lender names / amounts / rates and Apply stays inside the app.
 - "Sample data only" wins over this switch; an inactive number and every ordinary customer are untouched.
 - Tests: `lib/keptOffers.test.ts`, `cd server && bash scripts/journey/run-kept-offers.sh` (27 checks, throwaway DB, mock lender).
+
+---
+
+## Support tickets in the app (2026-12-22)
+
+Profile's **Consent & Privacy** card is gone (owner, 2026-12-22). In its place is a **Help & Support** card with *Raise a ticket* and
+*My tickets*, both opening the new screen `tickets` (`src/screens/tickets.tsx`; registered in `screens/index.ts`, `PREV` → `profile`,
+`SCREEN_INFO`, aliases "my tickets" / "raise a ticket"). `state.ticketsStart` (`list | new`) says which view the screen opens on.
+Help → **Past tickets** opens the same screen (it used to show "coming soon"). This is the app half of "phase 3" of the support plan.
+- One screen, three views kept in local state: the list (status pill + our latest reply), the raise form (topic chips, subject, description
+  of at least 10 characters, optional email pre-filled from the profile) and the conversation (the customer's opening message, our replies,
+  a box to answer; writing on a resolved ticket reopens it).
+- Same server endpoints as the website's `/account/support`, no server change: `api.raiseTicket`, `listTickets`, `getTicket`,
+  `addTicketMessage` in `src/api/client.ts`. The two writes wait up to 30 s (`TICKET_WRITE_TIMEOUT_MS`): on a slow database the ticket was
+  saved after 16 s while the app had given up at 12 s and showed an error, inviting a duplicate.
+- Topics are the server's `TICKET_CATEGORIES`, shown translated (`tkCat*`); all text is in en / hi / te (`tk*` keys, wording taken from
+  the website's `account-support.ts`). Status colours: Open amber, In progress blue, Resolved green.
+- The **Request Data Export** button went with the card: a data request is now a ticket under "Privacy & data". The Privacy Policy and
+  Grievance & Consent Withdrawal links are still in the list under the card. `api.createTicket` and the old `consent*` / `tExport*`
+  strings are unused but kept.
+- `Field`'s `style` goes to its text box, not the label: wrap a `Field` in a `View` for spacing (as this screen does).
+- Tests: `__tests__/tickets.test.tsx` (list, empty state, form rules, reply). Walked through on the Android emulator against a local
+  server and mail catcher (raise → team alert with CC → admin reply → customer answer → resolve → reopen). First shipped in Android
+  1.1.14 code 51; iOS needs a new build.

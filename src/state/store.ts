@@ -43,7 +43,7 @@ export const SCREEN_NAMES = [
   'basic', 'basicpan', 'moredetails', 'finding', 'offers', 'handoff', 'lenderweb', 'altweb',
   'apply', 'income', 'residence', 'consent', 'prequalify',
   'status', 'disbursed', 'repay', 'calculator', 'compare', 'notifications',
-  'revasureamount',
+  'revasureamount', 'tickets',
 ] as const;
 
 // Friendly/spoken screen names → canonical screen id. The voice agent used to
@@ -61,6 +61,7 @@ const SCREEN_ALIASES: Record<string, Screen> = {
   home: 'home', dashboard: 'home', main: 'home',
   profile: 'profile', account: 'profile', settings: 'profile', myprofile: 'profile',
   help: 'help', support: 'help',
+  tickets: 'tickets', supporttickets: 'tickets', mytickets: 'tickets', raiseticket: 'tickets', raiseaticket: 'tickets', ticket: 'tickets',
   notifications: 'notifications', notification: 'notifications', inbox: 'notifications', alerts: 'notifications',
   applyforaloan: 'basicpan', apply: 'basicpan', applyloan: 'basicpan', newloan: 'basicpan',
 };
@@ -191,6 +192,7 @@ const PREV: Partial<Record<Screen, Screen>> = {
   compare: 'fare',
   legal: 'profile',
   help: 'profile',
+  tickets: 'profile',
   notifications: 'home',
 };
 
@@ -334,6 +336,8 @@ export interface AppState {
   // Revasure's lenders are still being asked in the background (utils/revasureSearch.ts): My Offers
   // shows "Checking more lenders…" and re-checks until the search ends.
   revasureSearching: boolean;
+  // Support tickets screen: open on the list or straight on the "raise a ticket" form.
+  ticketsStart: 'list' | 'new';
   // The Revasure offer whose loan amount is chosen on our own screen ('revasureamount'), and its range.
   revasureAmountOffer: { offer: import('../api/client').Offer; min: number; max: number; step: number } | null;
   // One-line summary of the offers the user just received (or the issue), pushed
@@ -414,6 +418,7 @@ export const initialState: AppState = {
   offersError: '',
   offersFallback: false,
   revasureSearching: false,
+  ticketsStart: 'list',
   revasureAmountOffer: null,
   offersSummary: '',
   apiContext: {},
