@@ -36,7 +36,7 @@ fileignoreconfig:
 - filename: admin/src/app/(dash)/audit/page.tsx
   checksum: 8ea360563662ec6e0e0d04c9813be27ca7a0b272f32223b950c1c29c6f90d504
 - filename: CLAUDE.md
-  checksum: b3acf29a9f32d82b1bbb72838c1a7512a7692571d8af4d9a6f0f07cd40ee4bef
+  checksum: c7a7c04291d5c005a24baffca7133d6c9fe50479fe1586f98356f5a8af89077f
 - filename: admin/src/app/(dash)/analytics/analytics.css
   checksum: d5069ede07de54a66c94197702b33add2a1f5b29fb6d6662ca610d3a51d3f9fb
 - filename: admin/src/app/(dash)/analytics/page.tsx
@@ -561,4 +561,6 @@ fileignoreconfig:
   checksum: a7cf2d1cfeb605089786f7dd49a53520eb126d3c903b4fbdc8381e4d201e44b3
 - filename: server/scripts/journey/kept-offers-check.mts
   checksum: 4f608e6cc9aa4299c37fa0bee6fb702242e7d12cdb0c38569fee1c648d109a3f
+- filename: src/screens/tickets.tsx
+  checksum: 67e2aa8b051956459178295d0de93bd9f7c14cd96e12648e59772d887bf625dc
 version: "1.0"
