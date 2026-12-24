@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { fetchMe } from '@/lib/applyApi';
-import { cacheAccountUser, clearCachedAccountUser, readCachedAccountUser } from '@/lib/accountUserCache';
+import { cacheAccountUser, clearCachedAccountUser, peekAccountUser, readCachedAccountUser } from '@/lib/accountUserCache';
 import type { AccountRailUser } from '@/components/apply/AccountRail';
 
 // useLayoutEffect warns during SSR; on the server there is nothing to restore anyway.
@@ -21,7 +21,7 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 export function useAccountUser(): AccountRailUser | null {
   // Client-side navigations start with the cached user; the server and a hard reload's first render start
   // empty so hydration matches, and the layout effect below fills it in before anything is painted.
-  const [user, setUser] = useState<AccountRailUser | null>(() => readCachedAccountUser());
+  const [user, setUser] = useState<AccountRailUser | null>(() => peekAccountUser());
 
   useIsoLayoutEffect(() => {
     if (!user) {

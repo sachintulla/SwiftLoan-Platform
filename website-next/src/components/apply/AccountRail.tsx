@@ -135,6 +135,7 @@ export function AccountRail({ user }: { user?: AccountRailUser | null }) {
           <button
             onClick={() => setConfirmingLogout(true)}
             data-voice-gate="logout"
+            data-voice-menu-control=""
             title={collapsed ? t.logOut : undefined}
             aria-label={collapsed ? t.logOut : undefined}
             className={`flex items-center rounded-xl text-left text-sm font-semibold text-white/75 ${collapsed ? 'h-11 w-11 justify-center' : 'gap-3 px-3 py-2.5'}`}
@@ -183,6 +184,7 @@ export function MobileTopBar({ user }: { user?: AccountRailUser | null }) {
           <button
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
+            data-voice-menu-control=""
             aria-label={open ? t.closeMenu : t.openMenu}
             className="border-border bg-card grid h-10 w-10 place-items-center rounded-full border"
           >
@@ -200,6 +202,7 @@ export function MobileTopBar({ user }: { user?: AccountRailUser | null }) {
           <nav
             className="animate-in fade-in slide-in-from-top-2 bg-deep-gradient relative flex flex-col gap-1 p-4 text-white shadow-[var(--shadow-float)] duration-200"
             onClick={(e) => e.stopPropagation()}
+            data-voice-menu-control=""
           >
             <div className="mb-2 flex items-center gap-3 border-b border-white/10 px-2 pb-4">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-white/25 bg-white/10 text-sm font-extrabold">

@@ -380,7 +380,7 @@ export default function Step2BasicsPage() {
 
         {error && <p className="text-danger text-sm font-semibold xl:col-span-2">{error}</p>}
         {!valid && !error && (
-          <p className="text-muted-foreground text-xs xl:col-span-2">
+          <p data-voice-required-hint="" className="text-muted-foreground text-xs xl:col-span-2">
             <span className="text-danger font-semibold">{t.requiredToContinue}</span> {missing.join(', ')}{t.sentenceEnd}
           </p>
         )}
@@ -390,6 +390,7 @@ export default function Step2BasicsPage() {
         <button
           onClick={submit}
           disabled={!valid || loading}
+          aria-busy={loading || undefined}
           className={`rounded-full px-6 py-3 text-sm font-bold transition-all ${
             !valid || loading
               ? 'bg-muted text-muted-foreground'

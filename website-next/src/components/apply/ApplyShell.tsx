@@ -113,6 +113,7 @@ export function ApplyShell({
             {backHref ? (
               <Link
                 href={backHref}
+                data-voice-page-control=""
                 className="border-border inline-flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-2 text-sm font-semibold whitespace-nowrap text-muted-foreground"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -135,6 +136,7 @@ export function ApplyShell({
             </div>
             {/* The step's actions (BottomBar portals here): at the right of the pinned bar on a tablet / desktop,
                 wrapping onto their own full-width row on a phone. */}
+            {/* `data-apply-actions` is also how the voice assistant finds these buttons (lib/voice-dom.ts): keep it. */}
             <div ref={setSlot} className="flex basis-full empty:hidden sm:basis-auto" data-apply-actions="" />
           </div>
         </header>
