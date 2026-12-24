@@ -1,6 +1,6 @@
 'use client';
 // Dashboard: "Marketing cost" (owner, 2026-12-09: no ad-network name in the heading), the ad account's own numbers since the ads started (owner, 2026-12-09). One panel read left to right:
-// what we spent → installs → sign-ups → Apply taps (each with what one cost, and the share that reached the next step), then today.
+// what we spent → installs → sign-ups → Applied (each with what one cost, and the share that reached the next step), then today.
 // The numbers are the same as Cost analysis → Meta ads with "All time" (same API rows); the panel opens that page.
 import Link from 'next/link';
 import useSWR from 'swr';
@@ -52,7 +52,7 @@ export default function MetaAdsStrip() {
           <Box tone="dark" label="Total spent" value={rupeesWhole(spend)} cost={d.allTimeWithGst != null ? `${rupeesWhole(d.allTimeWithGst)} with ${d.gstPercent ?? 18}% GST` : 'Without GST'} />
           <Box label="Installs" value={count(installs)} cost={each(installs)} />
           <Box label="Sign-ups" value={count(signUps)} cost={each(signUps)} rate={share(signUps, installs)} />
-          <Box label="Apply taps" value={count(applyTaps)} cost={each(applyTaps)} rate={share(applyTaps, signUps)} />
+          <Box label="Applied" value={count(applyTaps)} cost={each(applyTaps)} rate={share(applyTaps, signUps)} />
           <Box tone="grey" label="Spent today" value={rupeesWhole(d.today.spend)} cost={`${count(d.today.installs)} installs · ${d.today.installs ? `${rupees(d.today.spend / d.today.installs)} each` : '—'}`} />
         </div>
       )}

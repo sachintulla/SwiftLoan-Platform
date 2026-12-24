@@ -106,8 +106,8 @@ export default function AnalyticsPage() {
   const funnel = t ? [
     { label: 'Joined', v: t.people, cls: '' },
     { label: 'Applied', v: t.applied, cls: '' },
-    { label: 'Loan-ready', v: t.loanReady, cls: 'soft' },
     { label: 'Got an offer', v: t.offer, cls: 'hi' },
+    { label: 'Rejected', v: t.noOffer, cls: 'no' },
   ] : [];
 
   return (
@@ -140,7 +140,6 @@ export default function AnalyticsPage() {
               <span className="an-fval">{n(s.v)}</span>
             </div>
           ))}
-          <p className="an-fnote">Loan-ready = score 650+, income ₹25k+, working</p>
         </div>
       </section>
 

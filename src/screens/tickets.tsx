@@ -11,6 +11,7 @@ import { useStore, useT } from '../state/store';
 import { api, ApiError, isAuthed, SupportTicket, TicketCategory, TICKET_CATEGORIES } from '../api/client';
 import { serverErrorText } from '../utils/serverErrors';
 import { looksLikeEmail } from '../utils/emailVerify';
+import { requestContextRefresh, setScreenHint } from '../voice/actionRegistry';
 
 /**
  * Support tickets: raise a ticket, see your own tickets with their status, read our team's replies and
@@ -33,6 +34,21 @@ const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDateTime = (iso: string) =>
   `${fmtDate(iso)}, ${new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+
+/** Tells the voice agent what this screen shows: the views are child components, whose text it cannot read by itself. */
+function useAgentTickets(facts: Record<string, unknown> | null) {
+  const key = JSON.stringify(facts);
+  useEffect(() => {
+    setScreenHint('tickets', JSON.parse(key));
+    requestContextRefresh();
+    return () => setScreenHint('tickets', null);
+  }, [key]);
+}
+const REPLY_MAX = 400;
+const agentTicket = (tk: SupportTicket) => ({
+  ref: tk.ref, subject: tk.subject, status: tk.status.replace('_', ' '), raised_on: fmtDate(tk.createdAt),
+  latest_reply_from_support: lastTeamReply(tk).slice(0, REPLY_MAX) || null,
+});
 
 type View_ =
   | { kind: 'list'; linkNotFound?: boolean }
@@ -96,6 +112,7 @@ function TicketList({ onNew, onOpen, linkNotFound }: { onNew: () => void; onOpen
     api.listTickets().then(r => setTickets(r.tickets ?? [])).catch(() => setFailed(true));
   }, []);
   useEffect(load, [load]);
+  useAgentTickets(tickets ? { ticket_view: 'list', ticket_count: tickets.length, tickets: tickets.slice(0, 5).map(agentTicket) } : null);
 
   return (
     <View>
@@ -162,6 +179,16 @@ function NewTicket({ onRaised }: { onRaised: (id: string) => void }) {
       setBusy(false);
     }
   };
+
+  useAgentTickets({
+    ticket_view: 'new ticket form',
+    missing_required_fields: [
+      ...(category ? [] : [t.tkTopic]),
+      ...(subject.trim().length >= SUBJECT_MIN ? [] : [t.tkSubject]),
+      ...(body.trim().length >= BODY_MIN ? [] : [t.tkBody]),
+    ],
+    ...(error ? { form_error: error } : {}),
+  });
 
   const bodyLen = body.trim().length;
   return (
@@ -230,6 +257,8 @@ function TicketDetail({ id, justRaised, onMissing }: { id: string; justRaised: b
       setSending(false);
     }
   };
+
+  useAgentTickets(ticket ? { ticket_view: 'one ticket', ...(justRaised ? { just_raised: true } : {}), ticket: agentTicket(ticket) } : null);
 
   if (failed) return <ErrorState message={t.tkLoadOneError} onRetry={load} />;
   if (!ticket) return <Loading label={t.tkLoading} />;

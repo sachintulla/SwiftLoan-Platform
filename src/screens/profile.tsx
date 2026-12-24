@@ -400,7 +400,7 @@ export default function Profile() {
       {/* Member card */}
       <View style={styles.card}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Pressable style={styles.avatar} onPress={pickAvatar}>
+          <Pressable style={styles.avatar} onPress={pickAvatar} accessibilityLabel="Change profile photo">
             {avatarBusy ? (
               <ActivityIndicator color="#fff" />
             ) : state.authUser?.avatarUrl ? (

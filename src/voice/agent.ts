@@ -3,6 +3,7 @@
 // the browser SDK — only the three DOM-bound collaborators (mic capture, PCM
 // playback, confirmation UI) are swapped for RN-native implementations, passed
 // in via the constructor instead of owned internally.
+import { isSilenceMarker } from './silenceMarker';
 import NetInfo from '@react-native-community/netinfo';
 import { Emitter } from './events';
 import { ToolRegistry } from './registry';
@@ -14,6 +15,7 @@ import { normaliseContext, missingRequiredDelta, trimForSend, identityMap } from
 import type { IdentityMap } from './pageContextDelta';
 import { BUTTONS_ONLY_SCREENS, getCurrentScreen, listTargets } from './actionRegistry';
 import { reportOfflineAttempt } from '../state/offlineBridge';
+import { whileInFront } from './foreground';
 import type {
   AgentEventMap,
   AgentStatus,
@@ -63,12 +65,16 @@ const NEW_UTTERANCE_GAP_MS = 300;
 const ONBOARDING_SCREENS = new Set(['splash', 'privacy', 'mobile', 'otp', 'permissions']);
 
 /**
- * Placeholder text for an agent turn with nothing to say, e.g. "(No speech)", "<no speech>{pause}",
- * "[silence]" or "(silent)". Matched only as the whole placeholder (optional wrapper, the word,
- * optional wrapper), so a real sentence that merely begins with "Silence" or "Pause" is not cut.
+ * Every action result repeats the language to answer in. agent_language is sent once and then only when it changes, and a
+ * few actions later the model drifted into Telugu with the microphone off (2026-12-24). The language tools are left alone:
+ * their own result says what was just chosen, and the page context may still hold the old one. Tamil is spoken-only (the app
+ * has no such setting), so the reminder must not pull a caller who asked for it back.
  */
-const NO_SPEECH_MARKER =
-  /^[\s(<[{*_]*(?:no[\s_-]*speech|silence|silent|pause|quiet)[\s)>\]}*_.…-]*$|^[\s(<[{*_]*no[\s_-]*speech\b|\{\s*pause\s*\}/i;
+export function withReplyLanguage(tool: string, result: unknown, language: unknown): unknown {
+  if (typeof language !== 'string' || !language || /language/i.test(tool)) return result;
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
+  return { ...(result as Record<string, unknown>), reply_in: `${language} (Tamil if the customer asked for Tamil on this call)` };
+}
 
 export class ElloAgent {
   conversationId: string | null = null;
@@ -241,8 +247,13 @@ export class ElloAgent {
     }, BUTTONS_ONLY_SCREENS.has(getCurrentScreen()) ? BUTTONS_ONLY_DEBOUNCE_MS : PAGE_CONTEXT_DEBOUNCE_MS);
   }
 
+  /** False while a transport has a socket but no call on it yet; an update asked for meanwhile is sent once there is one. */
+  protected callReady = true;
+  protected updateHeld = false;
+
   private flushPageContext(urgent: boolean): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+    if (!this.callReady) { this.updateHeld = true; return; }
     // A client-tools-update that lands while the agent is mid-utterance gets
     // treated server-side as a barge-in: confirmed live (RECV voice-audio-purge
     // "clearing playback" immediately followed by a truncated, restarted
@@ -327,6 +338,14 @@ export class ElloAgent {
     // revisit this dedup exists to prevent. Drop empty-array values before
     // fingerprinting so that distinction can't register as a real change.
     const screenKey = String(ctx.page ?? '');
+    // The offers loader: every send is a turn she must answer, and there is nothing to answer yet. Her one "let me check"
+    // line comes from her own tool result; the updates that followed it (screen shown, response stored) made her speak
+    // her instruction to be quiet aloud ("stop speech"). The next screen is sent as usual, and so is the no-offers pop-up.
+    if (!urgent && screenKey === 'finding' && !ctx.api_context?.offersFallback) {
+      this.lastSentPage = screenKey; // she knows she left the last screen, so coming back to it is news
+      vlog('page_context skipped — offers are loading; the result will be sent');
+      return;
+    }
     // A buttons-only screen (Home) the agent has already been told about: later changes there are
     // just its offer cards and lender buttons arriving as data loads. They carry nothing the agent
     // needs — it resolves controls live when it acts — but every send is a turn, and a turn right
@@ -721,7 +740,7 @@ export class ElloAgent {
         if (msg.data?.source === 'agent' && !msg.data?.is_interim) this.agentTextSinceAudio = true;
         if (
           msg.data?.source === 'agent' && !msg.data?.is_interim &&
-          String(msg.data?.text ?? '').trim() && !NO_SPEECH_MARKER.test(String(msg.data?.text ?? '')) &&
+          String(msg.data?.text ?? '').trim() && !isSilenceMarker(String(msg.data?.text ?? '')) &&
           !ONBOARDING_SCREENS.has(getCurrentScreen())
         ) {
           this.signedInLineSpoken = true;
@@ -729,9 +748,10 @@ export class ElloAgent {
         // Ello logs a turn the model chose to stay silent as "(No speech)" / "<no speech>{pause}", and
         // the model has been heard SAYING those words aloud. The text arrives just after the audio,
         // so drop whatever of that audio is still queued rather than let it play out.
-        if (msg.data?.source === 'agent' && NO_SPEECH_MARKER.test(String(msg.data?.text ?? ''))) {
+        if (msg.data?.source === 'agent' && isSilenceMarker(String(msg.data?.text ?? ''))) {
           vlog('agent turn was a no-speech marker — cutting its audio');
           this.player.purge();
+          break;
         }
         // Server wraps payloads under "data"; is_interim is inverted from "final".
         this.emitter.emit('transcript', {
@@ -773,7 +793,8 @@ export class ElloAgent {
     // status/error shape matches native_orchestrator.py's
     // _client_tool_result_for_model exactly: 'ok' -> result payload, 'denied' ->
     // special-cased "user declined" messaging, anything else -> reply.error.{code,message}.
-    const respond = (status: 'ok' | 'denied' | 'error', result?: unknown, error?: { code: string; message: string }) => {
+    const respond = (status: 'ok' | 'denied' | 'error', rawResult?: unknown, error?: { code: string; message: string }) => {
+      const result = withReplyLanguage(name, rawResult, this.pageContextFn?.()?.agent_language);
       this.inflight.delete(toolCallId);
       vlog('TOOL RESULT', status, JSON.stringify(result ?? error ?? {}));
       this.socket?.send({ type: 'client-tool-result', tool_call_id: toolCallId, status, result, error });
@@ -816,11 +837,11 @@ export class ElloAgent {
     try {
       // The timeout clock starts when the handler starts, not while it waits its turn.
       const run = () =>
-        this.runWithTimeout(
+        whileInFront(() => this.runWithTimeout(
           Promise.resolve(tool.handler(args, { toolCallId, signal: controller.signal })),
           timeoutMs,
           controller.signal,
-        );
+        ));
       const queued = this.toolQueue.then(run, run);
       this.toolQueue = queued.catch(() => undefined);
       const result = await queued;

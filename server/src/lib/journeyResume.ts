@@ -42,18 +42,26 @@ export function resumeToWire(r: ResumePayload | null) {
 
 const freshSince = () => new Date(Date.now() - timing.daysMs('install.resumeMaxAgeDays'));
 
+/*
+ * Only a VERIFIED WEBSITE visit is a journey to resume. A row with `unverified: true` was made when somebody merely asked
+ * for an OTP, on the website OR IN THE APP (armUnverifiedReminder), to drive the "you never entered your code" SMS. It says
+ * nothing about a website visit: counting it made the app tell every new app user "you already have an account from the
+ * website" right after their first login (found on prod, 2026-12-23: all 291 app-only sign-ups of three days had one).
+ * A visitor who really verified on the website always has an `unverified: false` row (armInstallReminder creates or promotes it).
+ */
+
 /** From the link's reference ID (the install matched deterministically, so the link holder is the recipient). */
 export async function resumeForToken(token: string | null | undefined): Promise<ResumePayload | null> {
   const t = (token ?? '').trim().toUpperCase();
   if (!/^[A-Z0-9]{6,12}$/.test(t)) return null;
   const r = await prisma.journeyReminder.findUnique({ where: { token: t } });
-  return r && r.createdAt >= freshSince() ? toPayload(r) : null;
+  return r && !r.unverified && r.createdAt >= freshSince() ? toPayload(r) : null;
 }
 
 /** For a signed-in user: the latest website visit of theirs that is still fresh. */
 export async function resumeForUser(userId: string): Promise<ResumePayload | null> {
   const r = await prisma.journeyReminder.findFirst({
-    where: { userId, createdAt: { gte: freshSince() } },
+    where: { userId, unverified: false, createdAt: { gte: freshSince() } },
     orderBy: { createdAt: 'desc' },
   });
   return r ? toPayload(r) : null;

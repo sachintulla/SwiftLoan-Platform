@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwiftLoan Admin: date filter (sample)</title>
+<style>
+  :root {
+    --teal: #079FA0; --teal-600: #068687; --teal-bg: #E6F6F6; --ink: #0A3F41; --ink-2: #4A6668;
+    --dim: #7A9092; --border: #DDE7E7; --surface: #fff; --bg: #F4F8F8; --mint: #2FB183;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  .page { max-width: 980px; margin: 0 auto; padding: 40px 24px 420px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .note { color: var(--ink-2); font-size: 13.5px; margin: 0 0 28px; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+  .fake { height: 38px; border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; display: flex; align-items: center; color: var(--dim); font-size: 13.5px; background: #fff; }
+  .fake.grow { flex: 1 1 220px; }
+
+  /* ───────── the component ───────── */
+  .dr { position: relative; display: inline-block; }
+  .dr-btn { height: 38px; display: inline-flex; align-items: center; gap: 9px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px;
+    background: #fff; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .dr-btn:hover { border-color: #C4D6D6; }
+  .dr-btn[aria-expanded="true"] { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(7,159,160,.15); }
+  .dr-btn svg { flex: none; color: var(--teal); }
+  .dr-btn .dr-sub { font-weight: 500; color: var(--dim); }
+  .dr-btn .dr-caret { color: var(--dim); margin-left: 2px; }
+  .dr-clear { border: 0; background: var(--bg); color: var(--ink-2); width: 20px; height: 20px; border-radius: 50%; font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+  .dr-clear:hover { background: var(--teal-bg); color: var(--teal-600); }
+
+  .dr-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; display: none; background: #fff; border: 1px solid var(--border);
+    border-radius: 16px; box-shadow: 0 18px 48px rgba(10,63,65,.16), 0 2px 6px rgba(10,63,65,.06); overflow: hidden; }
+  .dr-pop.open { display: flex; }
+  .dr-pop.right { left: auto; right: 0; }
+
+  .dr-presets { width: 168px; padding: 12px 8px; border-right: 1px solid var(--border); background: #FAFCFC; display: flex; flex-direction: column; gap: 2px; }
+  .dr-presets-title { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); padding: 4px 10px 8px; }
+  .dr-preset { text-align: left; border: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--ink); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .dr-preset:hover { background: var(--teal-bg); }
+  .dr-preset.on { background: var(--teal); color: #fff; font-weight: 600; }
+
+  .dr-main { padding: 14px 16px 12px; }
+  .dr-months { display: flex; gap: 22px; }
+  .dr-month { width: 252px; }
+  .dr-head { display: flex; align-items: center; justify-content: space-between; height: 32px; margin-bottom: 6px; }
+  .dr-pick { flex: 1; display: flex; justify-content: center; gap: 4px; }
+  .dr-sel { display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink);
+    font: inherit; font-size: 14px; font-weight: 700; padding: 5px 8px; cursor: pointer; }
+  .dr-sel svg { color: var(--dim); transition: transform .15s; }
+  .dr-sel:hover { border-color: var(--border); background: var(--bg); }
+  .dr-sel.on { border-color: var(--teal); background: var(--teal-bg); color: var(--teal-600); }
+  .dr-sel.on svg { color: var(--teal-600); transform: rotate(180deg); }
+  .dr-month { position: relative; }
+  .dr-menu { position: absolute; top: 38px; left: 0; right: 0; z-index: 3; background: #fff; border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(10,63,65,.14); padding: 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .dr-menu-title { grid-column: 1 / -1; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); padding: 2px 6px 6px; }
+  .dr-opt { height: 36px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+  .dr-opt:hover { background: var(--teal-bg); color: var(--teal-600); }
+  .dr-opt.on { background: var(--teal); color: #fff; font-weight: 700; }
+  .dr-opt:disabled { color: #C3D0D1; cursor: not-allowed; background: transparent; }
+  .dr-nav:disabled { opacity: .35; cursor: not-allowed; }
+  .dr-nav:disabled:hover { background: #fff; border-color: var(--border); color: var(--ink); }
+  .dr-hint { margin-top: 10px; font-size: 12px; color: var(--dim); text-align: center; }
+  .dr-nav { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+  .dr-nav:hover { background: var(--teal-bg); border-color: var(--teal); color: var(--teal-600); }
+  .dr-nav.hide { visibility: hidden; }
+  .dr-grid { display: grid; grid-template-columns: repeat(7, 36px); row-gap: 2px; }
+  .dr-dow { height: 28px; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--dim); }
+  .dr-day { height: 36px; border: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; position: relative; padding: 0; }
+  .dr-day span { position: relative; z-index: 1; width: 34px; height: 34px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; }
+  .dr-day:hover span { background: var(--teal-bg); }
+  .dr-day.today span { box-shadow: inset 0 0 0 1.5px var(--teal); font-weight: 700; }
+  .dr-day.in { background: var(--teal-bg); }
+  .dr-day.start { background: linear-gradient(to right, transparent 50%, var(--teal-bg) 50%); }
+  .dr-day.end { background: linear-gradient(to left, transparent 50%, var(--teal-bg) 50%); }
+  .dr-day.start.end { background: transparent; }
+  .dr-day.start span, .dr-day.end span { background: var(--teal); color: #fff; font-weight: 700; box-shadow: none; }
+  .dr-day.future { color: #C3D0D1; cursor: not-allowed; }
+  .dr-day.future:hover span { background: transparent; }
+  .dr-day.blank { visibility: hidden; }
+
+
+  @media (max-width: 760px) {
+    .dr-pop { flex-direction: column; left: 0; right: auto; }
+    .dr-presets { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
+    .dr-presets-title { display: none; }
+    .dr-months .dr-month:last-child { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Date filter: sample for approval</h1>
+  <p class="note">One button. Click it: quick choices on the left, two months side by side, each month has its own arrows, month and year lists. Click a start day, then an end day: the filter applies on the second click. This page is only a sample; nothing in the admin uses it yet.</p>
+
+  <div class="bar">
+    <div class="fake grow">Search name or mobile</div>
+    <div class="dr" id="dr"></div>
+    <div class="fake">All statuses ▾</div>
+    <div class="fake">Export CSV</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const SHORT = MONTHS.map((m) => m.slice(0, 3));
+  const DOW = ['Mo','Tu','We','Th','Fr','Sa','Su'];
+  const day = (y, m, d) => new Date(y, m, d);
+  const strip = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const today = strip(new Date());
+  const add = (d, n) => day(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const same = (a, b) => a && b && a.getTime() === b.getTime();
+  const fmt = (d) => `${d.getDate()} ${SHORT[d.getMonth()]} ${d.getFullYear()}`;
+  const fmtShort = (d) => `${d.getDate()} ${SHORT[d.getMonth()]}`;
+
+  const PRESETS = [
+    { key: 'all', label: 'All time', range: () => [null, null] },
+    { key: 'today', label: 'Today', range: () => [today, today] },
+    { key: 'yesterday', label: 'Yesterday', range: () => [add(today, -1), add(today, -1)] },
+    { key: '7', label: 'Last 7 days', range: () => [add(today, -6), today] },
+    { key: '30', label: 'Last 30 days', range: () => [add(today, -29), today] },
+    { key: 'month', label: 'This month', range: () => [day(today.getFullYear(), today.getMonth(), 1), today] },
+    { key: 'lastMonth', label: 'Last month', range: () => [day(today.getFullYear(), today.getMonth() - 1, 1), day(today.getFullYear(), today.getMonth(), 0)] },
+    { key: 'custom', label: 'Custom dates', range: null },
+  ];
+
+  // Applied value (what the page uses) and the draft being picked inside the open panel.
+  let applied = { preset: 'all', from: null, to: null };
+  let draft = { ...applied };
+  let hover = null;
+  // Each calendar keeps its own month, so the left one can sit on January 2025 while the right one shows May 2026.
+  const FIRST_YEAR = 2024;
+  const thisMonth = day(today.getFullYear(), today.getMonth(), 1);
+  const firstMonth = day(FIRST_YEAR, 0, 1);
+  const clamp = (d) => (d > thisMonth ? thisMonth : d < firstMonth ? firstMonth : d);
+  const view = { left: day(today.getFullYear(), today.getMonth() - 1, 1), right: thisMonth };
+  let open = false;
+  let menu = null; // which month / year list is open: { side, kind }
+
+  const root = document.getElementById('dr');
+
+  const labelOf = (v) => {
+    const p = PRESETS.find((x) => x.key === v.preset);
+    if (v.preset !== 'custom') return { main: p.label, sub: v.from ? (same(v.from, v.to) ? fmt(v.from) : `${fmtShort(v.from)} – ${fmt(v.to)}`) : '' };
+    return { main: same(v.from, v.to) ? fmt(v.from) : `${v.from.getFullYear() === v.to.getFullYear() ? fmtShort(v.from) : fmt(v.from)} – ${fmt(v.to)}`, sub: '' };
+  };
+
+  function monthHtml(first, side) {
+    const y = first.getFullYear(), m = first.getMonth();
+    const lead = (day(y, m, 1).getDay() + 6) % 7; // Monday first
+    const count = day(y, m + 1, 0).getDate();
+    const other = draft.to ?? (draft.from && hover ? hover : null);
+    const lo = draft.from && other && other < draft.from ? other : draft.from;
+    const hi = draft.from && other && other < draft.from ? draft.from : other;
+    let cells = DOW.map((d) => `<div class="dr-dow">${d}</div>`).join('');
+    for (let i = 0; i < lead; i += 1) cells += '<button class="dr-day blank" tabindex="-1"><span></span></button>';
+    for (let d = 1; d <= count; d += 1) {
+      const dt = day(y, m, d);
+      const cls = ['dr-day'];
+      if (dt > today) cls.push('future');
+      if (same(dt, today)) cls.push('today');
+      if (lo && same(dt, lo)) cls.push('start');
+      if (hi && same(dt, hi)) cls.push('end');
+      if (lo && !hi && same(dt, lo)) cls.push('end');
+      if (lo && hi && dt > lo && dt < hi) cls.push('in');
+      cells += `<button type="button" class="${cls.join(' ')}" data-d="${dt.getTime()}" ${dt > today ? 'disabled' : ''} aria-label="${fmt(dt)}"><span>${d}</span></button>`;
+    }
+    const cur = day(y, m, 1);
+    const years = []; for (let yy = today.getFullYear(); yy >= FIRST_YEAR; yy -= 1) years.push(yy);
+    const prev = `<button type="button" class="dr-nav" data-nav="-1" data-side="${side}" ${cur <= firstMonth ? 'disabled' : ''} aria-label="Previous month">‹</button>`;
+    const next = `<button type="button" class="dr-nav" data-nav="1" data-side="${side}" ${cur >= thisMonth ? 'disabled' : ''} aria-label="Next month">›</button>`;
+    const caret = '<svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l4 4 4-4"/></svg>';
+    const isOpen = (kind) => menu && menu.side === side && menu.kind === kind;
+    const monthSel = `<button type="button" class="dr-sel ${isOpen('month') ? 'on' : ''}" data-menu="month" data-side="${side}" aria-label="Choose month">${MONTHS[m]}${caret}</button>`;
+    const yearSel = `<button type="button" class="dr-sel ${isOpen('year') ? 'on' : ''}" data-menu="year" data-side="${side}" aria-label="Choose year">${y}${caret}</button>`;
+    let list = '';
+    if (isOpen('month')) list = `<div class="dr-menu"><div class="dr-menu-title">Month</div>${SHORT.map((n, i) => `<button type="button" class="dr-opt ${i === m ? 'on' : ''}" data-pick="${i}" ${day(y, i, 1) > thisMonth ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
+    if (isOpen('year')) list = `<div class="dr-menu"><div class="dr-menu-title">Year</div>${years.map((yy) => `<button type="button" class="dr-opt ${yy === y ? 'on' : ''}" data-pick="${yy}">${yy}</button>`).join('')}</div>`;
+    return `<div class="dr-month"><div class="dr-head">${prev}<div class="dr-pick">${monthSel}${yearSel}</div>${next}</div>${list}<div class="dr-grid">${cells}</div></div>`;
+  }
+
+  function render() {
+    const l = labelOf(applied);
+    const picking = draft.from && !draft.to;
+    root.innerHTML = `
+      <button type="button" class="dr-btn" aria-haspopup="dialog" aria-expanded="${open}" data-toggle>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+        <span>${l.main}</span>${l.sub ? `<span class="dr-sub">${l.sub}</span>` : ''}
+        ${applied.preset !== 'all' ? '<span class="dr-clear" data-clear title="Clear dates" role="button" aria-label="Clear dates">×</span>' : '<span class="dr-caret">▾</span>'}
+      </button>
+      <div class="dr-pop ${open ? 'open' : ''}" role="dialog" aria-label="Choose dates">
+        <div class="dr-presets">
+          <div class="dr-presets-title">Quick choices</div>
+          ${PRESETS.map((p) => `<button type="button" class="dr-preset ${draft.preset === p.key ? 'on' : ''}" data-preset="${p.key}">${p.label}</button>`).join('')}
+        </div>
+        <div class="dr-main">
+          <div class="dr-months">${monthHtml(view.left, 'left')}${monthHtml(view.right, 'right')}</div>
+          <div class="dr-hint">${picking ? 'Now click the end day' : 'Click a start day, then an end day'}</div>
+        </div>
+      </div>`;
+    // Keep the panel on screen: if it would run past the right edge, hang it from the button's right side instead.
+    const pop = root.querySelector('.dr-pop');
+    if (open && pop.getBoundingClientRect().right > window.innerWidth - 8) pop.classList.add('right');
+    if (open && pop.getBoundingClientRect().left < 8) { pop.classList.remove('right'); pop.style.left = `${8 - root.getBoundingClientRect().left}px`; }
+  }
+
+  // On opening: a chosen range shows its start on the left and its end on the right; otherwise last month and this month.
+  function showMonthsFor(v) {
+    if (v.from && v.to && (v.from.getFullYear() !== v.to.getFullYear() || v.from.getMonth() !== v.to.getMonth())) {
+      view.left = day(v.from.getFullYear(), v.from.getMonth(), 1); view.right = day(v.to.getFullYear(), v.to.getMonth(), 1);
+    } else {
+      const anchor = v.to ?? today;
+      view.right = clamp(day(anchor.getFullYear(), anchor.getMonth(), 1));
+      view.left = day(view.right.getFullYear(), view.right.getMonth() - 1, 1);
+    }
+  }
+  // Move ONE calendar. The other stays where it is unless the two would show the same month or cross over.
+  function setMonth(side, d) {
+    view[side] = clamp(d);
+    if (view.left >= view.right) {
+      if (side === 'left') view.right = clamp(day(view.left.getFullYear(), view.left.getMonth() + 1, 1));
+      else view.left = clamp(day(view.right.getFullYear(), view.right.getMonth() - 1, 1));
+      if (view.left >= view.right) view.left = day(view.right.getFullYear(), view.right.getMonth() - 1, 1);
+    }
+  }
+
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-clear],[data-toggle],[data-preset],[data-d],[data-nav],[data-menu],[data-pick]');
+    if (t && t.dataset.menu) {
+      const same2 = menu && menu.side === t.dataset.side && menu.kind === t.dataset.menu;
+      menu = same2 ? null : { side: t.dataset.side, kind: t.dataset.menu };
+      return render();
+    }
+    if (t && t.dataset.pick !== undefined) {
+      if (t.disabled) return;
+      const v = view[menu.side], n = Number(t.dataset.pick);
+      setMonth(menu.side, menu.kind === 'month' ? day(v.getFullYear(), n, 1) : day(n, v.getMonth(), 1));
+      menu = null; return render();
+    }
+    // Any other click inside the panel closes an open month / year list first.
+    if (menu) { menu = null; if (!t || t.dataset.d) return render(); }
+    if (!t) return;
+    if (t.hasAttribute('data-clear')) { applied = { preset: 'all', from: null, to: null }; draft = { ...applied }; open = false; e.stopPropagation(); return render(); }
+    if (t.hasAttribute('data-toggle')) { open = !open; menu = null; draft = { ...applied }; hover = null; showMonthsFor(draft); return render(); }
+    if (t.dataset.preset) {
+      const p = PRESETS.find((x) => x.key === t.dataset.preset);
+      if (!p.range) { draft = { preset: 'custom', from: draft.from, to: draft.to }; return render(); }
+      const [from, to] = p.range();
+      draft = { preset: p.key, from, to };
+      // A quick choice applies at once: one click, done.
+      applied = { ...draft }; open = false; return render();
+    }
+    if (t.dataset.d) {
+      const d = new Date(Number(t.dataset.d));
+      // First click = start. Second click = end: the filter applies at once and the panel closes (the page reloads its list here).
+      if (!draft.from || draft.to) { draft = { preset: 'custom', from: d, to: null }; hover = null; return render(); }
+      const [from, to] = d < draft.from ? [d, draft.from] : [draft.from, d];
+      applied = { preset: 'custom', from, to }; draft = { ...applied }; hover = null; open = false; return render();
+    }
+    if (t.dataset.nav) { const v = view[t.dataset.side]; setMonth(t.dataset.side, day(v.getFullYear(), v.getMonth() + Number(t.dataset.nav), 1)); return render(); }
+  });
+  root.addEventListener('mouseover', (e) => {
+    const t = e.target.closest('[data-d]');
+    if (!t || menu || !draft.from || draft.to) return;
+    const d = new Date(Number(t.dataset.d));
+    if (same(d, hover)) return;
+    hover = d; render();
+  });
+  document.addEventListener('mousedown', (e) => { if (open && !root.contains(e.target)) { open = false; menu = null; draft = { ...applied }; render(); } });
+  document.addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { open = false; menu = null; draft = { ...applied }; render(); } });
+
+  render();
+})();
+</script>
+</body>
+</html>

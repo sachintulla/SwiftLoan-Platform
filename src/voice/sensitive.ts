@@ -11,8 +11,8 @@
 // so this is a genuine trade-off (the code briefly enters the conversation
 // transcript/voice pipeline) accepted for convenience — revisit if that
 // changes. Everything else that IS a real credential (password, card PIN,
-// CVV, PAN, Aadhaar, card number) still refuses.
-const SENSITIVE_LABEL_RE = /pin(?!\s*code)\b|cvv|cvc|password|passcode|pan\b|aadhaar|card.?number/i;
+// CVV, PAN, Aadhaar, card number, bank account number) still refuses.
+const SENSITIVE_LABEL_RE = /pin(?!\s*code)\b|cvv|cvc|password|passcode|pan\b|aadhaar|card.?number|account.?number/i;
 
 /**
  * Labels that merely *mention* a sensitive document while asking for something

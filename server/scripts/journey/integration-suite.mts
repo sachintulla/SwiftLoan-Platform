@@ -1455,6 +1455,10 @@ await t('S156', 'unverified', 'the app (Android/iOS) OTP request arms the same r
     const user = await prisma.user.findUniqueOrThrow({ where: { phone } }); const [r] = await rowsOf(user.id);
     assert.ok(r, 'armed from the app'); assert.equal(r.unverified, true); assert.equal(r.lastStep, 'otp_requested');
     const vf = await post('/api/auth/otp/verify', { phone, code: rq.body.devOtp }); assert.equal(vf.status, 200, 'app verify'); await sleep(400);
+    // That record is NOT a website visit: a brand-new app user must never be told "you already have an account from the website".
+    const appToken = (vf.body.accessToken ?? vf.body.data?.accessToken) as string; assert.ok(appToken, 'app login token');
+    const rs = await get('/api/journey/resume', appToken); assert.equal(rs.status, 200); assert.equal(rs.body.data.resume, null, 'nothing to resume for an app-only sign-up');
+    assert.equal((await resumeBy(r.token)).body.data.resume, null, 'nor through the link of an unentered-code record');
     await tickAll(MINUTES(10));
     const [after] = await rowsOf(user.id); assert.equal(after.status, 'stopped'); assert.equal(after.stopReason, 'app_login'); assert.equal(hits.length, 0, 'nothing sent');
   } finally { await clearTimings(); }

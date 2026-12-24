@@ -1,6 +1,7 @@
 import React from 'react';
 import { isSensitiveField } from './sensitive';
 import type { ActionTarget, TargetKind } from './actionRegistry';
+import { VoiceReachable } from './renderedTargets';
 
 /**
  * Auto-discovers every interactive element on the current screen by walking the
@@ -40,7 +41,7 @@ function displayName(type: any): string {
  * specially, by name, so this has zero runtime cost.
  */
 export function VoiceHidden({ children }: { children: React.ReactNode }): React.ReactElement {
-  return React.createElement(React.Fragment, null, children);
+  return React.createElement(VoiceReachable.Provider, { value: false }, children);
 }
 VoiceHidden.displayName = 'VoiceHidden';
 

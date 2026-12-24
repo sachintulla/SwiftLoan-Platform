@@ -9,6 +9,7 @@ import {
   UPSHOT_SDK_URL,
   UPSHOT_DATA_REGION,
 } from '@/config/upshot';
+import { keepOwnSessionOnClear } from '@/lib/keepOwnSession';
 import { markUpshotReady, upshotEvent, upshotPageView, upshotRouteFunnel } from '@/lib/upshot';
 
 /**
@@ -111,6 +112,7 @@ export default function UpshotWeb() {
       return;
     }
     if (window.__upshotReady) return;
+    keepOwnSessionOnClear(); // its start-up wipes sessionStorage, which holds the visitor's application
 
     // Reuse an already-injected tag if a re-mount races us (React strict mode).
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${UPSHOT_SDK_URL}"]`);

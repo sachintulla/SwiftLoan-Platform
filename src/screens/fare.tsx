@@ -277,6 +277,17 @@ export default function MyOffers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Tell the voice agent which lenders are on screen. Without this she only had "not eligible" and told a customer who was
+  // looking at other lenders' offers that the application was not approved (2026-12-24).
+  useEffect(() => {
+    mergeApiContext({
+      explore_lenders: tab === 'yubi' ? {
+        showing: true,
+        note: 'The first lenders had no matching offer, so the app is now showing the user MORE LENDERS inside this page (you cannot read or press it). The application is not over: never say rejected, declined or not approved. Tell them we are trying other lenders for them, and to look through the offers here and tap Proceed on one they like.',
+      } : undefined,
+    });
+  }, [tab, mergeApiContext]);
+
   // If the tabs disappear (e.g. after a logout/reset clears applicationId while
   // parked on the Yubi tab), fall back to the Instant-offers view.
   useEffect(() => {
@@ -507,7 +518,7 @@ function MyOfferCard({ offer, onSelect }: { offer: Offer; onSelect: (offer: Offe
           </View>
         </View>
 
-        <Pressable onPress={() => onSelect(offer)} style={styles.applyBtn}>
+        <Pressable onPress={() => onSelect(offer)} style={styles.applyBtn} accessibilityLabel={`Apply to ${name}`}>
           <Text style={[font(700), { fontSize: 15, color: '#fff' }]}>{applied ? t.applyAgainLabel : (offer.redirectionUrl ? t.applyLoan : t.selectOffer)}</Text>
           <Icon name="arrow_forward" size={18} color="#fff" />
         </Pressable>

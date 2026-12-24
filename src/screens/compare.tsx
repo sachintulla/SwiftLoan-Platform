@@ -476,7 +476,9 @@ export default function Compare() {
                           return (
                             <View key={m.key} style={[styles.cellWrap, { height: m.height }, stripe && { backgroundColor: C.stripe }]}>
                               {show ? (
-                                <Animated.View style={[styles.cell, win && styles.win, active && { transform: [{ scale: cellScale }] }]}>
+                                // `transform` is always present: taking it away from a natively animated view fails an
+                                // assertion in React Native (Android debug builds closed ~3.5 s after this screen opened).
+                                <Animated.View style={[styles.cell, win && styles.win, { transform: [{ scale: active ? cellScale : 1 }] }]}>
                                   {active ? (
                                     <>
                                       {/* Stays after the pop: marks the number the customer is comparing. */}
@@ -693,9 +695,10 @@ function Dropdown<T extends string | number>({ value, options, onChange, ariaLab
   );
 }
 
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+// `group` keeps the two "Any" choices apart for the voice agent and screen readers.
+function Chip({ label, group, on, onPress }: { label: string; group: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[styles.rankBtn, on && styles.rankOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+    <Pressable onPress={onPress} style={[styles.rankBtn, on && styles.rankOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${group}: ${label}`}>
       <Text style={[font(700), styles.rankText, on && { color: '#fff' }]}>{label}</Text>
     </Pressable>
   );
@@ -723,8 +726,8 @@ function FilterSheet(p: {
             <View>
               <Text style={[font(700), styles.label]}>{t.cmpEmiBudget}</Text>
               <View style={styles.rankWrap}>
-                <Chip on={p.maxEmi == null} onPress={() => p.setMaxEmi(null)} label={t.cmpAny} />
-                {p.emiSteps.slice(0, -1).map(v => <Chip key={v} on={p.maxEmi === v} onPress={() => p.setMaxEmi(v)} label={fill(t.cmpUpTo, { v: rupee(v) })} />)}
+                <Chip group={t.cmpEmiBudget} on={p.maxEmi == null} onPress={() => p.setMaxEmi(null)} label={t.cmpAny} />
+                {p.emiSteps.slice(0, -1).map(v => <Chip key={v} group={t.cmpEmiBudget} on={p.maxEmi === v} onPress={() => p.setMaxEmi(v)} label={fill(t.cmpUpTo, { v: rupee(v) })} />)}
               </View>
             </View>
           ) : null}
@@ -732,8 +735,8 @@ function FilterSheet(p: {
             <View>
               <Text style={[font(700), styles.label]}>{t.cmpLoanAmount}</Text>
               <View style={styles.rankWrap}>
-                <Chip on={p.minAmount == null} onPress={() => p.setMinAmount(null)} label={t.cmpAny} />
-                {p.amountSteps.map(a => <Chip key={a} on={p.minAmount === a} onPress={() => p.setMinAmount(a)} label={`${rupee(a)}+`} />)}
+                <Chip group={t.cmpLoanAmount} on={p.minAmount == null} onPress={() => p.setMinAmount(null)} label={t.cmpAny} />
+                {p.amountSteps.map(a => <Chip key={a} group={t.cmpLoanAmount} on={p.minAmount === a} onPress={() => p.setMinAmount(a)} label={`${rupee(a)}+`} />)}
               </View>
             </View>
           ) : null}
@@ -742,7 +745,7 @@ function FilterSheet(p: {
               <Text style={[font(700), { fontSize: 14, color: colors.text }]}>{t.cmpIncludeOnApproval}</Text>
               <Text style={[font(400), { fontSize: 11.5, color: colors.textSoft }]}>{t.cmpIncludeOnApprovalSub}</Text>
             </View>
-            <Toggle value={p.includeOnApproval} onChange={p.setIncludeOnApproval} />
+            <Toggle voiceId={t.cmpIncludeOnApproval} value={p.includeOnApproval} onChange={p.setIncludeOnApproval} />
           </View>
           {p.activeFilters > 0 ? (
             <Pressable onPress={p.onReset}><Text style={[font(700), styles.link]}>{t.cmpResetFilters}</Text></Pressable>

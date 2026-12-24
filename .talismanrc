@@ -156,11 +156,11 @@ fileignoreconfig:
 - filename: src/components/Controls.tsx
   checksum: c92223d97d1cd6c8ee029355852e8f79cf744a1f5b165d862b2e54101d8f4bd5
 - filename: src/voice/tools.ts
-  checksum: b1f330e76f9b11e1e517bac1f188722f6f6435e4242fc75734baa11a49bc5f28
+  checksum: 240d6868990a0febc6c34aa1eda180220a8413dea754230d818d3123d38324a2
 - filename: src/api/client.ts
   checksum: 443ff368ee745bbbbcaae4793299dbdb15780e4504034cc230f6864737624183
 - filename: src/voice/agent.ts
-  checksum: c86034ec655a8e9336a6261316e08a8afd4983eb87dff50d0154988cb58bba25
+  checksum: 40a5101a8707b6a838f9709065aa24aedb078866aa14aa884e99ac8c9a1ac188
 - filename: src/voice/actionRegistry.ts
   checksum: aab69ffb51956e601774f6d1aefd6b81689abb04db8e028f296a744df44de425
 - filename: admin/.env.local.example
@@ -368,7 +368,7 @@ fileignoreconfig:
 - filename: src/screens/fare.tsx
   checksum: 71ba1d4dbcc1564c61291f05868a4b36f892964c36e08abcfc6904278b5cb13a
 - filename: src/screens/compare.tsx
-  checksum: 187bf2f0d9a85fc96c88f3c3084e6ef6683929ceacc7d64fa257ae1cb12d5464
+  checksum: 4c03d09d0120aae0719ac966c93b66213a7d409de88d93fe710a91e1e2c9eca6
 - filename: server/scripts/erase-user.mjs
   checksum: c59bd37ff0dda65b9313eedd58253458fe73e8125aba41ea5dd553f8d183cd9e
 - filename: server/package-lock.json
@@ -568,7 +568,7 @@ fileignoreconfig:
 - filename: server/scripts/journey/kept-offers-check.mts
   checksum: 4f608e6cc9aa4299c37fa0bee6fb702242e7d12cdb0c38569fee1c648d109a3f
 - filename: src/screens/tickets.tsx
-  checksum: 67e2aa8b051956459178295d0de93bd9f7c14cd96e12648e59772d887bf625dc
+  checksum: 8900faa496dd9a9895d02d1d5c21ebc25759fa0748cb1a262c68de59fdd27a24
 - filename: website-next/src/lib/voiceStepButtons.test.tsx
   checksum: 8a628af258eea34360b4fd5f1b496157db912878a8ba8b529d577b3aec9d30bf
 - filename: website-next/src/lib/voiceConfirm.ts
@@ -576,5 +576,17 @@ fileignoreconfig:
 - filename: website-next/src/app/account/\[id\]/page.tsx
   checksum: aecd4b94ab903a9100f35b6f0aba55f38f7a7361eb273bc47903df7c6cd2d56c
 - filename: website-next/src/components/VoiceWidget.tsx
-  checksum: c166018a29a97f091df9f630e4c841193a3ce0dd79b7cd23d7ded1d351e36def
+  checksum: dd4583a5e4759e8d3a83dfffe15e479bab6943ac346acf39c016f0443ca97c68
+- filename: __tests__/lenderFrame.test.ts
+  checksum: 9745b14387600c786c3225b821bff948ec14684003c62eb1be4e95660bb231c5
+- filename: __tests__/webrtcRefusedCall.test.ts
+  checksum: 91b814a64950ac556b0ed4725b2c5666f58f6182de97257b43bcb29305f895ed
+- filename: website-next/src/components/voiceOffersLoader.test.tsx
+  checksum: 5d62406337648c8b5a0f84627d241281ad523df7bb09e64137f1302654f6bdac
+- filename: src/components/RevasureBankForm.tsx
+  checksum: 06f0aba72f3f48bbab4845475bac56145db6b19b6b0c302f10a0f337f7b8192e
+- filename: admin/mockups/date-range-picker.html
+  checksum: cf1b84d82767be73d5111c372803a92a6ad0f47a00639e3745b3cfe315f90d1b
+- filename: postman/revasure/revasure-create-lead.postman_collection.json
+  checksum: 9dd84565da1f3d280ef1be0165830a112b02409b249345880874baf667cb4c6c
 version: "1.0"

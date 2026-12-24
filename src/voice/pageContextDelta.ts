@@ -72,6 +72,7 @@ export function missingRequiredDelta(
 export const IDENTITY_KEYS = [
   'preferred_language',
   'agent_language',
+  'login_state',
   'user_name',
   'authenticated_phone',
   'heard_intro_pitch',
