@@ -569,4 +569,12 @@ fileignoreconfig:
   checksum: 4f608e6cc9aa4299c37fa0bee6fb702242e7d12cdb0c38569fee1c648d109a3f
 - filename: src/screens/tickets.tsx
   checksum: 67e2aa8b051956459178295d0de93bd9f7c14cd96e12648e59772d887bf625dc
+- filename: website-next/src/lib/voiceStepButtons.test.tsx
+  checksum: 8a628af258eea34360b4fd5f1b496157db912878a8ba8b529d577b3aec9d30bf
+- filename: website-next/src/lib/voiceConfirm.ts
+  checksum: 35e561c1685a98705d10c46e824b5c9698f9976c829c886d0f222a2b11ebdb2d
+- filename: website-next/src/app/account/\[id\]/page.tsx
+  checksum: aecd4b94ab903a9100f35b6f0aba55f38f7a7361eb273bc47903df7c6cd2d56c
+- filename: website-next/src/components/VoiceWidget.tsx
+  checksum: c166018a29a97f091df9f630e4c841193a3ce0dd79b7cd23d7ded1d351e36def
 version: "1.0"

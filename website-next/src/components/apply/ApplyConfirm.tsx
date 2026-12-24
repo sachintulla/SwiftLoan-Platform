@@ -95,6 +95,7 @@ export function ApplyConfirm() {
             type="button"
             autoFocus
             onClick={() => finish(true)}
+            data-voice-gate="apply-offer"
             className="bg-brand-gradient text-primary-foreground inline-flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-bold shadow-[var(--shadow-soft)]"
           >
             {t.applyConfirmProceed}

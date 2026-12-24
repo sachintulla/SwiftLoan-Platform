@@ -324,7 +324,7 @@ export default function Step1PanPage() {
       </div>
 
       {!valid && (
-        <p className="text-muted-foreground mt-3 text-xs">
+        <p data-voice-required-hint="" className="text-muted-foreground mt-3 text-xs">
           <span className="text-danger font-semibold">{t.requiredLabel}</span> {missing.join(t.requiredJoin)}{t.requiredEnd}
         </p>
       )}
@@ -333,6 +333,7 @@ export default function Step1PanPage() {
         <button
           onClick={submit}
           disabled={!valid || loading}
+          aria-busy={loading || undefined}
           data-voice-gate="verify-pan"
           className={`rounded-full px-6 py-3 text-sm font-bold transition-all ${
             !valid || loading
@@ -368,6 +369,7 @@ export default function Step1PanPage() {
         onClose={() => setReplaceMasked(null)}
         onConfirm={proceedWithReplacement}
         confirmLabel={t.replaceConfirm}
+        confirmGate="replace-pan"
         cancelLabel={t.replaceCancel}
         illustration={replaceMasked ? <PanReplaceArt masked={replaceMasked} /> : undefined}
       />

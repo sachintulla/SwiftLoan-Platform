@@ -15,6 +15,8 @@ import { clearCachedAccountUser } from './accountUserCache';
 
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
+/** The last refresh was answered "no session" (401) by the server, as opposed to a network or server failure. */
+let refusedByServer = false;
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -49,6 +51,7 @@ export async function refreshSession(): Promise<string | null> {
         method: 'POST',
         credentials: 'include',
       });
+      refusedByServer = res.status === 401;
       if (!res.ok) {
         setAccessToken(null);
         return null;
@@ -57,6 +60,7 @@ export async function refreshSession(): Promise<string | null> {
       setAccessToken(body?.data?.accessToken ?? null);
       return accessToken;
     } catch {
+      refusedByServer = false;
       setAccessToken(null);
       return null;
     } finally {
@@ -71,6 +75,15 @@ export async function bootstrapSession(): Promise<boolean> {
   if (accessToken) return true;
   const token = await refreshSession();
   return !!token;
+}
+
+/**
+ * Is this visitor signed in? 'out' only when the server said so; a network drop or a server error is
+ * 'unknown', so a bad connection never throws someone out of a half-filled application. Never throws.
+ */
+export async function checkSignedIn(): Promise<'in' | 'out' | 'unknown'> {
+  if (await bootstrapSession()) return 'in';
+  return refusedByServer ? 'out' : 'unknown';
 }
 
 export interface OtpVerifyResult {

@@ -226,8 +226,8 @@ export default function SupportPage() {
   // Voice assistant ("Ruby") lives in a floating widget — open it rather than
   // duplicating a chat UI here.
   const startChat = () => {
-    const btn = document.querySelector<HTMLElement>('[aria-label^="Talk to"]');
-    if (btn) btn.click();
+    // Not found by its label (that is translated) and not clicked (during a call a click hangs up); start() ignores a live call.
+    void (window as unknown as { __swiftloanVoice?: { start: () => Promise<void> } }).__swiftloanVoice?.start();
   };
 
   return (

@@ -176,7 +176,8 @@ export default function ApplicationStatusPage() {
             const StepIcon = STAGE_ICON[s.key] ?? Check;
             const iconColor = s.state === 'pending' ? 'text-muted-foreground' : 'text-white';
             return (
-              <div key={s.key} className="flex gap-3.5">
+              // A step not reached yet is grey on screen; read out ("Your loan has been approved") it would sound done.
+              <div key={s.key} data-voice-skip={s.state === 'pending' ? '' : undefined} className="flex gap-3.5">
                 <div className="flex flex-col items-center">
                   <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${color}`}>
                     <StepIcon className={`h-4.5 w-4.5 ${iconColor}`} />
@@ -217,6 +218,7 @@ export default function ApplicationStatusPage() {
         <button
           onClick={refresh}
           disabled={refreshing}
+          aria-busy={refreshing || undefined}
           className="border-border inline-flex w-full items-center justify-center gap-1.5 rounded-full border py-3 text-sm font-bold"
         >
           {refreshing ? (
