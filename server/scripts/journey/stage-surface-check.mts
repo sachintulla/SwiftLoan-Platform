@@ -12,6 +12,10 @@
   // throwaway database: clear the stage's existing rules so only the ones this check creates can match
   await prisma.stallRule.deleteMany({ where: { triggerEvent: 'otp_verified' } });
 
+  // Rules write nothing while Upshot is off, so switch on a fake one (nothing is sent: this check never runs the queue).
+  const upshot = { enabled: true, settings: { baseUrl: 'http://127.0.0.1:9', appId: 'a', accountId: 'b' }, secrets: { apiKey: 'fake' } };
+  await prisma.integrationConfig.upsert({ where: { provider: 'upshot' }, create: { provider: 'upshot', ...upshot }, update: upshot });
+
   const now = new Date();
   const ago = (m: number) => new Date(now.getTime() - m * 60_000);
   const tag = String(Date.now()).slice(-6);
