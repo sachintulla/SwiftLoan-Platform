@@ -36,6 +36,7 @@ export function AlertDialog({
   onClose,
   onConfirm,
   confirmLabel,
+  confirmGate,
   cancelLabel,
   illustration,
 }: {
@@ -46,6 +47,8 @@ export function AlertDialog({
    *  this, and a secondary button runs onClose. Omitted = the original single-OK alert. */
   onConfirm?: () => void;
   confirmLabel?: string;
+  /** Voice gate (`data-voice-gate`) of the confirm button, when the assistant must ask before pressing it. */
+  confirmGate?: string;
   cancelLabel?: string;
   /** Replaces the tone icon with a custom visual (e.g. the PAN-swap animation). */
   illustration?: ReactNode;
@@ -113,6 +116,7 @@ export function AlertDialog({
           <div className="mt-6 flex flex-col gap-2.5">
             <button
               ref={okRef}
+              data-voice-gate={confirmGate}
               onClick={onConfirm}
               className="bg-brand-gradient text-primary-foreground w-full rounded-full px-6 py-3.5 text-base font-bold shadow-[var(--shadow-soft)] transition-transform duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98]"
             >

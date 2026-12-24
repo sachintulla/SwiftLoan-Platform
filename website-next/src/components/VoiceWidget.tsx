@@ -8,6 +8,8 @@ import { BANNER_LIFT_VAR, LAYERS } from '@/lib/layers';
 import { agentApproach, agentPress, agentSettle, slideTo, typeText } from '@/feedback/agentFx';
 import { installManualSounds } from '@/feedback/manual';
 import { initSounds, playSound } from '@/feedback/sounds';
+import { matchFaq } from '@/lib/faqMatch';
+import { createConfirmHandshake } from '@/lib/voiceConfirm';
 import { faqsCopy } from '@/i18n/faqs';
 import { voiceWidgetCopy, type VoiceWidgetCopy } from '@/i18n/voice-widget';
 import type { Lang } from '@/lib/i18n';
@@ -41,6 +43,8 @@ import {
   labelOf,
   norm,
   pageHeading,
+  pageText,
+  requiredHint,
   scopeRoot,
   selectByText,
   setSliderTo,
@@ -143,15 +147,33 @@ const PAGES: Record<string, PageDef> = {
   applications: { path: '/account', label: 'My applications', aliases: ['applications', 'my applications', 'track', 'track application', 'dashboard', 'account', 'status'], needsSignIn: true },
   profile: { path: '/account/profile', label: 'My profile', aliases: ['profile', 'my profile', 'my details', 'notifications'], needsSignIn: true },
   support: { path: '/account/support', label: 'Support', aliases: ['support', 'help centre', 'tickets', 'raise a ticket', 'grievance', 'contact support'], needsSignIn: true },
+  emi_calculator: { path: '/emi-calculator', label: 'EMI calculator page', aliases: ['emi calculator', 'emi', 'calculator'] },
+  personal_loan: { path: '/personal-loan', label: 'Personal loan guide', aliases: ['personal loan', 'personal loan page', 'personal loan guide'] },
+  personal_loan_eligibility: { path: '/personal-loan-eligibility', label: 'Personal loan eligibility guide', aliases: ['eligibility', 'personal loan eligibility', 'am i eligible'] },
+  personal_loan_documents: { path: '/personal-loan-documents', label: 'Personal loan documents guide', aliases: ['documents', 'personal loan documents', 'documents needed'] },
+  business_loan: { path: '/business-loan', label: 'Business loan guide', aliases: ['business loan', 'business loan page', 'business loan guide'] },
+  business_loan_documents: { path: '/business-loan-documents', label: 'Business loan documents guide', aliases: ['business loan documents'] },
+  terms: { path: '/terms', label: 'Terms of service', aliases: ['terms', 'terms of service', 'terms and conditions'] },
+  contact: { path: '/support', label: 'Contact support (no sign-in needed)', aliases: ['contact', 'contact us', 'customer care', 'email support'] },
   partners: { path: '/account/partners', label: 'Lending partners', aliases: ['partners', 'lending partners', 'my lenders', 'lenders'], needsSignIn: true },
 };
 
 /** Every route, for describing where the visitor currently is. */
 const ROUTES: Array<{ test: RegExp; key: string; label: string; purpose: string }> = [
   { test: /^\/$/, key: 'home', label: 'Home', purpose: 'Marketing page: products, how it works, rate form, EMI calculator.' },
-  { test: /^\/faqs/, key: 'faqs', label: 'FAQs', purpose: 'Seven common questions.' },
+  { test: /^\/faqs/, key: 'faqs', label: 'FAQs', purpose: 'Common questions and answers.' },
   { test: /^\/compliance/, key: 'compliance', label: 'Compliance', purpose: 'RBI Digital Lending disclosures.' },
   { test: /^\/privacy-?policy/, key: 'privacy_policy', label: 'Privacy policy', purpose: 'Full privacy policy, 18 sections.' },
+  { test: /^\/emi-calculator/, key: 'emi_calculator', label: 'EMI calculator', purpose: 'The EMI calculator with a guide to how EMI works. set_calculator and get_calculator work here.' },
+  { test: /^\/personal-loan\/?$/, key: 'personal_loan', label: 'Personal loan guide', purpose: 'Guide to personal loans.' },
+  { test: /^\/personal-loan-eligibility/, key: 'personal_loan_eligibility', label: 'Personal loan eligibility', purpose: 'Guide: who can get a personal loan.' },
+  { test: /^\/personal-loan-documents/, key: 'personal_loan_documents', label: 'Personal loan documents', purpose: 'Guide: documents for a personal loan.' },
+  { test: /^\/business-loan\/?$/, key: 'business_loan', label: 'Business loan guide', purpose: 'Guide to business loans.' },
+  { test: /^\/business-loan-documents/, key: 'business_loan_documents', label: 'Business loan documents', purpose: 'Guide: documents for a business loan.' },
+  { test: /^\/(personal-loan-for-self-employed|debt-consolidation-loan|education-loan|medical-loan|travel-loan|wedding-loan)/, key: 'loan_guide', label: 'Loan guide', purpose: 'A guide to one kind of loan; the heading says which.' },
+  { test: /^\/terms/, key: 'terms', label: 'Terms of service', purpose: 'Terms of service.' },
+  { test: /^\/support/, key: 'contact', label: 'Contact support', purpose: 'How to reach support without signing in.' },
+  { test: /^\/partner\/return/, key: 'partner_return', label: 'Back from the partner lender', purpose: 'Where a partner lender sends the visitor back to.' },
   { test: /^\/brand/, key: 'brand', label: 'Brand', purpose: 'Brand identity showcase.' },
   { test: /^\/logo/, key: 'logo', label: 'Logo', purpose: 'Logo concepts.' },
   { test: /^\/apply\/?$/, key: 'apply', label: 'Sign in', purpose: 'Enter mobile number and agree to terms to get a 6-digit code.' },
@@ -168,11 +190,27 @@ const ROUTES: Array<{ test: RegExp; key: string; label: string; purpose: string 
   { test: /^\/account\/profile/, key: 'profile', label: 'My profile', purpose: 'Name and email, notification switches, links.' },
   { test: /^\/account\/support/, key: 'support', label: 'Support', purpose: 'Search help, raise a ticket or grievance, see past tickets.' },
   { test: /^\/account\/partners/, key: 'partners', label: 'Lending partners', purpose: 'Lenders that made the visitor an offer.' },
-  { test: /^\/account\/faqs/, key: 'account_faqs', label: 'FAQs', purpose: 'The same seven FAQs inside the account area.' },
+  { test: /^\/account\/faqs/, key: 'account_faqs', label: 'FAQs', purpose: 'The same FAQs inside the account area.' },
   { test: /^\/account\/privacy/, key: 'account_privacy', label: 'Privacy policy', purpose: 'Privacy policy inside the account area.' },
+  { test: /^\/account\/terms/, key: 'account_terms', label: 'Terms of service', purpose: 'Terms of service inside the account area.' },
   { test: /^\/account\/[^/]+/, key: 'application_status', label: 'Application status', purpose: "One application's status and 4-step timeline." },
   { test: /^\/account\/?$/, key: 'applications', label: 'My applications', purpose: "The visitor's applications, one row per lender." },
 ];
+
+/**
+ * Pages whose news is plain text (a status timeline, a lender list, why there are no offers) rather than controls, cards
+ * or a table. Their text goes with every page update. The profile and the form steps are left out on purpose: their text
+ * holds the visitor's own details. Other public pages give theirs only when read_screen is called.
+ */
+const TEXT_PAGES = new Set(['application_status', 'partners', 'apply_offers', 'apply_confirm', 'apply_lender', 'apply_success', 'partner_return']);
+const PRIVATE_TEXT_PAGES = /^\/(apply(\/(verify|step-\d))?|account(\/(profile|support))?)\/?$/;
+
+/** The page's text for the agent, or undefined when the cards / table already carry it or it would be private. */
+function screenText(path: string, onDemand: boolean): string | undefined {
+  if (activeDialog() || PRIVATE_TEXT_PAGES.test(path)) return undefined; // a dialog has dialogText
+  if (TEXT_PAGES.has(routeInfo(path).key)) return document.querySelector('article, table') ? undefined : pageText(900);
+  return onDemand ? pageText(1500, true) : undefined;
+}
 
 function routeInfo(path: string) {
   return ROUTES.find((r) => r.test.test(path)) ?? { key: 'unknown', label: path, purpose: '' };
@@ -284,6 +322,7 @@ const GATE_ACTIONS: Record<string, string> = {
   'explore-lenders': "taking them to a partner lender's offers page",
   'confirm-loan': 'confirming the loan with the lender',
   'verify-pan': 'a soft credit check using their PAN',
+  'replace-pan': 'replacing the PAN already on their account, which clears the saved name, date of birth and address',
   'submit-ticket': 'raising a support ticket',
   'send-ticket-message': 'sending a message to the support team on their ticket',
   'skip-step': 'skipping the optional step',
@@ -323,8 +362,10 @@ interface FaqItem {
  * answers, confidently and wrongly.
  */
 function faqItems(): FaqItem[] {
-  const bundle = faqsCopy.en.faqs as ReadonlyArray<{ q: string; a: string }>;
-  return bundle.map((f) => ({ question: f.q, answer: f.a }));
+  return faqBundle('en').map((f) => ({ question: f.q, answer: f.a }));
+}
+function faqBundle(lang: Lang) {
+  return faqsCopy[lang].faqs as ReadonlyArray<{ q: string; a: string }>;
 }
 
 
@@ -557,34 +598,10 @@ export default function VoiceWidget() {
     // finding out whether a session exists costs a refresh request, and plain
     // browsing should not pay it.
     let introduced = false;
-    // ── Confirmation handshake (structural, not just a prompt rule) ─────────────────────────────────────────────
-    // A gated action (apply to a lender, log out, verify PAN, submit a ticket, send the code…) must never run on the
-    // model's say-so alone: `user_confirmed:true` is only a flag the model sets. Live testing showed it pressing
-    // "Apply now" with user_confirmed:true on the visitor's FIRST sentence, creating a lender application.
-    // So the press only goes through when the conversation has the shape of a real confirmation:
-    //   visitor spoke  →  the assistant spoke (the question)  →  the visitor spoke again (the answer)
-    // judged from the microphone (visitor sound frames) and the assistant's speaking turns, and each question can
-    // unlock one action only. The model cannot skip the question; it never has to ask twice when it did ask.
-    let agentTurnsEnded = 0;
-    let soundAtAgentEnd = 0; // visitor sound frames when the assistant last stopped speaking
-    let soundAtPrevAgentEnd = 0; // ...and when it stopped the time before
-    let lastGateTurn = 0; // the assistant turn whose question already unlocked an action
-    let lastGateKey = ''; // which action that was, and when — its own follow-up press (a confirm dialog) needs no new question
-    let lastGateAt = 0;
+    // A gated action needs a real spoken question and answer, not just the model's flag (lib/voiceConfirm.ts).
+    const handshake = createConfirmHandshake(() => agent.stats.micSoundFrames);
+    const confirmHandshake = handshake.allow;
     let prevAgentStatus = 'idle';
-    const confirmHandshake = (key: string, confirmed: boolean | undefined): boolean => {
-      if (confirmed && key === lastGateKey && Date.now() - lastGateAt < 60_000) return true;
-      const frames = agent.stats.micSoundFrames;
-      const spokeBeforeQuestion = soundAtAgentEnd - soundAtPrevAgentEnd >= 3;
-      const answeredAfterQuestion = frames - soundAtAgentEnd >= 3;
-      if (confirmed && agentTurnsEnded > lastGateTurn && spokeBeforeQuestion && answeredAfterQuestion) {
-        lastGateTurn = agentTurnsEnded;
-        lastGateKey = key;
-        lastGateAt = Date.now();
-        return true;
-      }
-      return false;
-    };
     let account: AccountSummary = signedOutSummary();
     // Proof of a completed OTP sign-in, sent back by the agent's customer-lookup tools. Only ever
     // set for a signed-in session — a number the visitor merely says never produces one.
@@ -659,7 +676,8 @@ export default function VoiceWidget() {
         lookup_grant: lookupGrant,
         // Home: what the visitor already typed, so the agent never re-asks.
         alreadyFilled: onHome ? readLeadForm() : null,
-        calculator: onHome ? readCalculator() : null,
+        // Also on /emi-calculator: wherever the calculator is mounted.
+        calculator: calcApi() ? readCalculator() : null,
         // Everywhere except plain home: a live read of the screen — heading,
         // step, every control with its state, and any message the app is showing.
         // Trust this over what was said earlier; the visitor can also act by hand.
@@ -667,7 +685,8 @@ export default function VoiceWidget() {
           !onHome || dialog
             ? {
                 heading: pageHeading(),
-                step: stepMarker(),
+                step: stepMarker(pathRef.current),
+                text: screenText(pathRef.current, false),
                 dialogOpen: !!dialog,
                 dialogText: dialogText(),
                 // The mandatory fields still empty, in page order. Ask for each until this is empty;
@@ -709,7 +728,7 @@ export default function VoiceWidget() {
     agent.registerTool({
       name: 'navigate_to_page',
       description:
-        "Go to a page of the site. Public: home, faqs, compliance, privacy_policy, brand, logo. Application: apply (mobile number + OTP sign-in / start), offers (their matched offers). Signed-in only: applications (My Applications), profile, support, partners. The loan steps themselves (PAN, details, finding, compare, confirm) are reached with the on-screen buttons, not this tool. If sign-in is needed the result says so.",
+        "Go to a page of the site. Public: home, faqs, emi_calculator, personal_loan, personal_loan_eligibility, personal_loan_documents, business_loan, business_loan_documents, compliance, privacy_policy, terms, contact (reach support without signing in), brand, logo. Application: apply (mobile number + OTP sign-in / start), offers (their matched offers). Signed-in only: applications (My Applications), profile, support, partners. The loan steps themselves (PAN, details, finding, compare, confirm) are reached with the on-screen buttons, not this tool. If sign-in is needed the result says so.",
       schema: { type: 'object', properties: { page: { type: 'string', enum: Object.keys(PAGES) } }, required: ['page'] },
       handler: async (a: { page: string }) => {
         const target = PAGES[a.page] ?? fuzzyFind(Object.entries(PAGES).map(([key, p]) => ({ ...p, id: key })), a.page);
@@ -768,13 +787,14 @@ export default function VoiceWidget() {
     agent.registerTool({
       name: 'read_screen',
       description:
-        'Read what is on screen right now: the heading, step, every field/button/option with its current state, and any message the app is showing (e.g. why Continue is disabled). Call it before describing a screen or acting on a control you have not seen, and after anything that changes the page.',
+        'Read what is on screen right now: the heading, step, the page text (status, lenders, a guide), every field/button/option with its current state, and any message the app is showing (e.g. why Continue is disabled). Call it before describing a screen or acting on a control you have not seen, and after anything that changes the page.',
       schema: { type: 'object', properties: {} },
       handler: () => ({
         success: true,
         path: pathRef.current,
         heading: pageHeading(),
-        step: stepMarker(),
+        step: stepMarker(pathRef.current),
+        text: screenText(pathRef.current, true),
         dialogOpen: !!activeDialog(),
         dialogText: dialogText(),
         currentSection: (() => {
@@ -992,7 +1012,7 @@ export default function VoiceWidget() {
       },
       handler: async (a: { amount?: number; rate?: number; tenure?: number }) => {
         const api = calcApi();
-        if (!api) return fail('The EMI calculator is not on screen');
+        if (!api) return fail('The EMI calculator is not on this page', { note: 'It is on the home page and on the EMI calculator page.' });
         scrollToId('emi-calculator');
         const start = api.read();
         const thumb = document.querySelector<HTMLElement>('#emi-calculator [role="slider"]');
@@ -1014,7 +1034,7 @@ export default function VoiceWidget() {
       name: 'get_calculator',
       description: "Read the EMI calculator's CURRENT values/result without changing anything — e.g. 'what's my EMI right now'.",
       schema: { type: 'object', properties: {} },
-      handler: () => (calcApi() ? { success: true, result: readCalculator() } : fail('The EMI calculator is not on this page', { note: 'It is on the home page.' })),
+      handler: () => (calcApi() ? { success: true, result: readCalculator() } : fail('The EMI calculator is not on this page', { note: 'It is on the home page and on the EMI calculator page.' })),
     });
 
     // ── Language ───────────────────────────────────────────────────────
@@ -1044,25 +1064,13 @@ export default function VoiceWidget() {
     agent.registerTool({
       name: 'answer_faq',
       description:
-        "Answer a question about SwiftLoan.ai using the 7 official FAQs (lending model, credit-score impact, approval time, documents, charges, data safety, low credit score). Pass the user's question; the closest match is returned for you to speak, and opened on screen when the FAQ page is showing.",
+        "Answer a question about SwiftLoan.ai using the official FAQs (lending model, credit-score impact, approval time, documents, charges, data safety, deleting an account, low credit score). Pass the user's question, in the language they asked it; the closest match is returned for you to speak, and opened on screen when the FAQ page is showing.",
       schema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
       // FAQ answers are knowledge, not a screen widget: the agent should be
       // able to answer "does it affect my credit score" from anywhere on the site.
       handler: async (a: { question: string }) => {
-        const q = (a.question || '').toLowerCase();
-        let bestIdx = -1;
-        let bestScore = 0;
-        faqItems().forEach((item, i) => {
-          const hay = (item.question + ' ' + item.answer).toLowerCase();
-          let score = 0;
-          q.split(/\W+/).filter(Boolean).forEach((word) => {
-            if (word.length > 2 && hay.includes(word)) score++;
-          });
-          if (score > bestScore) {
-            bestScore = score;
-            bestIdx = i;
-          }
-        });
+        const bundles = (['en', 'hi', 'te'] as const).map(faqBundle);
+        const bestIdx = matchFaq(a.question || '', bundles);
         if (bestIdx === -1) return fail('No matching FAQ found for that question.');
         const picked = faqItems()[bestIdx];
 
@@ -1071,9 +1079,9 @@ export default function VoiceWidget() {
         // so match on its text rather than a positional index.
         const triggers = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="accordion-trigger"], button[aria-expanded]'));
         const trigger = triggers.find((b) => {
-          const text = (b.textContent || '').toLowerCase();
-          const key = picked.question.toLowerCase().slice(0, 24);
-          return key.length > 6 && text.includes(key);
+          const text = norm(b.textContent);
+          // The question as the page shows it, whichever language that is.
+          return bundles.some((faqs) => text.includes(norm(faqs[bestIdx]?.q)));
         });
         if (trigger) {
           if (trigger.getAttribute('aria-expanded') !== 'true') {
@@ -1192,7 +1200,7 @@ export default function VoiceWidget() {
     agent.registerTool({
       name: 'set_slider',
       description:
-        "Move an on-screen slider to a value — the Loan amount on step 2 (₹25,000 to ₹15,00,000 in ₹25,000 steps), or the Monthly EMI budget on the compare page. Values snap to the slider's own step. On the home page use set_loan_amount / set_calculator instead.",
+        "Move an on-screen slider to a value — the Loan amount on step 2 (₹25,000 to ₹15,00,000 in ₹5,000 steps; for an exact amount use fill_field on 'Loan amount'), or the Monthly EMI budget on the compare page. Values snap to the slider's own step. If `value` in the result differs from what was asked, tell the visitor. On the home page use set_loan_amount / set_calculator instead.",
       schema: {
         type: 'object',
         properties: { label: { type: 'string', description: 'which slider, if there is more than one' }, value: { type: 'number' } },
@@ -1212,7 +1220,7 @@ export default function VoiceWidget() {
     agent.registerTool({
       name: 'press_button',
       description:
-        "Press a button or link by its on-screen text — Continue, 'Send OTP', 'Verify PAN & continue', 'See my offers', 'Compare all 3 offers', 'Back to offers', 'Refresh status', a topic tile, an application row (pass its reference, e.g. 'SL-2048'), and so on. Moves the visitor on, so only press when they have asked or clearly agreed. For these you MUST ask out loud first and pass user_confirmed:true once they said yes: Log out, Apply now / Select this offer / Apply with <lender>, Confirm & continue, Verify PAN & continue, Submit ticket / grievance, Skip for now. A disabled button returns the reason the page gives.",
+        "Press a button or link by its on-screen text — Continue, 'Send OTP', 'Verify PAN & continue', 'See my offers', 'Compare all 3 offers', 'Back to offers', 'Refresh status', a topic tile, an application row (pass its reference, e.g. 'SL-2048'), and so on. Moves the visitor on, so only press when they have asked or clearly agreed. For these you MUST ask out loud first and pass user_confirmed:true once they said yes: Log out, Apply now / Select this offer / Apply with <lender>, Proceed (the pop-up after Apply now: the same yes covers it), Confirm & continue, Verify PAN & continue, Submit ticket / grievance, Skip for now. Deleting the account is refused. A disabled button returns the reason the page gives.",
       schema: {
         type: 'object',
         properties: {
@@ -1230,6 +1238,8 @@ export default function VoiceWidget() {
         }
         const node = m.el;
         const label = labelOf(node);
+        // Deleting the account is never done by voice: neither opening the form nor the final button.
+        if (node.dataset.voiceSensitive) return fail('sensitive_field', { refused: true, message: SENSITIVE_MESSAGE });
         const gate = needsConfirmation(node, label, pathRef.current);
         if (gate && !confirmHandshake(gate, a.user_confirmed)) {
           return fail('needs_confirmation', {
@@ -1252,6 +1262,9 @@ export default function VoiceWidget() {
           });
         }
         const before = pathRef.current;
+        const sigBefore = screenSignature();
+        const linkMoves =
+          node instanceof HTMLAnchorElement && node.target !== '_blank' && node.origin === location.origin && node.pathname !== location.pathname;
         // Light it up, dip and click — then the press goes through. Menu links get the navigation cue.
         await agentApproach(node);
         await agentPress(node, node.matches('header a, nav a, aside a') ? 'nav' : 'tap');
@@ -1261,6 +1274,12 @@ export default function VoiceWidget() {
         // Pressing usually starts a request ("Please wait…", "Verifying…") and often a
         // route change; report the settled result, not the instant after the click.
         await waitUntilLoaded();
+        // A slow route change looks like "nothing happened". Give one that is due (a link to another page, a verified PAN
+        // moving on, a press that has changed nothing yet) a moment longer before reporting where the visitor is.
+        const moveDue = () => !activeDialog() && (linkMoves || gateOf(node) === 'verify-pan' || screenSignature() === sigBefore);
+        const moveBy = Date.now() + (linkMoves ? 4000 : 2000);
+        while (pathRef.current === before && moveDue() && Date.now() < moveBy) await settle(100);
+        if (pathRef.current !== before) await waitUntilLoaded();
         const messages = collectMessages();
         pushContext();
         return {
@@ -1452,11 +1471,8 @@ export default function VoiceWidget() {
     const endBtn = btn.querySelector('.sl-fab-end') as HTMLButtonElement;
 
     agent.on('statusChange', (s: string) => {
-      if (prevAgentStatus === 'speaking' && s !== 'speaking') {
-        agentTurnsEnded++;
-        soundAtPrevAgentEnd = soundAtAgentEnd;
-        soundAtAgentEnd = agent.stats.micSoundFrames;
-      }
+      if (s === 'connecting') handshake.reset();
+      if (prevAgentStatus === 'speaking' && s !== 'speaking') handshake.agentTurnEnded();
       prevAgentStatus = s;
       const active = s !== 'idle' && s !== 'ended';
       btn.dataset.active = active ? '1' : '0';
@@ -1551,7 +1567,7 @@ export default function VoiceWidget() {
       return JSON.stringify({
         p: pathRef.current,
         h: pageHeading(),
-        s: stepMarker(),
+        s: stepMarker(pathRef.current),
         d: !!dlg,
         c: collectControls(scopeRoot()).map((c) =>
           // A ticking countdown ("Resend in 27s", "27 సెకన్లలో మళ్లీ పంపండి") rewrites its label every second or two; as-is every tick
@@ -1560,7 +1576,7 @@ export default function VoiceWidget() {
           // change in options, cards, messages or enabled state still does).
           [c.kind, c.group ?? '', c.label.replace(/\p{Nd}+/gu, '#'), c.enabled ? 1 : 0].join('|'),
         ),
-        m: collectMessages().filter((x) => !/^required to continue/i.test(x)),
+        m: collectMessages().filter((x) => x !== requiredHint()),
         k: collectCards().map((x) => x.title),
       });
     };

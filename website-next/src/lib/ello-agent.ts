@@ -835,6 +835,7 @@ export class ElloAgent {
     this.micProcessor = ctx.createScriptProcessor(4096, 1, 1);
     let frames = 0;
     let soundFrames = 0;
+    let anySignal = false; // one non-zero sample is enough to know the microphone is alive
     let firstFrameLogged = false;
     this.micProcessor.onaudioprocess = (ev) => {
       if (!firstFrameLogged) {
@@ -847,6 +848,7 @@ export class ElloAgent {
       for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
       const rms = Math.sqrt(sum / input.length);
       if (rms > 0.01) soundFrames++;
+      if (sum > 0) anySignal = true;
       const resampled = rate === 16000 ? input : downsampleTo16k(input, rate);
       const pcm16 = floatTo16BitPCM(resampled);
       this.ws.send(
@@ -869,12 +871,19 @@ export class ElloAgent {
         this.dbg('error', 'mic not firing', '0 audio frames captured');
         this.emit('error', { message: "Mic capture isn't firing (0 audio frames). Check mic permission/hardware." });
       } else if (soundFrames === 0) {
+        // Not an error: the visitor is listening to the greeting. See the dead-microphone check below.
         this.dbg('warn', 'mic silent', `${frames} frames but all near-silence`);
-        this.emit('error', { message: 'Mic is connected but only silence is captured — check the OS input device/level.' });
       } else {
         this.dbg('info', 'mic live', `${frames} frames, ${soundFrames} with sound`);
       }
     }, 3500);
+    // A live microphone always picks up something, even in a quiet room. Nothing at all for this long means it is
+    // switched off or the wrong input is selected.
+    const processor = this.micProcessor;
+    setTimeout(() => {
+      if (this.micProcessor !== processor || anySignal || frames === 0 || this.isMuted()) return;
+      this.emit('error', { message: 'Mic is connected but only silence is captured — check the OS input device/level.' });
+    }, 12_000);
     const mute = ctx.createGain();
     mute.gain.value = 0;
     this.micSource.connect(this.micProcessor);

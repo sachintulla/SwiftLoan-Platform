@@ -12,6 +12,11 @@ import type { AccountRailUser } from '@/components/apply/AccountRail';
 const KEY = 'sl_account_user';
 let memory: AccountRailUser | null = null;
 
+/** The copy held in memory only: null on a hard reload, so a first render that uses it matches the server's HTML. */
+export function peekAccountUser(): AccountRailUser | null {
+  return memory;
+}
+
 export function readCachedAccountUser(): AccountRailUser | null {
   if (memory) return memory;
   try {

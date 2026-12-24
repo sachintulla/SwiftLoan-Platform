@@ -62,7 +62,11 @@ const PAN_PLACEHOLDER_RE = /^[A-Z]{5}\d{4}[A-Z]$/;
 
 export function norm(s: string | null | undefined): string {
   return (s ?? '')
+    // The nukta may be typed as part of the letter or after it (ज़): one form for both.
+    .normalize('NFC')
     .toLowerCase()
+    // Invisible joiners inside Telugu / Hindi words ("టికెట్‌ను"): the assistant leaves them out when it repeats a label.
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
     .replace(/[*:]/g, ' ')
     // \p{M} keeps Devanagari and Telugu vowel signs: without it "हिन्दी" falls apart into fragments.
     .replace(/[^\p{L}\p{M}\p{N}₹%&+ ]/gu, ' ')
@@ -148,6 +152,9 @@ export function labelOf(el: Element): string {
   }
 
   if (el.getAttribute('role') === 'switch' || el.getAttribute('role') === 'slider') {
+    // A slider's name can sit on its wrapper instead of on the thumb.
+    const named = el.closest('[data-orientation][aria-label]')?.getAttribute('aria-label');
+    if (named) return clean(named);
     // No aria-label: the caption is the first line of the nearest ancestor that
     // has any text of its own (e.g. a settings row "Loan updates / Status changes…").
     for (let n: Element | null = el.parentElement, i = 0; n && i < 3; n = n.parentElement, i++) {
@@ -268,6 +275,9 @@ export function describeControl(el: Element): ScreenControl | null {
     if (el.type === 'checkbox') {
       return { kind: 'checkbox', label, value: el.checked, enabled: !el.disabled, required: isRequired(el) || undefined };
     }
+    if (el.type === 'radio') {
+      return { kind: 'chip', label, group: groupOf(el), selected: el.checked, enabled: !el.disabled, sensitive: isSensitive(el) || undefined };
+    }
     if (isOtpInput(el)) {
       // Six boxes are one control to the agent: "Verification code", filled when all are.
       const boxes = Array.from(document.querySelectorAll<HTMLInputElement>('input')).filter((i) => isOtpInput(i) && isVisible(i));
@@ -356,19 +366,44 @@ const CONTROL_SELECTOR = [
 export function scopeRoot(): ParentNode {
   const dlg = activeDialog();
   if (dlg) return dlg;
-  return document.querySelector('main') ?? document.body;
+  return document.querySelector(PAGE_ROOT) ?? document.body;
 }
+
+/** The page's own content: <main>, or the content column of the account pages (AccountShell), which has none. */
+const PAGE_ROOT = 'main, [data-voice-main]';
+
+/**
+ * Controls that belong to the page but are drawn outside <main>: the apply steps' actions (ApplyShell's BottomBar
+ * portals Verify PAN / Continue / See my offers / Skip into `data-apply-actions`), the shells' back links
+ * (`data-voice-page-control`), and the account menu: Log out, the phone's menu button and the menu it opens
+ * (`data-voice-menu-control`). Without them the assistant can neither see nor press them.
+ */
+const STEP_CONTROLS = '[data-apply-actions], [data-voice-page-control]';
+const MENU_CONTROLS = '[data-voice-menu-control]';
+const HEADER_PAGE_CONTROLS = `${STEP_CONTROLS}, ${MENU_CONTROLS}`;
 
 /** Chrome we never offer as a "control": site header/footer and the account rail. */
 function isChrome(el: Element): boolean {
-  return !!el.closest('header, footer, nav');
+  return !!el.closest('header, footer, nav') && !el.closest(HEADER_PAGE_CONTROLS);
+}
+
+/** Everything matching in `root`; when `root` is the page's content, also the page's own controls outside it. */
+function queryScope(root: ParentNode, selector: string): Element[] {
+  const found = Array.from(root.querySelectorAll(selector));
+  // An open dialog, or any other narrower root, is searched on its own; document.body already includes the header.
+  if (!(root instanceof Element) || !root.matches(PAGE_ROOT)) return found;
+  const outside = Array.from(document.querySelectorAll(selector)).filter((el) => !root.contains(el));
+  // Both first, so that a long page's control limit can never cut them off: the step's own buttons, then the menu's.
+  const step = outside.filter((el) => el.closest(STEP_CONTROLS));
+  const menu = outside.filter((el) => !el.closest(STEP_CONTROLS) && el.closest(MENU_CONTROLS));
+  return [...step, ...menu, ...found];
 }
 
 export function collectControls(root: ParentNode = scopeRoot(), limit = 90): ScreenControl[] {
   const inDialog = root !== document.body && root instanceof Element && root === activeDialog();
   const out: ScreenControl[] = [];
   const seen = new Map<string, number>();
-  for (const el of Array.from(root.querySelectorAll(CONTROL_SELECTOR))) {
+  for (const el of queryScope(root, CONTROL_SELECTOR)) {
     if (!isVisible(el)) continue;
     if (!inDialog && isChrome(el)) continue;
     // A Radix slider renders a hidden <input> next to its thumb; the thumb is the control.
@@ -408,6 +443,15 @@ export function collectMissingRequired(root: ParentNode = scopeRoot()): { missin
   return { missingRequired, missingForVisitor };
 }
 
+/** The "Required to continue: …" hint under a disabled primary button, in any page language (`data-voice-required-hint`). */
+export function requiredHint(root: ParentNode = scopeRoot()): string | null {
+  for (const p of Array.from(root.querySelectorAll<HTMLElement>('p'))) {
+    if (!('voiceRequiredHint' in p.dataset) && !/^\s*required to continue/i.test(p.textContent ?? '')) continue;
+    if (isVisible(p)) return clean(p.textContent, 220) || null;
+  }
+  return null;
+}
+
 /** Visible error / helper text the app is showing (why Continue is disabled, a failed OTP…). */
 export function collectMessages(root: ParentNode = scopeRoot()): string[] {
   const msgs: string[] = [];
@@ -420,14 +464,8 @@ export function collectMessages(root: ParentNode = scopeRoot()): string[] {
     if (t && !msgs.includes(t)) msgs.push(t);
     if (msgs.length >= 4) break;
   }
-  // The "Required to continue: …" hint under a disabled primary button.
-  for (const p of Array.from(root.querySelectorAll('p'))) {
-    const t = clean(p.textContent, 220);
-    if (/^required to continue/i.test(t) && isVisible(p) && !msgs.includes(t)) {
-      msgs.push(t);
-      break;
-    }
-  }
+  const hint = requiredHint(root);
+  if (hint && !msgs.includes(hint)) msgs.push(hint);
   // "Required to continue:" arrives as its own fragment as well as inside the full
   // sentence; keep only the full one.
   return msgs.filter((m) => !msgs.some((o) => o !== m && o.startsWith(m)));
@@ -465,13 +503,50 @@ export function pageHeading(): string {
   // The apply shell's marketing side rail has its own h1 ("Smarter borrowing
   // starts here"); the page's heading is the first one outside rails and chrome.
   const h = heads.find((x) => !x.closest('aside, header, nav, footer')) ?? heads[0];
-  return clean(h?.textContent, 120);
+  // Some account pages show their title as a pill instead of a heading (AccountShell).
+  return clean((h ?? document.querySelector('[data-voice-heading]'))?.textContent, 120);
 }
 
 /** "Step 2 of 3" style marker, if the shell shows one. */
-export function stepMarker(): string | null {
-  const m = document.body.innerText.match(/Step \d of \d/i);
+export function stepMarker(path = ''): string | null {
+  // From the address first: the marker is translated on Hindi / Telugu pages and hidden on phones.
+  const step = path.match(/^\/apply\/step-([123])\b/);
+  if (step) return `Step ${step[1]} of 3`;
+  const m = (document.body.innerText ?? '').match(/Step \d of \d/i);
   return m ? m[0] : null;
+}
+
+/**
+ * The plain text of the page (a status timeline, a list of lenders, a guide), which is neither a control, a card nor a
+ * table. `inView` keeps only the blocks on screen, for long pages. Text inside a control is left out: it is already
+ * listed there.
+ */
+export function pageText(max = 900, inView = false, root: ParentNode = scopeRoot()): string | undefined {
+  const parts: string[] = [];
+  let length = 0;
+  const scope = root instanceof Element ? root : document.body;
+  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+  let block: Element | null = null;
+  for (let n = walker.nextNode(); n && length < max; n = walker.nextNode()) {
+    const text = (n.textContent ?? '').replace(/\s+/g, ' ');
+    const el = n.parentElement;
+    if (!text.trim() || !el) continue;
+    if (el.closest(`${CONTROL_SELECTOR}, script, style, noscript, .msi, [aria-hidden="true"], [data-voice-skip]`)) continue;
+    if (isChrome(el) || !isVisible(el)) continue;
+    if (inView) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) continue;
+    }
+    // Inline pieces of one sentence stay together; each block of its own is separated.
+    const own = el.closest('p, li, h1, h2, h3, h4, td, th, dt, dd, div, section') ?? el;
+    if (own === block && parts.length) parts[parts.length - 1] += text;
+    else parts.push(text);
+    block = own;
+    length += text.length;
+  }
+  const out = parts.map((p) => p.trim()).filter(Boolean).join(' · ');
+  if (!out) return undefined;
+  return out.length > max ? `${out.slice(0, max - 1)}…` : out;
 }
 
 // ── Finding controls ──────────────────────────────────────────────────────
@@ -518,7 +593,7 @@ function pick<T extends Element>(items: { el: T; label: string; shown?: string }
 }
 
 function visibleIn<T extends Element>(selector: string, root: ParentNode = scopeRoot()): T[] {
-  return Array.from(root.querySelectorAll(selector)).filter(isVisible) as T[];
+  return queryScope(root, selector).filter(isVisible) as T[];
 }
 
 export function findTextField(label: string): Match<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement> {
