@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Pressable } from 'react-native';
 import { Slider } from './Controls';
 import { colors, font, inr } from '../theme/tokens';
 import { useStore, useT } from '../state/store';
 import { useVoiceTarget } from '../voice/useVoiceTarget';
+import { setScreenHint } from '../voice/actionRegistry';
 
 // Ported from fareCalc(): amortised EMI with ±spread, shown as an indicative range.
 function fareCalc(P: number, n: number, ratePct: number) {
@@ -14,6 +15,7 @@ function fareCalc(P: number, n: number, ratePct: number) {
   const interest = payable - P;
   const rng = (v: number, lo: number, hi: number) => `₹${inr(v * lo)} – ₹${inr(v * hi)}`;
   return {
+    exact: { emi: Math.round(emi), interest: Math.round(interest), payable: Math.round(payable) },
     emi: rng(emi, 0.92, 1.08),
     interest: rng(interest, 0.85, 1.15),
     payable: rng(payable, 0.95, 1.05),
@@ -25,6 +27,23 @@ export function EmiCalculator({ onApply }: { onApply: () => void }) {
   const { state, set } = useStore();
   const { fareAmount, fareTenure, fareRate } = state;
   const calc = fareCalc(fareAmount, fareTenure, fareRate);
+
+  // The voice agent cannot read the result panel, so she worked the EMI out herself and got it wrong (2026-12-24).
+  const { exact, emi: emiRange } = calc;
+  useEffect(() => {
+    setScreenHint('calculator', {
+      calculator_result: {
+        for: `₹${inr(fareAmount)}, ${fareTenure} months, ${fareRate}% a year`,
+        monthly_emi: exact.emi,
+        total_interest: exact.interest,
+        total_payable: exact.payable,
+        range_shown_on_screen: emiRange,
+        note: 'An estimate. Say monthly_emi as it is here; never work out an EMI yourself.',
+      },
+    });
+    return () => setScreenHint('calculator', null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fareAmount, fareTenure, fareRate]);
 
   // Raw <Pressable> inside a child component, so the screen-level element walk
   // cannot see it — register it directly.

@@ -4,6 +4,7 @@ import Icon from './Icon';
 import { colors, font } from '../theme/tokens';
 import { useT } from '../state/store';
 import { useVoiceTarget } from '../voice/useVoiceTarget';
+import { setApplyPopupOpen } from '../voice/ui/confirmationBridge';
 
 /**
  * "You are about to apply with <lender>" pop-up, shown after Apply Now and BEFORE anything is sent to the
@@ -64,6 +65,7 @@ export default function ApplyConfirm() {
 
   // Content inside a Modal is invisible to the agent's screen walker, so register both buttons while it is up.
   const open = !!req;
+  useEffect(() => { setApplyPopupOpen(open); return () => setApplyPopupOpen(false); }, [open]);
   useVoiceTarget(open ? t.applyConfirmProceed : undefined, { kind: 'button', onTap: proceed }, [open, proceed]);
   useVoiceTarget(open ? t.cancel : undefined, { kind: 'button', onTap: cancel }, [open, cancel]);
 

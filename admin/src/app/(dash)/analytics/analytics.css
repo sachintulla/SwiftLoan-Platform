@@ -31,6 +31,7 @@
 .an-ftrack span { display: block; height: 100%; border-radius: 7px; background: rgba(255,255,255,.55); transition: width .6s ease; }
 .an-fstep.soft .an-ftrack span { background: #8fdcdb; }
 .an-fstep.hi .an-ftrack span { background: #4be0a0; }
+.an-fstep.no .an-ftrack span { background: #f08a8a; }
 .an-fstep.hi .an-flabel, .an-fstep.hi .an-fval { font-weight: 700; opacity: 1; }
 .an-fval { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
 .an-fnote { margin: 2px 0 0; font-size: 11.5px; opacity: .6; }

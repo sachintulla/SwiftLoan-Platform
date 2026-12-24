@@ -20,7 +20,7 @@ import {
   loadInstallClaimed, saveInstallClaimed,
 } from './session';
 import { readInstallSignals } from '../utils/installSignals';
-import { parseResume, resumePatchFromClaim, agentResumeContext, type Resume, type ResumeStage } from '../utils/resume';
+import { isMaskedPan, parseResume, resumePatchFromClaim, agentResumeContext, type Resume, type ResumeStage } from '../utils/resume';
 import { BUILD } from '../config/build';
 import { PRIVACY_POLICY_VERSION } from '../content/privacyPolicy';
 import { initMeta } from '../analytics/meta';
@@ -549,6 +549,7 @@ let lastSentAgentLanguage = '';
 // wiped by it, so the new screen opened with no word of how the last step ended.
 const CARRY_KEYS = [
   'handoffResult', 'offerApplyResult', 'lenderWebFlow', 'lastToast', 'panValidationResult', 'prequalifyResult',
+  'offersFallback',
 ] as const;
 
 function nextApiContext(prev: Record<string, unknown>): Record<string, unknown> {
@@ -666,7 +667,10 @@ function reducer(state: AppState, action: Action): AppState {
       // comment above) — reset on every real screen change so a call started
       // later never carries forward data fetched for a screen the user has
       // since left. Each new screen repopulates it from its own API calls.
-      return { ...state, screen, history, apiContext: nextApiContext(state.apiContext) };
+      // A new start of the application, not Back from step 2: drop the masked PAN an unfinished run left behind. The PAN
+      // step reads it as "came back to change the PAN", so it asked for a PAN we already hold instead of skipping itself.
+      const freshStart = screen === 'basicpan' && state.screen !== 'basic' && state.screen !== 'moredetails' && isMaskedPan(state.panNumber);
+      return { ...state, ...(freshStart ? { panNumber: '', panPrefill: null } : {}), screen, history, apiContext: nextApiContext(state.apiContext) };
     }
     case 'back': {
       // `permissions` is the first screen after a successful OTP. Its back target
@@ -958,6 +962,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // every update. Reads stateRef so the closure never goes stale.
   useEffect(() => {
     ensureToolsRegistered({
+      panOnRecord: () => !!basicDetailsForAgent(stateRef.current.userContext)?.pan_on_record,
       recentToast: () => {
         const t = stateRef.current.apiContext.lastToast as { message: string; at: number } | undefined;
         return t && Date.now() - t.at < 6000 ? t.message : null;
@@ -1102,6 +1107,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Authoritative user name — the agent must address the user by THIS name
       // (or neutrally if empty), never a name from userContext/priorInquiries.
       user_name: userName,
+      // Said outright: on calls started from a form she sometimes opened with the login talk and asked a signed-in customer
+      // for their mobile number (2026-12-24).
+      login_state: s.authUser?.phone ? 'Signed in. Never ask for the mobile number or an OTP.' : undefined,
       // Website drop-off recovery: which moment of the "continue where you left off" journey this is.
       journey_resume: s.resumeStage ? agentResumeContext(s.resume, s.resumeStage) : undefined,
       // The one way Ello can learn a phone number for a call that started
@@ -1124,7 +1132,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Only meaningful while on the offers surfaces; they were never cleared, so
       // the agent kept being told about "no offers" long after the user moved on.
       offers_summary: (s.screen === 'offers' || s.screen === 'fare') && s.offersSummary ? s.offersSummary : undefined,
-      offers_error: (s.screen === 'offers' || s.screen === 'fare') && s.offersError ? offersErrorText(s.offersError, strings(s.lang ?? 'en')) : undefined,
+      offers_error: (s.screen === 'offers' || s.screen === 'fare') && s.offersError && !s.apiContext.explore_lenders ? offersErrorText(s.offersError, strings(s.lang ?? 'en')) : undefined,
+      // "Not eligible" alone was a dead end: she could not answer "what should I do now?".
+      offers_next_step:
+        s.screen === 'fare' && s.offersError && !s.apiContext.explore_lenders && s.altOffersEnabled && s.applicationId
+          ? 'There are more lenders to try: offer to open "Explore lenders" on this screen for them.'
+          : undefined,
       // Not on Home: that screen sends the buttons only (see BUTTONS_ONLY_SCREENS).
       priorInquiries: s.screen === 'home' ? undefined : stateRef.current.priorInquiries,
       // Where this account stands (applications under review, offers ready, loan) — see summarizeUserContext.

@@ -3,6 +3,8 @@ import { StyleSheet } from 'react-native';
 import { beginPress, playManualSound, wasPressHandled } from './sounds';
 import { AgentRing, useAgentFx } from './useAgentFx';
 import { firstLabel } from '../voice/screenGraph';
+import { useRenderedTarget } from '../voice/renderedTargets';
+import { useOptionalStore } from '../state/store';
 
 /**
  * Lets the voice agent scroll to — and light up — any <Pressable> in the app.
@@ -58,6 +60,9 @@ export function installPressableFx(): void {
     const managed = ref != null; // a shared primitive: it handles its own effects
     const label = !managed && onPress ? labelOf(props) : undefined;
     const fx = useAgentFx(label);
+    // A pop-up's backdrop is marked accessible={false}: it is not a button, and its "label" would be the pop-up's title.
+    const screen = useOptionalStore()?.state.screen ?? '';
+    useRenderedTarget(screen, props.accessible === false ? undefined : label, onPress, rest.disabled === true);
 
     if (!label) {
       return React.createElement(Original, { ...rest, style, ref, onPress }, children);

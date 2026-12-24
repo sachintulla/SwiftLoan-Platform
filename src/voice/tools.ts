@@ -10,14 +10,16 @@
 // auto-discovered from the rendered tree (screenGraph.ts) with controls that
 // register themselves via useVoiceTarget. So new screens and controls become
 // voice-addressable without adding tools.
-import { buildPageContext, describeTarget, findTarget, getCurrentScreen, getScreenHint, hasPublishedGraph, listTargets, waitForNextPublish } from './actionRegistry';
+import { buildPageContext, describeTarget, findTarget, getCurrentScreen, getScreenHint, groupsWithOption, hasPublishedGraph, listTargets, looselyNames, waitForNextPublish } from './actionRegistry';
 import type { TargetKind } from './actionRegistry';
 import type { AgentLike, JSONSchema } from './types';
-import { requestConfirmation } from './ui/confirmationBridge';
+import { isApplyPopupOpen, pendingConfirmation, requestConfirmation } from './ui/confirmationBridge';
 import { focusOnScreen } from './agentFocus';
 import { agentApproach, agentPress, agentSettle, emitFx, fxIsInstant, slideTo, typeText } from '../feedback/agentFx';
 import { playSound } from '../feedback/sounds';
 import { tabLabelForScreen } from '../components/navTabs';
+import { strings } from '../i18n/strings';
+import { emi } from '../utils/compareOffers';
 
 /**
  * App actions the voice tools invoke directly (bound to the store), rather than
@@ -33,6 +35,8 @@ export interface VoiceActions {
   navigateToScreen: (screen: string) => { requested: string; landed: string } | false;
   /** The message the app just showed the user in a toast (last few seconds), if any. */
   recentToast?: () => string | null;
+  /** The signed-in customer's PAN is already held, so the PAN step skips itself a few seconds after opening. */
+  panOnRecord?: () => boolean;
   /** End the session and return to the welcome flow, from any screen. */
   logout: () => void | Promise<void>;
   /** Look up a loan/application by its reference number and open it. */
@@ -102,14 +106,67 @@ const FORWARD_WORDS = ['continue', 'next', 'get started', 'proceed', 'send otp',
 const CONFIRM_BEFORE_CONTINUE_SCREENS = new Set(['aboutyou', 'basic']);
 const CONFIRM_FIELDS: Record<string, string> = {
   aboutyou: 'name, date of birth, gender, email, pincode',
-  basic: 'name, date of birth, gender, email, PIN code / city, employment type, monthly income, loan amount and tenure',
+  basic: 'name, date of birth, gender, email, PIN code / city, employment type, monthly income, loan amount and purpose',
 };
-let reviewConfirmed = false;
+/**
+ * When the read-back was asked for (0 = not yet). A Continue / Submit counts as the customer's yes only when it was CALLED
+ * at least READ_BACK_MS later: the model fires the same action two or three times at once, and the second copy used to pass
+ * as the yes, so an application went to the lenders while she was still reading the details out (2026-12-24).
+ */
+const READ_BACK_MS = 6000;
+let reviewAskedAt = 0;
+/** …and at most this long after, so a read-back from an application left half-way never counts for the next one. */
+const READ_BACK_VALID_MS = 180000;
+const isAnswered = (askedAt: number, calledAt: number) =>
+  askedAt > 0 && calledAt - askedAt >= READ_BACK_MS && calledAt - askedAt <= READ_BACK_VALID_MS;
+const isStale = (askedAt: number) => !askedAt || Date.now() - askedAt > READ_BACK_VALID_MS;
+const CANCEL_LABELS = new Set((['en', 'hi', 'te'] as const).map(l => strings(l).cancel));
+const SUBMIT_TICKET_LABELS = new Set((['en', 'hi', 'te'] as const).map(l => strings(l).tkSubmit));
+// Same idea for a support ticket: it reaches our team the moment it is sent, and she sent one unread (2026-12-24).
+let ticketAskedAt = 0;
 
 // "Skip for now" / "Skip" in English, Hindi, Telugu. Skipping is the user's own
 // decision, never the agent's: the agent used to tap these on its own and drop
 // people out of About You / Optional details without asking.
 const SKIP_LABEL = /skip|स्किप|స్కిప్/i;
+
+const FORM_SCREENS = new Set(['basic', 'moredetails']);
+
+/** How long an action waits for a quick tap on the pop-up before telling the agent it is waiting for the user. */
+const CONFIRM_GRACE_MS = 1500;
+
+/**
+ * Ask on the confirmation sheet and run `onYes` only when the USER taps yes, however late. The agent is answered after
+ * CONFIRM_GRACE_MS: holding its action open until the tap made the server cancel it, so the agent never learned that a
+ * pop-up was up and told the user "the app didn't respond" (Skip on More details, 2026-12-24).
+ */
+export async function confirmOrHandBack(
+  question: string,
+  options: { confirmLabel?: string; cancelLabel?: string } | undefined,
+  onYes: () => unknown,
+): Promise<'yes' | 'no' | 'waiting'> {
+  if (pendingConfirmation()) return 'waiting'; // already up: never stack a second one
+  const answer = requestConfirmation(question, options);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const first = await Promise.race([
+    answer,
+    new Promise<'waiting'>(resolve => { timer = setTimeout(() => resolve('waiting'), CONFIRM_GRACE_MS); }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (first === 'waiting') {
+    answer.then(yes => (yes ? onYes() : undefined)).catch(() => undefined);
+    return 'waiting';
+  }
+  if (first) await onYes();
+  return first ? 'yes' : 'no';
+}
+
+const waitingForUser = (question: string, button: string) => ({
+  ok: false,
+  reason: 'waiting_for_user_to_confirm',
+  waiting_for_user_to_confirm: question,
+  message: `NOT done yet. A pop-up asking "${question}" is on the screen and only the user can answer it. Ask them to tap "${button}". Do not call this again.`,
+});
 // First-run flow. While the user is on one of these, the agent must not navigate
 // elsewhere by itself (navigate_screen to home etc. skipped the whole onboarding).
 const ONBOARDING_SCREENS = new Set(['privacy', 'mobile', 'otp', 'permissions']);
@@ -174,6 +231,8 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
    * screen", which was false. The wait lets React re-render and <Screen>
    * re-publish its graph.
    */
+  /** The loan amount on the details form as last reported, to notice when an action changed it. */
+  let lastFormAmount: unknown;
   const settled = async (
     screenBefore: string,
     base: Record<string, unknown>,
@@ -203,14 +262,22 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
     // the agent had no idea the save then failed. If the forward button went
     // disabled because of this action, wait (bounded) for it to come back or for
     // the screen to change.
+    // The PAN step of a customer whose details are on record opens, then skips itself. Report where that ends: told
+    // "you are on the PAN page", she asked for a PAN we already hold. Bounded; not when they came back to change it.
+    if (getCurrentScreen() === 'basicpan' && screenBefore !== 'basicpan' && !FORM_SCREENS.has(screenBefore) && actions.panOnRecord?.() && !fxIsInstant()) {
+      const until = Date.now() + 6000;
+      while (Date.now() < until && getCurrentScreen() === 'basicpan') await new Promise<void>(r => setTimeout(r, 120));
+      await waitForNextPublish(250);
+    }
     if (opts.primaryBusyBefore === false && getCurrentScreen() === screenBefore && anyPrimaryDisabled(screenBefore)) {
       const deadline = Date.now() + 3500;
-      while (Date.now() < deadline && getCurrentScreen() === screenBefore && anyPrimaryDisabled(screenBefore)) {
+      while (Date.now() < deadline && getCurrentScreen() === screenBefore && anyPrimaryDisabled(screenBefore) && !isApplyPopupOpen()) {
         await new Promise<void>(r => setTimeout(r, 120));
       }
       await waitForNextPublish(150);
     }
     const now = getCurrentScreen();
+    if (!CONFIRM_BEFORE_CONTINUE_SCREENS.has(now)) reviewAskedAt = 0; // left the form: the next visit is read back again
     const lines = describeScreen(now);
     const prevLines = lastControlLines.get(now);
     lastControlLines.set(now, lines);
@@ -235,19 +302,30 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
     // follow every action only repeated it (and, when the agent was mid-sentence, restarted its turn).
     if (!(onlyChanges && agent.noteToolReported?.())) agent.updatePageContext({ immediate: true });
     const toast = actions.recentToast?.();
+    const question = pendingConfirmation();
     const missing = getScreenHint(now).missing_required_fields;
+    const calculated = getScreenHint(now).calculator_result;
     const before = new Set(prevLines ?? []);
+    // The details form has no repayment period, and "1 lakh for 3 years" had the 3 years dropped without a word. Tied to
+    // the amount changing, not to one tool: it can be set with the slider, typed in the box or picked as a chip.
+    const amount = FORM_SCREENS.has(now) ? listTargets(now).find(t => t.kind === 'slider' && t.role === 'amount')?.getValue?.() : undefined;
+    const amountSet = now === screenBefore && !!amount && amount !== lastFormAmount;
+    lastFormAmount = amount;
     return {
       ...base,
       screen_after: now,
       navigated: now !== screenBefore,
       // What the app showed the user because of this action (usually why it failed).
       ...(toast ? { message_shown_to_user: toast } : {}),
+      // Log out / delete account open the confirmation sheet: nothing has happened until the user taps it.
+      ...(question ? { waiting_for_user_to_confirm: question, note: 'NOT done yet. Only the user can answer this on screen; ask them to tap it.' } : {}),
       // Arriving on a screen: the full list. Acting on it again: only the controls whose state changed since the
       // last result (everything else is as the agent last read it).
       ...(onlyChanges ? { controls_changed: lines.filter(l => !before.has(l)) } : { controls_now: lines.slice(0, 30) }),
       // On forms: the mandatory fields still empty, so the agent never needs a separate update to learn what is left.
       ...(Array.isArray(missing) ? { missing_required_fields: missing } : {}),
+      ...(calculated ? { calculator_result: calculated } : {}),
+      ...(amountSet ? { repayment_period: "Not on this form. If the customer said one (like '3 years'), tell them now: it is chosen with the lender's offer." } : {}),
     };
   };
 
@@ -258,15 +336,31 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
    */
   let actionQueue: Promise<unknown> = Promise.resolve();
   function performAction(args: PerformUiActionArgs): Promise<Record<string, unknown>> {
-    const run = actionQueue.then(() => performActionNow(args));
+    const called = { at: Date.now(), screen: getCurrentScreen() };
+    const run = actionQueue.then(() => performActionNow(args, called));
     actionQueue = run.catch(() => undefined);
     return run;
   }
 
   /** The one executor every tool funnels into. */
-  async function performActionNow(args: PerformUiActionArgs): Promise<Record<string, unknown>> {
+  async function performActionNow(args: PerformUiActionArgs, called: { at: number; screen: string }): Promise<Record<string, unknown>> {
     const screen = getCurrentScreen();
-    if (!CONFIRM_BEFORE_CONTINUE_SCREENS.has(screen)) reviewConfirmed = false;
+    if (args.action !== 'scroll' && (typeof args.target !== 'string' || !args.target.trim())) {
+      return { ok: false, reason: 'missing_label', message: 'Say which control, by its on-screen label.', available: describeScreen(screen).slice(0, 25) };
+    }
+    if (!CONFIRM_BEFORE_CONTINUE_SCREENS.has(screen)) reviewAskedAt = 0;
+    if (screen !== 'tickets') ticketAskedAt = 0;
+
+    // A Continue meant for the page before: it waited its turn while an earlier copy moved the app on, and would press
+    // Continue on a page the customer has not even seen.
+    if (args.action === 'tap' && args.target === 'continue' && called.screen !== screen) {
+      return {
+        ok: false,
+        reason: 'already_advanced',
+        screen_now: screen,
+        message: `The app already moved from "${called.screen}" to "${screen}". Nothing was tapped. Talk the customer through this screen first.`,
+      };
+    }
 
     if (
       args.action === 'tap' &&
@@ -296,9 +390,9 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
       CONFIRM_BEFORE_CONTINUE_SCREENS.has(screen) &&
       args.action === 'tap' &&
       args.target === 'continue' &&
-      !reviewConfirmed
+      !isAnswered(reviewAskedAt, called.at)
     ) {
-      reviewConfirmed = true; // the retry immediately after this is allowed through
+      if (isStale(reviewAskedAt)) reviewAskedAt = Date.now();
       return {
         ok: false,
         reason: 'confirm_before_continue',
@@ -318,6 +412,20 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
             ? 'scroll'
             : undefined;
 
+    // "Other" exists under several questions on the details form. Without the question's name the first one was tapped
+    // silently (Loan purpose, when the user had answered Employment type), so ask for it instead of guessing.
+    if (args.action === 'tap' && !args.group) {
+      const groups = groupsWithOption(screen, args.target);
+      if (groups.length > 1) {
+        return {
+          ok: false,
+          reason: 'which_group',
+          groups,
+          message: `"${args.target}" is an option under more than one question here. Nothing was tapped. Call this again with "group" set to the question the user answered.`,
+        };
+      }
+    }
+
     // `continue_next` passes a sentinel: find whichever forward-ish button exists.
     let target = findTarget(screen, args.target, wantKind, args.group);
     // set_loan_amount / set_tenure / set_interest_rate address a slider by what it
@@ -326,7 +434,7 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
     if (roleMatch) {
       target = listTargets(screen).find(t => t.kind === 'slider' && t.role === roleMatch[1]) ?? null;
       if (!target) {
-        return { ok: false, reason: 'not_on_this_screen', message: `There is no ${roleMatch[1]} control on this screen.` };
+        return { ok: false, reason: 'not_on_this_screen', message: `There is no ${roleMatch[1]} control on this screen.` + (roleMatch[1] === 'tenure' ? ' Tell the user the repayment period is chosen later, with the lender\'s offer: do not leave it unmentioned.' : '') };
       }
     }
     if (!target && args.target === 'continue') {
@@ -349,6 +457,18 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
         // "ప్రారంభించండి" (confirmed live). A disabled primary is still the screen's forward action: report it.
         if (!target?.onTap) target = primaries[0] ?? target;
       }
+    }
+
+    if (screen === 'tickets' && args.action === 'tap' && target?.onTap && !target.disabled && SUBMIT_TICKET_LABELS.has(target.label)) {
+      if (!isAnswered(ticketAskedAt, called.at)) {
+        if (isStale(ticketAskedAt)) ticketAskedAt = Date.now();
+        return {
+          ok: false,
+          reason: 'confirm_before_continue',
+          message: 'NOT sent yet. Read the topic and the issue back to the user in one line and ask if you should submit it. Call this again only after they say yes; if they want a change, make it first.',
+        };
+      }
+      ticketAskedAt = 0; // the next ticket needs its own yes
     }
 
     // Dates need an exact kind match, never a fuzzy label match: the picker is
@@ -401,7 +521,7 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
     if (args.action === 'show') {
       if (!target) {
         const g = String(args.target ?? '').trim().toLowerCase();
-        target = listTargets(screen).find(t => !!t.group && (t.group.toLowerCase() === g || t.group.toLowerCase().includes(g))) ?? null;
+        target = listTargets(screen).find(t => !!t.group && (t.group.toLowerCase() === g || t.group.toLowerCase().includes(g) || looselyNames(t.group, g))) ?? null;
       }
       if (!target) return { ok: false, reason: 'not_found', available: describeScreen(screen).slice(0, 25) };
       const fxT = { label: target.label, group: target.group };
@@ -422,17 +542,24 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
     // make them confirm with a tap on the confirmation sheet, so the agent can never
     // skip on its own initiative.
     if (args.action === 'tap' && SKIP_LABEL.test(target.label)) {
-      const allowed = await requestConfirmation('Skip this step?', { confirmLabel: 'Skip', cancelLabel: 'Stay here' });
-      if (!allowed) {
-        return {
-          ok: false,
-          refused: true,
-          reason: 'skip_not_confirmed',
-          message:
-            'The user did not confirm skipping. Do not tap Skip yourself and do not offer to skip ' +
-            'for them. Carry on with the step in front of the user.',
-        };
-      }
+      const question = 'Skip this step?';
+      let skipped = false;
+      const skipTarget = target;
+      const answer = await confirmOrHandBack(question, { confirmLabel: 'Skip', cancelLabel: 'Stay here' }, () => {
+        if (getCurrentScreen() !== screen) return; // they moved on some other way meanwhile
+        skipped = true;
+        (freshTarget(screen, skipTarget) ?? skipTarget).onTap?.();
+      });
+      if (answer === 'waiting') return waitingForUser(question, 'Skip');
+      if (answer === 'yes') return settled(screen, { ok: skipped, tapped: target.label });
+      return {
+        ok: false,
+        refused: true,
+        reason: 'skip_not_confirmed',
+        message:
+          'The user did not confirm skipping. Do not tap Skip yourself and do not offer to skip ' +
+          'for them. Carry on with the step in front of the user.',
+      };
     }
 
     // A disabled control exists but can't be actioned yet. Say so explicitly, and
@@ -465,9 +592,15 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
         const moved = screenMoved(screen);
         if (moved) return moved;
         const primaryBusyBefore = anyPrimaryDisabled(screen);
+        // Proceed on the apply pop-up opens the lender's own page. She announced "I have submitted your application" here.
+        const openingLender = isApplyPopupOpen() && !CANCEL_LABELS.has(target.label);
         (freshTarget(screen, target)?.onTap ?? target.onTap)();
         emitFx('done', fxT.label, fxT.group);
-        return settled(screen, { ok: true, tapped: target.label }, { primaryBusyBefore });
+        return settled(screen, {
+          ok: true,
+          tapped: target.label,
+          ...(openingLender ? { application_status: 'NOT_SUBMITTED', say: "Only that you are opening the lender's page and they should finish the steps there. Nothing is submitted or approved yet." } : {}),
+        }, { primaryBusyBefore });
       }
 
       case 'set_input':
@@ -583,7 +716,10 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
           // returns the pre-change value), and may differ from `requested` (clamped
           // to the slider's range/step).
           const after = freshTarget(getCurrentScreen(), target);
-          return { ...done, applied: after?.getValue ? after.getValue() : undefined };
+          return {
+            ...done,
+            applied: after?.getValue ? after.getValue() : undefined,
+          };
         }
       }
 
@@ -644,6 +780,7 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
       properties: {
         action: { type: 'string', enum: ['tap', 'set_input', 'set_toggle', 'set_value', 'scroll', 'show'] },
         target: { type: 'string', description: 'the control\'s visible on-screen label' },
+        group: { type: 'string', description: 'the question an option belongs to, e.g. "Gender"; needed when the same option appears under several' },
         value: { type: 'string', description: 'text, "true"/"false", a number, or YYYY-MM-DD' },
         amount: { type: 'string', enum: ['small', 'page', 'top', 'bottom'], description: 'for scroll only' },
         direction: {
@@ -787,22 +924,47 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
   // welcome flow) from ANY screen — the old version tried to tap a "Log out"
   // button that only exists on the Profile screen, so it silently did nothing
   // everywhere else.
+  agent.registerTool<{ amount: number; months: number; annual_rate: number }>({
+    name: 'calculate_emi',
+    description:
+      'Work out a monthly EMI exactly. Use it for EVERY "what would the EMI be" question, from any screen, and say monthly_emi as it is. ' +
+      'Never work an EMI out yourself. Use the figures the customer gave; if one is missing, ask for it. For a real offer read its own EMI instead.',
+    schema: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', description: 'loan amount in rupees' },
+        months: { type: 'number', description: 'repayment period in months' },
+        annual_rate: { type: 'number', description: 'interest rate, percent a year' },
+      },
+      required: ['amount', 'months', 'annual_rate'],
+    },
+    handler: (args: { amount: number; months: number; annual_rate: number }) => {
+      const [amount, months, rate] = [args.amount, args.months, args.annual_rate].map(Number);
+      if (!(amount > 0) || !(months > 0) || !(rate >= 0)) {
+        return { ok: false, reason: 'missing_figures', message: 'Ask the user for the loan amount, the period and the interest rate.' };
+      }
+      const monthly = emi(amount, rate, months);
+      return { ok: true, monthly_emi: Math.round(monthly), total_interest: Math.round(monthly * months - amount), total_payable: Math.round(monthly * months), note: 'An estimate; the real figures come from the lender.' };
+    },
+  });
+
   agent.registerTool<Record<string, never>>({
     name: 'logout',
     description: 'Log the user out of SwiftLoan. Ends the session from any screen.',
     schema: { type: 'object', properties: {} },
     handler: async () => {
-      await actions.logout();
+      const question = 'Log out of SwiftLoan?';
+      const answer = await confirmOrHandBack(question, undefined, () => actions.logout());
+      if (answer === 'waiting') return waitingForUser(question, 'Allow');
+      if (answer === 'no') return { ok: false, reason: 'user_declined', message: 'The user chose to stay logged in.' };
       return { ok: true, logged_out: true };
     },
-    requiresConfirmation: true,
-    confirmationMessage: 'Log out of SwiftLoan?',
   });
 
   /* ── 4. Navigation ──────────────────────────────────────────── */
   const navDescription =
     'Navigate to a named app screen: home, loans, fare (My Offers), compare (compare offers), ' +
-    'calculator, help, profile, basicpan (start an application), basic, handoff, status, repay, ' +
+    'calculator, help, tickets (every complaint or problem goes here: raise a ticket yourself, read replies; not the grievance email), notifications, profile (details, app language, and switches for promotional / loan / security messages: turn them on or off yourself), basicpan (start an application), basic, handoff, status, repay, ' +
     'disbursed, mobile. ' +
     'Prefer tapping a visible control when one exists.';
 
@@ -961,11 +1123,20 @@ export function registerCoreTools(agent: AgentLike, actions: VoiceActions): void
     schema: {
       type: 'object',
       properties: { details: { type: 'object', description: 'key→value applicant details collected so far' } },
-      required: ['details'],
     },
-    handler: ({ details }) => {
-      actions.saveApplicantDetails(details || {});
-      return { ok: true, saved: Object.keys(details || {}) };
+    handler: (args: Record<string, unknown>) => {
+      const { details, ...flat } = args as { details?: Record<string, unknown>; [key: string]: unknown };
+      delete flat.phone_number;
+      // On the form itself the fields are the truth. A draft saved from here outlived the form: an employer the user
+      // never said was stored, and the corrected one was refused for its shape (2026-12-24).
+      if (FORM_SCREENS.has(getCurrentScreen())) {
+        return { ok: false, reason: 'use_the_form', message: 'The application form is open: put what the user said into its fields instead. Only use what they actually said.' };
+      }
+      // The model often sends the details at the top level instead of inside "details".
+      const all = { ...flat, ...(details || {}) };
+      if (!Object.keys(all).length) return { ok: false, reason: 'nothing_to_save' };
+      actions.saveApplicantDetails(all);
+      return { ok: true, saved: Object.keys(all) };
     },
   });
 }

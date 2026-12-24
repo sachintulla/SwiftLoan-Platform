@@ -1,0 +1,495 @@
+{
+  "info": {
+    "name": "Revasure Create Lead (UAT)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Revasure staging. Select the \"Revasure UAT\" environment first. Only pincode 411014 gives a success on staging."
+  },
+  "item": [
+    {
+      "name": "1. Success (pincode 411014)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// New lead id and mobile for every send, so each run is a fresh lead.",
+              "pm.collectionVariables.set('source_lead_id', 'SL-UAT-' + Date.now());",
+              "pm.collectionVariables.set('mobile', '98765' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Expect 201 with lead_id and offer_url.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"{{basket_id}}\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 411014,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workEmail\": \"test@testpvt.com\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"2\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Repeat the last lead",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": []
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Sends the SAME source_lead_id as the previous request. Sheet says 409 duplicate; staging returned 201 with the same lead.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"{{basket_id}}\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 411014,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workEmail\": \"test@testpvt.com\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"2\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. Not eligible (pincode 560001)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// New lead id and mobile for every send, so each run is a fresh lead.",
+              "pm.collectionVariables.set('source_lead_id', 'SL-UAT-' + Date.now());",
+              "pm.collectionVariables.set('mobile', '98765' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Expect 409 result not_eligible, try again after 30 days.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"{{basket_id}}\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 560001,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workEmail\": \"test@testpvt.com\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"2\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. Married, with spouse name",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// New lead id and mobile for every send, so each run is a fresh lead.",
+              "pm.collectionVariables.set('source_lead_id', 'SL-UAT-' + Date.now());",
+              "pm.collectionVariables.set('mobile', '98765' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "spouseName is required when maritalStatus is 1.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"{{basket_id}}\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 411014,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workEmail\": \"test@testpvt.com\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"1\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\",\n  \"spouseName\": \"Test Spouse\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. Married, no spouse name",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// New lead id and mobile for every send, so each run is a fresh lead.",
+              "pm.collectionVariables.set('source_lead_id', 'SL-UAT-' + Date.now());",
+              "pm.collectionVariables.set('mobile', '98765' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Expect 400 for the missing spouseName.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"{{basket_id}}\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 411014,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workEmail\": \"test@testpvt.com\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"1\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Missing workEmail",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// New lead id and mobile for every send, so each run is a fresh lead.",
+              "pm.collectionVariables.set('source_lead_id', 'SL-UAT-' + Date.now());",
+              "pm.collectionVariables.set('mobile', '98765' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Expect 400 naming the first bad field.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"{{basket_id}}\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 411014,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"2\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. Wrong token",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// New lead id and mobile for every send, so each run is a fresh lead.",
+              "pm.collectionVariables.set('source_lead_id', 'SL-UAT-' + Date.now());",
+              "pm.collectionVariables.set('mobile', '98765' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Expect 401 Unauthorized.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer wrong-token"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"{{basket_id}}\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 411014,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workEmail\": \"test@testpvt.com\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"2\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "8. Wrong basket_id",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// New lead id and mobile for every send, so each run is a fresh lead.",
+              "pm.collectionVariables.set('source_lead_id', 'SL-UAT-' + Date.now());",
+              "pm.collectionVariables.set('mobile', '98765' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "try { const b = pm.response.json(); if (b.offer_url) console.log('offer_url:', b.offer_url); } catch (e) {}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Expect 403 Invalid basket_id.",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_lead_id\": \"{{source_lead_id}}\",\n  \"basket_id\": \"b_wrong\",\n  \"selected_product\": \"Personal Loan\",\n  \"mobilenumber\": \"{{mobile}}\",\n  \"nameAsPerPan\": \"Test Applicant\",\n  \"email\": \"test.applicant@example.com\",\n  \"pan\": \"ABCPT1234F\",\n  \"dob\": \"1992-05-10\",\n  \"gender\": \"1\",\n  \"residentialAddress\": \"12 Test Road, Pune\",\n  \"residentialPincode\": 411014,\n  \"employmentType\": \"1\",\n  \"paymentType\": \"2\",\n  \"monthlyIncome\": 50000,\n  \"companyName\": \"Test Pvt Ltd\",\n  \"workEmail\": \"test@testpvt.com\",\n  \"workPincode\": 411014,\n  \"fatherName\": \"Test Father\",\n  \"maritalStatus\": \"2\",\n  \"consent\": \"yes\",\n  \"consentIp\": \"49.36.10.20\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/inbound/leads",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "inbound",
+            "leads"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "source_lead_id",
+      "value": ""
+    },
+    {
+      "key": "mobile",
+      "value": ""
+    }
+  ]
+}

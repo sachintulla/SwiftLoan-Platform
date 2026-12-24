@@ -53,6 +53,9 @@ export const CARD_GROUPS = {
 export interface PeopleCards {
   total: number; applied: number; appliedPct: number; notApplied: number;
   offerReceived: number; offerReceivedPct: number;
+  /** Everyone who got an offer (owner, 2026-12-11): offerReceived + inProgress + disbursed. The Offer received CARD shows this;
+   *  In progress and Disbursed are parts of it. The four exclusive groups above still add up to Applied (the pie). */
+  gotOffer: number; gotOfferPct: number;
   inProgress: number; inProgressPct: number; readyToDisburse: number;
   disbursed: number; disbursedPct: number;
   rejected: number; rejectedPct: number;
@@ -153,7 +156,8 @@ export function peopleMetrics(counts: Record<string, number>): PeopleMetrics {
         const [inProgress, inProgressPct] = g('inProgress');
         const [disbursed, disbursedPct] = g('disbursed');
         const [rejected, rejectedPct] = g('rejected');
-        return { offerReceived, offerReceivedPct, inProgress, inProgressPct, readyToDisburse: n('approved'), disbursed, disbursedPct, rejected, rejectedPct };
+        const gotOffer = offerReceived + inProgress + disbursed;
+        return { offerReceived, offerReceivedPct, gotOffer, gotOfferPct: share(gotOffer, checked), inProgress, inProgressPct, readyToDisburse: n('approved'), disbursed, disbursedPct, rejected, rejectedPct };
       })(),
     },
   };

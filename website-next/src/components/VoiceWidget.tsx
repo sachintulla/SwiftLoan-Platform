@@ -181,7 +181,7 @@ const ROUTES: Array<{ test: RegExp; key: string; label: string; purpose: string 
   { test: /^\/apply\/step-1/, key: 'apply_pan', label: 'Step 1 of 3 — PAN', purpose: 'Visitor types their own PAN and the soft-check consent is given.' },
   { test: /^\/apply\/step-2/, key: 'apply_details', label: 'Step 2 of 3 — your details', purpose: 'Loan amount, purpose, personal, address and employment details (pre-filled from PAN).' },
   { test: /^\/apply\/step-3/, key: 'apply_optional', label: 'Step 3 of 3 — optional details', purpose: 'Optional extras; can be skipped.' },
-  { test: /^\/apply\/finding/, key: 'apply_finding', label: 'Finding offers', purpose: 'Loader while eligibility is checked. Say nothing.' },
+  { test: /^\/apply\/finding/, key: 'apply_finding', label: 'Finding offers', purpose: 'Loader while eligibility is checked; the offers page follows by itself.' },
   { test: /^\/apply\/offers/, key: 'apply_offers', label: 'Your offers', purpose: 'Matched offers with rate, EMI and fees.' },
   { test: /^\/apply\/compare/, key: 'apply_compare', label: 'Compare offers', purpose: 'Side-by-side comparison with tenure and ranking filters.' },
   { test: /^\/apply\/lender/, key: 'apply_lender', label: "Lender's application", purpose: "The lender's own secure form inside the page — you cannot see or operate it." },
@@ -326,7 +326,13 @@ const GATE_ACTIONS: Record<string, string> = {
   'submit-ticket': 'raising a support ticket',
   'send-ticket-message': 'sending a message to the support team on their ticket',
   'skip-step': 'skipping the optional step',
+  // Heard live: with all fields filled she pressed Continue and then See my offers in one go, running the lender check with no yes.
+  'save-details': 'saving these details and moving on',
+  'see-offers': 'checking with lenders for their offers',
 };
+
+/** press_button must answer within this: Ello cancels a tool call at about 10 s (measured on a live call). */
+const PRESS_ANSWER_MS = 7_500;
 
 function needsConfirmation(el: Element, label: string, path: string): string | null {
   // The marker first: it does not change with the page language. The English wording below stays
@@ -467,6 +473,8 @@ export default function VoiceWidget() {
   const agentRef = useRef<ElloAgent | null>(null);
   const accountRefreshRef = useRef<(() => Promise<void>) | null>(null);
   const prevPathRef = useRef(pathname);
+  /** True while press_button waits out the offers loader and will report the next page itself. */
+  const toolReportsPageRef = useRef(false);
 
   // Keep the live route in a ref so tool handlers (registered once) always
   // act on the current page, and nudge the assistant's context on navigation.
@@ -493,6 +501,10 @@ export default function VoiceWidget() {
       // who they are (a sign-in just happened, or an application was submitted), then
       // send. Offers appearing after the finding loader is news worth cutting in for.
       const urgent = prev.startsWith('/apply/finding') && pathname.startsWith('/apply/offers');
+      // press_button is still waiting for this very page and reports it itself: a second copy would make her say it twice.
+      if (toolReportsPageRef.current) return;
+      // The offers loader itself is never announced (its pop-up, if any, is picked up by the page watcher below).
+      if (pathname.startsWith('/apply/finding')) return;
       (async () => {
         await waitUntilLoaded(3500);
         if (getAccessToken()) await accountRefreshRef.current?.();
@@ -699,7 +711,8 @@ export default function VoiceWidget() {
                 messages: collectMessages(),
               }
             : null,
-        loading: /^\/apply\/finding/.test(pathRef.current),
+        // The no-offers pop-up on that page is news, so it is not "loading".
+        loading: /^\/apply\/finding/.test(pathRef.current) && !dialog,
         interactionGuide: {
           role: "You are Ruby, SwiftLoan.ai's voice guide. Follow your system instructions exactly; this block only supplies live facts.",
           // Required for the agent to say anything at all at call start — the
@@ -934,7 +947,8 @@ export default function VoiceWidget() {
         if (!confirmHandshake('submit_application', true)) {
           return fail('needs_confirmation', {
             action: 'sending a 6-digit code to the visitor\'s mobile number',
-            note: 'Not done yet. Ask whether it is okay to send the code, stop speaking, wait for their spoken yes, then call again.',
+            code_sent: false,
+            note: 'NO code was sent, so never say it was. Ask again whether it is okay to send the code; once they have answered yes, call again.',
           });
         }
         await agentApproach(btn);
@@ -1220,7 +1234,7 @@ export default function VoiceWidget() {
     agent.registerTool({
       name: 'press_button',
       description:
-        "Press a button or link by its on-screen text — Continue, 'Send OTP', 'Verify PAN & continue', 'See my offers', 'Compare all 3 offers', 'Back to offers', 'Refresh status', a topic tile, an application row (pass its reference, e.g. 'SL-2048'), and so on. Moves the visitor on, so only press when they have asked or clearly agreed. For these you MUST ask out loud first and pass user_confirmed:true once they said yes: Log out, Apply now / Select this offer / Apply with <lender>, Proceed (the pop-up after Apply now: the same yes covers it), Confirm & continue, Verify PAN & continue, Submit ticket / grievance, Skip for now. Deleting the account is refused. A disabled button returns the reason the page gives.",
+        "Press a button or link by its on-screen text — Continue, 'Send OTP', 'Verify PAN & continue', 'See my offers', 'Compare all 3 offers', 'Back to offers', 'Refresh status', a topic tile, an application row (pass its reference, e.g. 'SL-2048'), and so on. Moves the visitor on, so only press when they have asked or clearly agreed. For these you MUST ask out loud first and pass user_confirmed:true once they said yes: Log out, Apply now / Select this offer / Apply with <lender>, Proceed (the pop-up after Apply now: the same yes covers it), Confirm & continue, Verify PAN & continue, Submit ticket / grievance, Skip for now, Continue on step 2, See my offers. Deleting the account is refused. A disabled button returns the reason the page gives.",
       schema: {
         type: 'object',
         properties: {
@@ -1230,6 +1244,7 @@ export default function VoiceWidget() {
         required: ['label'],
       },
       handler: async (a: { label: string; user_confirmed?: boolean }) => {
+        const calledAt = Date.now();
         const m = findPressable(a.label);
         if (m.ambiguous) return fail('ambiguous_button', { options: m.ambiguous });
         if (!m.el) {
@@ -1241,13 +1256,15 @@ export default function VoiceWidget() {
         // Deleting the account is never done by voice: neither opening the form nor the final button.
         if (node.dataset.voiceSensitive) return fail('sensitive_field', { refused: true, message: SENSITIVE_MESSAGE });
         const gate = needsConfirmation(node, label, pathRef.current);
-        if (gate && !confirmHandshake(gate, a.user_confirmed)) {
+        // A button that cannot be pressed yet is reported as such below: asking for a yes first would only waste their answer.
+        const cannotPress = (node as HTMLButtonElement).disabled || node.getAttribute('aria-disabled') === 'true';
+        if (gate && !cannotPress && !confirmHandshake(gate, a.user_confirmed)) {
           return fail('needs_confirmation', {
             action: gate,
-            note: 'Not done yet. Ask the visitor out loud whether to go ahead with exactly this, stop speaking, wait for their spoken yes, then call again with user_confirmed:true. This only goes through after you have asked and they have answered.',
+            note: 'NOTHING was pressed, sent or submitted, so never say it was. Ask the visitor out loud whether to go ahead with exactly this. Once they have answered yes, call again with user_confirmed:true. This only goes through after you have asked and they have answered.',
           });
         }
-        if ((node as HTMLButtonElement).disabled || node.getAttribute('aria-disabled') === 'true') {
+        if (cannotPress) {
           // Why it cannot be pressed: what the page says, else the button's own reason (set where the page knows it,
           // e.g. another lender application is in flight), else a busy button elsewhere on the screen. Always
           // returned as something to TELL the visitor — never a cue to keep retrying.
@@ -1271,15 +1288,42 @@ export default function VoiceWidget() {
         node.click();
         agentSettle();
         await settle(700);
+        const onLoader = () => pathRef.current.startsWith('/apply/finding') && !activeDialog();
         // Pressing usually starts a request ("Please wait…", "Verifying…") and often a
         // route change; report the settled result, not the instant after the click.
-        await waitUntilLoaded();
+        if (!onLoader()) await waitUntilLoaded();
         // A slow route change looks like "nothing happened". Give one that is due (a link to another page, a verified PAN
         // moving on, a press that has changed nothing yet) a moment longer before reporting where the visitor is.
         const moveDue = () => !activeDialog() && (linkMoves || gateOf(node) === 'verify-pan' || screenSignature() === sigBefore);
         const moveBy = Date.now() + (linkMoves ? 4000 : 2000);
         while (pathRef.current === before && moveDue() && Date.now() < moveBy) await settle(100);
-        if (pathRef.current !== before) await waitUntilLoaded();
+        if (pathRef.current !== before && !onLoader()) await waitUntilLoaded();
+        // The offers loader is not an answer to give her: wait for the page after it (or its pop-up), so this press ends in ONE
+        // turn with the offers. Ello drops a tool call after about 10 s and she then presses again, so answer before that; if
+        // the check takes longer, the offers page announces itself when it opens.
+        if (onLoader()) {
+          toolReportsPageRef.current = true;
+          try {
+            const until = calledAt + PRESS_ANSWER_MS;
+            while (onLoader() && Date.now() < until) await settle(150);
+            if (!onLoader()) {
+              await waitUntilLoaded(Math.max(300, until - Date.now()));
+              if (getAccessToken()) await refreshAccount();
+            }
+          } finally {
+            toolReportsPageRef.current = false;
+          }
+        }
+        if (onLoader()) {
+          return {
+            success: true,
+            pressed: label,
+            pathAfter: pathRef.current,
+            navigated: true,
+            still_checking: true,
+            note: 'The button worked and lenders are being checked now. Tell the visitor in one short sentence that you are checking lenders for them. The offers page is reported to you by itself when it opens: do not press again or read the screen meanwhile.',
+          };
+        }
         const messages = collectMessages();
         pushContext();
         return {

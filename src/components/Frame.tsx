@@ -26,6 +26,7 @@ import { LogoLockup } from './Logo';
 import { colors, font, heroGradient } from '../theme/tokens';
 import { useStore, useT, Screen as ScreenName, TAB_SCREENS, toastDurationMs, type ToastKind } from '../state/store';
 import { publishScreenGraph, registerTarget, clearScreenGraph } from '../voice/actionRegistry';
+import { VoiceReachable } from '../voice/renderedTargets';
 
 // Approx height of the pinned footer bar (padding + a 48–56pt CTA). Reserved on
 // footer screens so the keyboard lifts the focused field above the footer too.
@@ -370,6 +371,8 @@ export function Screen({
   );
 
   return (
+    // Buttons drawn anywhere inside this screen, however deeply, are reachable by the voice agent.
+    <VoiceReachable.Provider value>
     <View ref={rootRef} collapsable={false} style={{ flex: 1, backgroundColor: variant === 'hero' ? colors.inkDeep : colors.paper }}>
       <StatusBar barStyle={barStyle} translucent backgroundColor="transparent" />
       {/* @ts-ignore Fragment accepts no props */}
@@ -429,6 +432,7 @@ export function Screen({
           across navigations while the FAB rolls between corner and notch. */}
       <Toast top={headerEl ? (headerH || insets.top + 58) + 4 : insets.top + 8} />
     </View>
+    </VoiceReachable.Provider>
   );
 }
 

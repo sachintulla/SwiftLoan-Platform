@@ -1248,6 +1248,10 @@ installers sign in (900 / 1,088 over 9-17 Nov and 27-30 Nov). 1,619 `AppDownload
 sign-ins / 0.83 minus the rows already there; 260, 268, 239, 246, 161, 112, 36, 230, 67), all `platform: android`, `source: campaign`,
 `campaignId: meta_ads_estimated` (shown as "Meta ads (estimated)"), no user, no link. Total went 2,110 → 3,729. They are estimates, not
 install reports: never match them to a person. To undo: `DELETE FROM "AppDownload" WHERE "campaignId" = 'meta_ads_estimated'`.
+**Removed again on 2026-12-11 (owner: "only real installs"):** all 1,619 rows were deleted from prod (total 6,341 → 4,722). Backup of the
+rows: `~/SwiftLoan-backups/2026-12-11-estimated-installs/AppDownload_meta_ads_estimated.csv` on the owner's Mac. Checked against Play Console the
+same day: device acquisitions Oct 183 / Nov 3,435 / Dec 1-10 2,037 (5,655) vs our real Android 235 / 1,963 / 2,312, so 18-26 Nov is now simply
+missing (~1,470 installs) and Meta's count is higher than ours for any period that covers it.
 **App Downloads page rebuilt (2026-11-30).** `admin/src/app/(dash)/downloads/page.tsx` is now an analysis page with ONE set of filters
 for everything on it: period (Today / Yesterday / Last 7 days / Last 30 days / All time / Custom dates, all **India days**), phone
 (All / Android / iPhone) and source. It shows four numbers (Installs with "compared with the stretch before", From ads, Direct installs (source key `organic`: no ad and no link was named),
@@ -1880,6 +1884,44 @@ second, the machine's IP, device, what was done in words, and whether it worked.
   user confirms a read-back (`src/voice/tools.ts`); prompt updated locally (`prompts/ello-inapp-copilot-prompt.md`, paste into Ello by hand).
 - Not code: SL-21 (set `YUBI_RETURN_URL=https://dev.swiftloan.ai/partner/return` on the dev server), SL-29 / SL-98 (Ello side),
   SL-112 / SL-117 (by design), SL-16 / SL-18 / SL-97 (need a live test).
+- **Offer received card = everyone who got an offer (owner, 2026-12-11).** The card shows `cards.gotOffer` = offerReceived + inProgress + disbursed
+  (`peopleMetrics.ts`), foot "x% of applied · N yet to apply"; In progress and Disbursed say "of N with offers" (they are parts of it). Offer received +
+  Rejected = Applied. The four exclusive `CARD_GROUPS` are unchanged and still drive the Overall outcome pie (`PeopleCards.tsx`).
+
+---
+
+## Revasure offers shown as our own offers (built 2026-12-11/12; STAGING ONLY, not committed/deployed when written)
+
+Revasure's Create Lead (`POST <base>/api/inbound/leads`, new field list of the Dec 2026 sheet) answers with `lead_id` + `offer_url`,
+a page of **AryseFin** (Revasure's ONDC buyer app), which talks to the ONDC lenders. Chain: SwiftLoan → Revasure → AryseFin → lenders.
+- **Lead:** `server/src/lib/revasureLead.ts` (`buildRevasureBody`: `mobilenumber`, `nameAsPerPan`, `pan`, `dob`, `gender` 1/2/3,
+  `employmentType` 1/2/3, `paymentType` "0/1/2", `residentialPincode`, `consentIp`…; father's / spouse's name are NOT collected and go
+  as "Not Provided", work pincode = home pincode). 409 = not eligible; **422 `result: rejected` = provider declined** (staging: monthly
+  income ≥ 2,00,000) → both stored `ineligible`. Staging accepts only pincode **411014** and remembers a rejected mobile for 30 days.
+- **Offers:** `lib/revasureOfferSearch.ts` runs after prequalify answered. Nothing asks the lenders until the `offer_url` page is
+  opened, so the server opens it in a headless Chrome (`playwright-core`, an INSTALLED Chrome: `REVASURE_BROWSER_PATH`, default the
+  Mac's Chrome, `none` = no browser; trackers blocked) and polls `POST <REVASURE_OFFERS_API>/getFirstPageData` (form `mobileNumber`).
+  `lib/revasureOffers.ts` (pure) turns the `on_select` messages into offers; they are saved as `Offer` rows (`offerType =
+  revasure_ondc`, partner "Revasure" which is inactive, `rawOffer` = the parsed offer + `approvedAmount`, `needsAmount`, `stepHeading`).
+  **Rows are updated in place, one per lender** (ids must stay stable: the app holds them), and prequalify's own "replace offers" step
+  never touches them. Search state is in memory (`revasureOffers.state` on prequalify / `GET /applications/:id` / `…/offers`; read
+  BEFORE the offers in those routes). Revasure offers are listed first (`revasureFirst`).
+- **Amount step** (`lib/revasureAmount.ts`, `GET|POST /applications/:id/offers/:offerId/revasure-amount`): a lender whose step is
+  "Set Loan Amount" (Chinmay) gets our own screen (`src/screens/revasureamount.tsx`); the server posts the amount to the lender's
+  form and calls AryseFin `/select` (needs `ARYSEFIN_BASIC_AUTH`, copied from their page: staging only, ask AryseFin for real APIs
+  before production). mPokket / TrueFund get their amount from AryseFin's page itself; Bajaj is an "offline journey" whose Next is
+  broken on their side.
+- **Lender screen** (`src/screens/lenderweb.tsx`, Revasure links only = path `/ondc/loanapprovefetch`): SwiftLoan bar + teal frame;
+  AryseFin's page runs UNDERNEATH (it must stay live: the KYC result reaches only the open page) and its offer summary is covered by
+  our "Review your offer" (`components/RevasureOfferReview.tsx`); Continue presses their Next. Their `window.open` steps (KYC,
+  agreement) open on an in-app "Secure step" screen that closes itself when their page moves on or the lender says "close the window".
+  Plain-http staging pages open in-app only in an Android DEBUG build (`android/app/src/debug/res/xml/network_security_config.xml`).
+- Website: same offers and searching card; lender page in a phone-width frame with a "KYC opens in a new tab" note.
+- Tests: `server/src/lib/revasure*.test.ts`, `cd server && bash scripts/journey/run-revasure-offers.sh` (55 checks, throwaway DB,
+  fake Revasure / AryseFin / lender servers), app `__tests__/{lenderFrame,revasureSearch,revasureSearchCard,offerUpdatingLoader}.test.ts`.
+- Local test: `server/.env` has `REVASURE_ENABLED=true`, the staging token and `ARYSEFIN_BASIC_AUTH`; `src/config/build.ts`
+  `DEV_API_BASE` points at localhost (set back to `''`, never commit); debug app installs as `ai.swiftloan.app.dev`
+  (`-PappIdSuffix=.dev`, build with `google-services.json` moved aside).
 
 ---
 
@@ -1974,3 +2016,35 @@ Every customer ticket email ("we got it", reply, resolved) links to **that ticke
   `website-next/src/lib/ticketLink.test.ts`. Tried on the Android emulator (link approved by hand with `pm set-app-links`, since the debug app's
   key is not in the website's file) with the app open, closed, and on another account's ticket; on the iPhone simulator only through
   `swiftloan://tickets?ticket=…` (same code path).
+
+## Voice agent: what it can reach in the app (2026-12-24)
+
+- **Buttons drawn inside a component** (ticket rows, Help's "Call Us") are reachable through `src/voice/renderedTargets.ts`: the app-wide
+  `Pressable` registers each labelled button drawn inside a `<Screen>`. **The confirmation sheet must stay outside `<Screen>`**: the agent must never
+  be able to press "Allow" / "Delete" itself (`__tests__/agentReach.test.tsx`). Log out / delete return `waiting_for_user_to_confirm`.
+- **Android freezes JS timers while another app is in front** (dialler, mail, browser), so every agent action hung for 10 s after "Call Us".
+  `src/voice/foreground.ts` answers at once (`app_left_foreground`, `app_not_in_front`). iOS is untouched.
+- `findTarget` accepts the app's own field names ("company name", "pincode") only when ONE control fits; an option under several questions ("Other")
+  returns `which_group` instead of tapping the first.
+- **Never add or remove `transform` on an `Animated.View`** (`cond && { transform }`): React Native 0.86 closes the Android debug app. Keep it present
+  with a neutral value (Compare closed about 3.6 s after opening because of this).
+- Testing a live call: do not inject code through the debugger during a call; it crashed the JS engine twice, the same steps without it were fine.
+- **Waiting for a pop-up** (`confirmOrHandBack`, `tools.ts`): Skip and logout answer Ruby after 1.5 s with `waiting_for_user_to_confirm` and the button to tap; a later tap still does the action. Waiting for the tap made Ello time out and Ruby said "the app didn't respond".
+- **No offers:** while the app moves on to more lenders Ruby gets `offersFallback` / `explore_lenders`, not the refusal text (`finding.tsx`, `fare.tsx`); with the reason still showing she gets `offers_next_step`. Never send her "not eligible" alone.
+- **A call Ello refuses** (`error-occurred` before an answer, "Session not found") ends the call and shows the "couldn't start" message (`WebRTCAgent`); before, the button stayed on "Listening…".
+- Conversation test and results: `docs/VOICE_AGENT_CONVERSATION_TEST_2026-12-24.md`.
+- **Guards in the app, not only the prompt** (`tools.ts`, `agent.ts`): a support ticket's first Submit returns `confirm_before_continue` until it is read back; `calculate_emi` gives the exact EMI (she guessed before); Proceed on the apply pop-up returns `application_status: NOT_SUBMITTED`; every tool result carries `reply_in` (the language to answer in, not on the language tools); `page_context.login_state` says a customer is signed in. `calculator_result` is published by `EmiCalculator`.
+- **A read-back needs a real answer** (`READ_BACK_MS`, `tools.ts`): the model fires `continue_next` two or three times at once, and the second copy used to pass as the customer's yes (the application was sent). Continue / Submit counts only when CALLED 6 s to 3 min after the read-back was asked for; a Continue called on an earlier page returns `already_advanced`; leaving the form forgets the read-back.
+- **`fetchUserContext` is an allowlist** (`src/api/client.ts`): a new `/context/me` field must be added there or it never reaches the app or the agent (`prefill` was missing, so `details_on_record` never worked until 2026-12-24).
+- **WebRTC: nothing is sent before the call exists** (`callReady` in `agent.ts` / `WebRTCAgent.ts`): a screen update sent before the answer got "No active call…" and ended a quick redial.
+- Going to `basicpan` from anywhere but step 2 / 3 clears a leftover masked PAN (`store.ts` `go`), so the PAN step skips itself again.
+
+## Automatic "stuck" pushes have an age limit (2026-12-24)
+
+Two jobs queue Upshot pushes for stuck people: `stage-stall` (`stageStallDetector`, every 2 hours per person) and the stall rules (`evaluateRule`,
+when a rule has no direct WhatsApp / SMS / call). Neither had an age limit, so everyone who ever stopped was nudged for ever, five rows a time, even
+with Upshot off: millions of rows, and the dev database became too slow to accept logins (deploys failed with P1001).
+- `limits.stallPushMaxAgeHours` (24, Admin → Timings → Per-person limits): only people who got stuck within it, for both jobs.
+- Upshot off or not fully configured (`upshotCanSend()`): these jobs write nothing at all. Direct WhatsApp, SMS and calls are unaffected.
+- `runDispatchQueue` never sends a row older than the same limit, so an old queue cannot reach customers when Upshot is switched on.
+- Test: `cd server && bash scripts/journey/run-stuck-nudge.sh`. The rows written before this are NOT deleted by the code.

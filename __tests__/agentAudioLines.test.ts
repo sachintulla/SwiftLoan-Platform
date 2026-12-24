@@ -96,6 +96,30 @@ describe('agent audio: a new line cuts the old one', () => {
   });
 });
 
+describe('silence words', () => {
+  it.each(['(No speech)', '<no speech>{pause}', '[silence]', 'Stop speech', 'Stop speech.', '(stop speaking)', 'Say nothing.', '(silent)', 'Stay silent', '<no speech> (thinking)', 'response:fill_field{applied:65,000,success:true}'])('"%s" is cut and not shown', text => {
+    const shown = jest.fn();
+    const off = agent.on('transcript', shown);
+    (agent as any).handleMessage({ type: 'conversation-text', data: { text, source: 'agent', is_interim: false } });
+    off();
+    expect(purge).toHaveBeenCalledTimes(1);
+    expect(shown).not.toHaveBeenCalled();
+  });
+  it.each(['You have three offers.', 'Stop speaking to that lender and choose another?', 'Silence your phone if you like.', 'I can stay quiet while you read.', 'नमस्ते'])('"%s" is kept', text => {
+    const shown = jest.fn();
+    const off = agent.on('transcript', shown);
+    (agent as any).handleMessage({ type: 'conversation-text', data: { text, source: 'agent', is_interim: false } });
+    off();
+    expect(purge).not.toHaveBeenCalled();
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+  it('the app and the website use the same word list', () => {
+    const { readFileSync } = require('fs');
+    const words = (f: string) => readFileSync(f, 'utf8').match(/WORDS\s*=\s*['"](.+)['"];/)![1];
+    expect(words('src/voice/silenceMarker.ts')).toBe(words('website-next/src/lib/silenceMarker.ts'));
+  });
+});
+
 describe('already_introduced', () => {
   beforeEach(() => { (agent as any).signedInLineSpoken = false; });
   const say = (text: string, source = 'agent') =>

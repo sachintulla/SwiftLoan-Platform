@@ -3,6 +3,8 @@ import { prisma } from '../lib/prisma.js';
 import type { ApplicationStatus } from '@prisma/client';
 import { TERMINAL_STAGES, recordJourneyEvent, JOURNEY_EVENTS } from '../lib/journey.js';
 import { nudgeCustomer, runDispatchQueue } from '../lib/dispatch.js';
+import { upshotCanSend } from '../lib/integrations.js';
+import { timing } from '../lib/timings.js';
 import { leadAutoCaller } from '../lib/leadCaller.js';
 import { stepStallDetector, seedStallRules } from '../lib/stallRules.js';
 import { reconcileStaleCalls } from '../lib/callReconcile.js';
@@ -111,16 +113,18 @@ const STALL_SCAN_CAP = 200;
 
 // Find customers who have sat in a non-terminal stage too long and re-engage
 // them through Upshot — respecting a per-customer cooldown so a slow funnel
-// cannot turn into a message storm.
-export async function stageStallDetector() {
-  const now = new Date();
+// cannot turn into a message storm. Only people who got stuck in the last
+// `limits.stallPushMaxAgeHours`: without that limit everyone who ever stopped was
+// nudged every 2 hours for ever (millions of rows). Nothing at all while Upshot is off.
+export async function stageStallDetector(now: Date = new Date()) {
+  if (!(await upshotCanSend())) return;
   const stalledBefore = new Date(now.getTime() - STAGE_STALL_MINUTES * 60_000);
   const cooldownBefore = new Date(now.getTime() - NUDGE_COOLDOWN_MINUTES * 60_000);
 
   const stalled = await prisma.customer.findMany({
     where: {
       currentStage: { notIn: TERMINAL_STAGES },
-      stageEnteredAt: { lt: stalledBefore },
+      stageEnteredAt: { lt: stalledBefore, gte: new Date(stalledBefore.getTime() - timing.hoursMs('limits.stallPushMaxAgeHours')) },
       OR: [{ lastNudgedAt: null }, { lastNudgedAt: { lt: cooldownBefore } }],
     },
     orderBy: { stageEnteredAt: 'asc' },
@@ -157,7 +161,7 @@ const JOBS: Array<{ name: string; fn: () => Promise<void>; everyMs: number }> = 
   { name: 'onboarding-stale', fn: onboardingStaleDetector, everyMs: 15 * 60_000 },
   { name: 'notification-sender', fn: notificationSender, everyMs: 60_000 },
   // WS5
-  { name: 'stage-stall', fn: stageStallDetector, everyMs: 5 * 60_000 },
+  { name: 'stage-stall', fn: async () => { await stageStallDetector(); }, everyMs: 5 * 60_000 },
   { name: 'dispatch-worker', fn: dispatchWorker, everyMs: 30_000 },
   // WS5c — auto-call a website lead ~1 min after they submit the form.
   { name: 'lead-autocaller', fn: async () => { await leadAutoCaller(); }, everyMs: 60_000 },

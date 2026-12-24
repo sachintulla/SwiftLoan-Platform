@@ -233,3 +233,17 @@ describe('UC-N14 the login boundary is guarded in both directions', () => {
     expect(s.screen).toBe('privacy');
   });
 });
+
+describe('starting the application again after leaving it half-way', () => {
+  const masked = { panNumber: 'XXXXXX234C', panPrefill: { pan: 'XXXXXX234C', prefill: {}, aadhaarLinked: null } };
+  beforeEach(() => setTokens('fake-access-token'));
+  afterEach(() => setTokens(null));
+  it('forgets the masked PAN of the unfinished run, so the PAN step skips itself again', () => {
+    const s = _reducer({ ...initialState, ...masked, screen: 'home' }, { type: 'go', screen: 'basicpan' });
+    expect([s.screen, s.panNumber, s.panPrefill]).toEqual(['basicpan', '', null]);
+  });
+  it('keeps it when the customer goes back from step 2, or typed the PAN themselves', () => {
+    expect(_reducer({ ...initialState, ...masked, screen: 'basic' }, { type: 'go', screen: 'basicpan' }).panNumber).toBe('XXXXXX234C');
+    expect(_reducer({ ...initialState, panNumber: 'AAAPL1234C', screen: 'home' }, { type: 'go', screen: 'basicpan' }).panNumber).toBe('AAAPL1234C');
+  });
+});
