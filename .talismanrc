@@ -264,7 +264,7 @@ fileignoreconfig:
 - filename: server/src/lib/agentLink.ts
   checksum: fcf18115aa7c416894914f9aa0631a49a9f17e385987d5309b990bf1826924aa
 - filename: server/src/lib/timings.ts
-  checksum: b82b1a982f5c540560f041bd8df2aa8656844f507b3d97e0d578bd1ffab8829e
+  checksum: c47d8248923cc942d86942014796421904ead821871a25ee66180f99857f9821
 - filename: server/src/lib/digitap.test.ts
   checksum: 53d22cdd56180aabff48048c08c00035ae4c222747199b343d908155f59fc030
 - filename: server/scripts/journey/mobile-prefill-check.mts
@@ -589,4 +589,10 @@ fileignoreconfig:
   checksum: cf1b84d82767be73d5111c372803a92a6ad0f47a00639e3745b3cfe315f90d1b
 - filename: postman/revasure/revasure-create-lead.postman_collection.json
   checksum: 9dd84565da1f3d280ef1be0165830a112b02409b249345880874baf667cb4c6c
+- filename: server/scripts/journey/stage-surface-check.mts
+  checksum: 44d870e595e15dfc26d339c1f14e2bc01aa87dcb011b6ccafa910776d057afb5
+- filename: server/scripts/journey/run-stuck-nudge.sh
+  checksum: 5da17f48847e7ad2cc4f3339c71a2a856f4ad04dd4504b67466843c26ab693c4
+- filename: server/scripts/journey/stuck-nudge-check.mts
+  checksum: aecc836150d611a2ba89cb90e50ce8953f7a458bfdcadd78519fb405dbf2d03e
 version: "1.0"

@@ -13,6 +13,7 @@ import type { Customer, JourneyStage, DispatchChannel, OutboundRequest } from '@
 import { prisma } from './prisma.js';
 import { upshotUserUpsert, upshotEvent, upshotEventNameForStage, pick } from './integrations.js';
 import { recordJourneyEvent, JOURNEY_EVENTS, STAGE_LABELS } from './journey.js';
+import { timing } from './timings.js';
 import { NEXT_ACTION_BY_STAGE } from './nextAction.js';
 
 /** Give up after this many provider attempts. */
@@ -71,11 +72,13 @@ export interface DispatchRunSummary {
 /**
  * Send pending dispatches, oldest first. Safe to call from several ticks: rows
  * already past their attempt budget are marked `failed` and left alone.
+ * A row older than `limits.stallPushMaxAgeHours` is never sent: a queue that built up while
+ * Upshot was off must not reach customers weeks later when it is switched on.
  */
 export async function runDispatchQueue(limit = 50): Promise<DispatchRunSummary> {
   const rows = await prisma.outboundRequest.findMany({
     // The call-link WhatsApp waits in this table for its own job (agentLink.ts sendDueAgentLinkWhatsapps), not this worker.
-    where: { status: 'pending', kind: { not: 'agent_link_whatsapp' } },
+    where: { status: 'pending', kind: { not: 'agent_link_whatsapp' }, createdAt: { gte: new Date(Date.now() - timing.hoursMs('limits.stallPushMaxAgeHours')) } },
     orderBy: { createdAt: 'asc' },
     take: limit,
   });

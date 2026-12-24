@@ -14,7 +14,7 @@ import type { StallRule } from '@prisma/client';
 import { prisma } from './prisma.js';
 import { JOURNEY_EVENTS, recordJourneyEvent } from './journey.js';
 import { enqueueDispatch } from './dispatch.js';
-import { getProviderConfig } from './integrations.js';
+import { getProviderConfig, upshotCanSend } from './integrations.js';
 import { placeCall } from './dialer.js';
 import { withinCallingHours } from './leadCaller.js';
 import { buildLeadCallContext, compactContext, stallReasonFor, stallCallHelp } from './callContext.js';
@@ -409,21 +409,24 @@ export async function evaluateRule(rule: StallRule, now: Date = new Date()): Pro
   // An sms rule texts the registered Vox SMS template when that gateway is on.
   const directSms = rule.channel === 'sms' ? await directSmsConfig() : null;
   const smsTemplate = directSms ? smsFor(directSms.settings, rule.triggerEvent) : null;
-  const maxAgeHours = waTemplate ? timing.num('limits.stallWhatsappMaxAgeHours') : smsTemplate ? timing.num('limits.stallSmsMaxAgeHours') : null;
+  // Everything else goes out as an Upshot event. With Upshot off nobody can receive it, so nothing is written at all.
+  const viaUpshot = !isCall && !waTemplate && !smsTemplate;
+  if (viaUpshot && !(await upshotCanSend())) return 0;
+  const maxAgeHours = timing.num(
+    waTemplate ? 'limits.stallWhatsappMaxAgeHours' : smsTemplate ? 'limits.stallSmsMaxAgeHours' : 'limits.stallPushMaxAgeHours',
+  );
 
   const triggers = await prisma.journeyEvent.findMany({
     where: {
       name: rule.triggerEvent,
       // A rule limited to one side only counts triggers that came from that side ('all' counts every trigger).
       ...surfaceFilter(rule.surface),
-      // Direct WhatsApp only reaches people who stalled recently — see
-      // STALL_WA_MAX_AGE_HOURS — so enabling a rule never messages the backlog.
+      // Every channel only reaches people who stalled recently, so enabling a rule never messages the backlog and
+      // nobody is nudged again every cooldown for ever (that filled the tables on dev and prod, Dec 2026).
       // A call rule only reaches people who stopped within `calls.stallMaxStuckHours`, so switching it on never rings the backlog.
       occurredAt: isCall
         ? { lte: cutoff, gte: new Date(now.getTime() - timing.hoursMs('calls.stallMaxStuckHours')) }
-        : maxAgeHours
-          ? { lte: cutoff, gte: new Date(cutoff.getTime() - maxAgeHours * 3_600_000) }
-          : { lte: cutoff },
+        : { lte: cutoff, gte: new Date(cutoff.getTime() - maxAgeHours * 3_600_000) },
     },
     orderBy: { occurredAt: 'desc' },
     take: MAX_PER_RULE,
