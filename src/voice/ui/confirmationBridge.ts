@@ -18,6 +18,15 @@ type ConfirmationRequest = { message: string; options?: ConfirmationOptions; res
 type Listener = (req: ConfirmationRequest | null) => void;
 
 let listener: Listener | null = null;
+let pendingMessage: string | null = null;
+
+/** The question on the confirmation sheet right now, or null. The agent is told it is waiting; it can never answer it. */
+export const pendingConfirmation = (): string | null => pendingMessage;
+
+let applyOpen = false;
+/** The "You are about to apply with <lender>" pop-up is up: the Apply button behind it is busy only because it waits for the user. */
+export const isApplyPopupOpen = (): boolean => applyOpen;
+export const setApplyPopupOpen = (open: boolean): void => { applyOpen = open; };
 
 export function subscribeConfirmationRequests(fn: Listener): () => void {
   listener = fn;
@@ -32,10 +41,12 @@ export function requestConfirmation(message: string, options?: ConfirmationOptio
       resolve(false); // no ConfirmationSheet mounted — fail closed, never silently allow
       return;
     }
+    pendingMessage = message;
     listener({
       message,
       options,
       resolve: allowed => {
+        pendingMessage = null;
         resolve(allowed);
         listener?.(null);
       },

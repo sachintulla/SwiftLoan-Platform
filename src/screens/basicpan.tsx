@@ -194,6 +194,8 @@ export default function BasicPan() {
         api.updateApplication(state.applicationId, { panNumber: pan }).catch(() => {});
       }
       showToast(t.panManualEntry, { kind: 'warning' });
+      // Without this the agent only knows the check failed, and asked the user to retype the PAN after the app had moved on.
+      mergeApiContext({ panValidationResult: { ok: false, continuing_without_it: true, note: 'The details could not be filled in automatically. The app has moved on to the details form: do not ask for the PAN again, ask the user to fill in their details.' } });
       go('basic');
     };
 

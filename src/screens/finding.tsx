@@ -39,6 +39,9 @@ function Sparkle({ size, color = colors.mint }: { size: number; color?: string }
   );
 }
 
+/** What the agent is told when the first lenders had no match and the app goes on to others. */
+const MORE_LENDERS = { continuing_to: 'more_lenders', note: 'No match from the first lenders. The app is now trying other lenders for the user: say that, never "rejected" or "not eligible".' };
+
 export default function Finding() {
   const { state, go, set, mergeApiContext, markUrgentContext } = useStore();
   const t = useT();
@@ -85,7 +88,7 @@ export default function Finding() {
         // continue into the Yubi journey (My Offers opens on its tab). Yubi off → today's empty state.
         if (!hasOffers && !moreComing && shouldContinueToAltOffers({ offerCount: 0, altOffersEnabled: state.altOffersEnabled, applicationId: state.applicationId })) {
           trackEvent('flow', 'alt_offer_auto_continue', 'finding', { reason, application_id: state.applicationId });
-          mergeApiContext({ offersFallback: { continuing_to: 'more_lenders', reason } });
+          mergeApiContext({ offersFallback: MORE_LENDERS });
           let proceeded = false;
           const proceed = () => {
             if (cancelled || proceeded) return;
@@ -99,6 +102,7 @@ export default function Finding() {
           timer = setTimeout(proceed, FALLBACK_POPUP_MS);
           return;
         }
+        if (!hasOffers && moreComing) mergeApiContext({ offersFallback: MORE_LENDERS });
         go('fare');
       }, wait);
     };
@@ -113,7 +117,14 @@ export default function Finding() {
           const errorKey = offersErrorKeyFor(reason);
           const friendlyError = offersErrorText(errorKey, t);
           set({ offersError: errorKey });
-          mergeApiContext({ prequalifyResult: { offers, friendlyError } });
+          // No offers YET but the app is about to try other lenders: the agent must not get the refusal (she told the user they
+          // were rejected, 2026-12-24). MORE_LENDERS follows with the pop-up, or as My Offers opens: not now, because she
+          // stays quiet on this screen until there is something to say (agent.ts, the offers loader).
+          const searching = revasureStillSearching(res);
+          const goingOn = searching || shouldContinueToAltOffers({ offerCount: list.length, altOffersEnabled: state.altOffersEnabled, applicationId: state.applicationId });
+          mergeApiContext(list.length === 0 && goingOn
+            ? { prequalifyResult: { offers: [] } }
+            : { prequalifyResult: { offers, friendlyError } });
           // Debug alert for the Revasure lead result (parallel lender group) —
           // surfaces whatever the backend got back. DEV builds only: __DEV__ is
           // false in release, so it never reaches production users. Only shown
@@ -134,7 +145,7 @@ export default function Finding() {
             // Cache so My Offers renders instantly (before its own re-fetch).
             saveOffersCache({ applicationId: state.applicationId!, savedAt: Date.now(), offers: list });
           }
-          const moreComing = revasureStillSearching(res);
+          const moreComing = searching;
           set({ revasureSearching: moreComing });
           // The no-offers reason is kept for later: My Offers shows it only if Revasure finds nothing too.
           finish(list.length > 0, noOffersReason(reason), moreComing);

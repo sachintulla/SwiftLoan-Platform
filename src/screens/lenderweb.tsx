@@ -6,8 +6,10 @@ import { Icon } from '../components/Icon';
 import { LogoLockup } from '../components/Logo';
 import { colors, font } from '../theme/tokens';
 import { useStore, useT } from '../state/store';
-import { isRevasureLenderUrl, kycNewTabText, revasureRoute, isAutoAmountLender, AMOUNT_FORM_SETTLE_MS } from '../utils/lenderFrame';
+import { isRevasureLenderUrl, kycNewTabText, revasureRoute, isAutoAmountLender, AMOUNT_FORM_SETTLE_MS, isRevasureBankPath, bankFillScript, BANK_SEND_MAX_MS, STEP_WAIT_MAX_MS, stillOnSameScreen, pageResumesItself, RESUME_BRIDGE, type BankDetails } from '../utils/lenderFrame';
 import RevasureOfferReview from '../components/RevasureOfferReview';
+import RevasureBankForm from '../components/RevasureBankForm';
+import LenderStillChecking from '../components/LenderStillChecking';
 import { PrimaryButton } from '../components/Controls';
 import { lenderInitials } from '../components/ApplyConfirm';
 import { api } from '../api/client';
@@ -86,23 +88,26 @@ const STEP_DONE_CLOSE_MS = 1800;
 
 /**
  * Revasure (AryseFin) only: reports which of the page's screens is showing (it changes screens without
- * reloading), whether its Next button is there, and whether its own amount form is on screen.
+ * reloading), whether its Next button is there, whether its own amount form is on screen, and whether its
+ * bank-details form is on screen and can be typed into.
  */
 const ROUTE_BRIDGE = `
 (function () {
   try {
     var last = '';
     var tick = function () {
-      var hasNext = false, hasAmountForm = false;
+      var hasNext = false, hasAmountForm = false, hasBankForm = false;
       try {
         var bs = document.querySelectorAll('button');
         for (var i = 0; i < bs.length; i++) if ((bs[i].textContent || '').trim() === 'Next') hasNext = true;
         hasAmountForm = !!document.querySelector('input[placeholder="Enter Loan Amount"]');
+        var acc = document.getElementById('accountNumber');
+        hasBankForm = !!acc && !acc.readOnly && !!document.getElementById('IFSC') && !!document.getElementById('accountname');
       } catch (e) {}
-      var sig = location.pathname + '|' + hasNext + '|' + hasAmountForm;
+      var sig = location.pathname + '|' + hasNext + '|' + hasAmountForm + '|' + hasBankForm;
       if (sig === last) return;
       last = sig;
-      try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'ROUTE', path: location.pathname, hasNext: hasNext, hasAmountForm: hasAmountForm })); } catch (e) {}
+      try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'ROUTE', path: location.pathname, hasNext: hasNext, hasAmountForm: hasAmountForm, hasBankForm: hasBankForm })); } catch (e) {}
     };
     setInterval(tick, 400);
     tick();
@@ -192,11 +197,38 @@ export default function LenderWeb() {
     return () => clearTimeout(id);
   }, [phase]);
   const nextPressed = useRef(false);
+  // Their page said (RESUME_STATE) that this journey is already past the summary: it moves on by itself,
+  // so we neither show our review nor press its Next (that would start the lender's KYC step again).
+  const resumes = useRef(false);
   const pressNext = useCallback(() => {
     nextPressed.current = true;
     webRef.current?.injectJavaScript(PRESS_NEXT);
     setPhase('done');
   }, []);
+  // AryseFin's bank-details screen is covered by OUR form (components/RevasureBankForm). off = their page
+  // shows; form = ours shows; sending = our values were typed into their form, waiting for it to move on.
+  // gaveUp = their form could not be driven (changed page, read-only…): their page is shown from then on.
+  const [bank, setBank] = useState<'off' | 'form' | 'sending'>('off');
+  const bankGaveUp = useRef(false);
+  // Their form left the screen after we sent it (they show a checking / failed card on the same path).
+  const bankFormGone = useRef(false);
+  const [bankAttempts, setBankAttempts] = useState(0);
+  const bankTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (bankTimer.current) clearTimeout(bankTimer.current); }, []);
+  const giveUpBank = useCallback(() => {
+    bankGaveUp.current = true;
+    if (bankTimer.current) clearTimeout(bankTimer.current);
+    setBank('off');
+  }, []);
+  const submitBank = useCallback((d: BankDetails) => {
+    setBank('sending');
+    bankFormGone.current = false;
+    setBankAttempts(n => n + 1);
+    webRef.current?.injectJavaScript(bankFillScript(d));
+    // Their page normally moves on within seconds. If it never does, show their page so nobody is stuck.
+    if (bankTimer.current) clearTimeout(bankTimer.current);
+    bankTimer.current = setTimeout(giveUpBank, BANK_SEND_MAX_MS);
+  }, [giveUpBank]);
   // The lender's KYC page AryseFin opens as a new tab: shown on an in-app screen over AryseFin's page,
   // which keeps running underneath and moves on once the lender reports the KYC done.
   const [kycUrl, setKycUrl] = useState<string | null>(null);
@@ -206,6 +238,26 @@ export default function LenderWeb() {
   const lastHasAmountForm = useRef(false);
   const amountFormTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (amountFormTimer.current) clearTimeout(amountFormTimer.current); }, []);
+  // A lender step closed and AryseFin's page is waiting for the lender's answer, which may never come:
+  // after STEP_WAIT_MAX_MS on the same screen, show our "still checking" card (their page keeps waiting).
+  const [stillChecking, setStillChecking] = useState(false);
+  const stepClosedAtPath = useRef<string | null>(null);
+  const stepWaitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const armStepWait = useCallback(() => {
+    if (stepWaitTimer.current) clearTimeout(stepWaitTimer.current);
+    stepWaitTimer.current = setTimeout(() => {
+      if (stillOnSameScreen(stepClosedAtPath.current, lastPath.current)) setStillChecking(true);
+    }, STEP_WAIT_MAX_MS);
+  }, []);
+  const hadStep = useRef(false);
+  useEffect(() => {
+    if (kycUrl) { hadStep.current = true; return; }
+    if (!hadStep.current) return;
+    hadStep.current = false;
+    stepClosedAtPath.current = lastPath.current;
+    armStepWait();
+  }, [kycUrl, armStepWait]);
+  useEffect(() => () => { if (stepWaitTimer.current) clearTimeout(stepWaitTimer.current); }, []);
   // While that screen is open, Android's back button closes just that screen (not the whole lender flow).
   useEffect(() => {
     if (!kycUrl) return undefined;
@@ -264,9 +316,32 @@ export default function LenderWeb() {
         // a web view gives it no window to close.
         const path = typeof message.path === 'string' ? message.path : '';
         if (kycUrl && stepOpenedAtPath.current !== null && path && path !== stepOpenedAtPath.current) setKycUrl(null);
+        // Their page moved on after a closed step: the lender answered, so the wait is over.
+        if (stepClosedAtPath.current !== null && path && !stillOnSameScreen(stepClosedAtPath.current, path)) {
+          stepClosedAtPath.current = null;
+          if (stepWaitTimer.current) clearTimeout(stepWaitTimer.current);
+          setStillChecking(false);
+        }
         lastPath.current = path;
         lastHasAmountForm.current = !!message.hasAmountForm;
+        // Their bank-details screen with a form we can type into → our form. Any other screen → theirs
+        // (this is also how a sent form ends: their page moves on, or comes back here after a failed check).
+        if (isRevasureBankPath(path) && message.hasBankForm && !bankGaveUp.current) {
+          // Still 'sending' with the form back after it had gone = their check failed: ask again.
+          const back = bankFormGone.current;
+          bankFormGone.current = false;
+          if (back && bankTimer.current) clearTimeout(bankTimer.current);
+          setBank(b => (b === 'off' || back ? 'form' : b));
+        } else if (isRevasureBankPath(path)) {
+          bankFormGone.current = true;
+        } else {
+          if (bankTimer.current) clearTimeout(bankTimer.current);
+          setBank('off');
+        }
         const route = revasureRoute(message.path, !!message.hasAmountForm);
+        // A returning journey: keep our loading card and let their page go to its step (bank details…).
+        // If it never does, the card lifts after REVIEW_WAIT_MAX_MS and their page is shown.
+        if (route === 'summary' && resumes.current) return;
         // Their summary with Next not pressed yet always gets our review, even if our cover had already
         // lifted (e.g. the page took an unexpected path to get here).
         if (phase !== 'wait' && !(route === 'summary' && message.hasNext && !nextPressed.current && state.webOffer)) return;
@@ -289,6 +364,13 @@ export default function LenderWeb() {
         return;
       }
       case 'NEXT_PRESSED':
+        return;
+      case 'RESUME_STATE':
+        resumes.current = pageResumesItself(message);
+        return;
+      // Their form answered our typing (bankFillScript). Not taken → show their page instead of ours.
+      case 'BANK_FILLED':
+        if (!message.ok) giveUpBank();
         return;
       // The injected bridge reporting what the lender page is showing — this is
       // the detail the agent speaks from. Not a terminal event; just context.
@@ -416,6 +498,8 @@ export default function LenderWeb() {
               // a fresh snapshot (title + visible text) as the user moves through
               // the lender's steps.
               injectedJavaScript={revasure ? INJECTED_BRIDGE + ROUTE_BRIDGE : INJECTED_BRIDGE}
+              // Revasure only: read where their server says this journey stands, before their scripts run.
+              {...(revasure ? { injectedJavaScriptBeforeContentLoaded: RESUME_BRIDGE } : {})}
               onLoadStart={() => {
                 setLoading(true);
                 if (!failed) {
@@ -480,7 +564,22 @@ export default function LenderWeb() {
                 />
               </View>
             ) : null}
-            {phase === 'review' && state.webOffer ? (
+            {stillChecking && !kycUrl ? (
+              <LenderStillChecking
+                lender={lender}
+                onKeepWaiting={() => { setStillChecking(false); armStepWait(); }}
+                onLeave={toLoans}
+              />
+            ) : bank !== 'off' && !kycUrl ? (
+              <RevasureBankForm
+                lender={lender}
+                logo={state.webLogo}
+                sending={bank === 'sending'}
+                // Back on this step after an attempt = the lender could not verify the account.
+                retry={bankAttempts > 0 && bank === 'form'}
+                onSubmit={submitBank}
+              />
+            ) : phase === 'review' && state.webOffer ? (
               <View style={styles.reviewCover}>
                 <ScrollView contentContainerStyle={styles.reviewScroll} showsVerticalScrollIndicator={false}>
                   <View style={styles.reviewHead}>

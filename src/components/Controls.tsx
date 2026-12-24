@@ -22,6 +22,7 @@ import Icon from './Icon';
 import { colors, font, navGradient } from '../theme/tokens';
 import { useStore, useT } from '../state/store';
 import { registerTarget, requestContextRefresh } from '../voice/actionRegistry';
+import { VoiceReachable } from '../voice/renderedTargets';
 import { useVoiceTarget } from '../voice/useVoiceTarget';
 import { isSensitiveField } from '../voice/sensitive';
 import { AgentRing, useAgentFx } from '../feedback/useAgentFx';
@@ -523,6 +524,8 @@ export function Select({
   const pick = (v: string) => { onChange(v); setOpen(false); setQ(''); };
 
   return (
+    // The agent fills this as a field (above); the row and its up-to-120 options would only be noise to it.
+    <VoiceReachable.Provider value={false}>
     <View ref={fx.ref} collapsable={false} style={{ gap: 6 }}>
       {label ? (
         <Text style={[font(600), styles.fieldLabel]}>
@@ -574,6 +577,7 @@ export function Select({
         </View>
       </Modal>
     </View>
+    </VoiceReachable.Provider>
   );
 }
 

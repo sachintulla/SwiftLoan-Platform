@@ -1,3 +1,4 @@
+import { VoiceReachable } from '../voice/renderedTargets';
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useVoiceTarget } from '../voice/useVoiceTarget';
@@ -144,6 +145,8 @@ export function Calendar({
   const YEARS = Array.from({ length: 101 }, (_, i) => cutoff.y - i);
 
   return (
+    // The agent sets the date through the date control; its 31 day buttons would only be noise to it.
+    <VoiceReachable.Provider value={false}>
     <View style={styles.wrap}>
       <View style={styles.head}>
         {mode === 'days' ? (
@@ -233,6 +236,7 @@ export function Calendar({
         </>
       )}
     </View>
+    </VoiceReachable.Provider>
   );
 }
 

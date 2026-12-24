@@ -25,7 +25,7 @@ export const SCREEN_INFO: Record<string, ScreenInfo> = {
   home: { title: 'Home', purpose: 'Dashboard with the Apply for Loan button, available lender offers and shortcuts.' },
   loans: { title: 'My Loans', purpose: "The user's loan applications and their status." },
   fare: { title: 'My Offers', purpose: 'Loan offers the user has received from lenders.' },
-  help: { title: 'Help & Support', purpose: 'Help, FAQs and ways to contact support.' },
+  help: { title: 'Help & Support', purpose: 'Help, FAQs and ways to contact support. A complaint or problem is raised as a ticket on the tickets screen.' },
   profile: { title: 'Profile', purpose: "The user's profile details, language and notification settings." },
   notifications: { title: 'Notifications', purpose: 'Every notification the user has been sent, with unread ones marked; tapping one opens the related screen.' },
   legal: { title: 'Legal', purpose: 'In-app legal documents: Privacy Policy, Terms of Service, Lending Disclosures, and Grievance & Consent Withdrawal.' },

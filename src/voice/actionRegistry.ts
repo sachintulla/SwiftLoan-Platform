@@ -96,7 +96,14 @@ function stateOf(t: ActionTarget): string {
   return String(v);
 }
 function targetSetSignature(): string {
-  return Array.from(targetsByScreen.entries())
+  // Rendered-only buttons: their label is left out (it may count down, "Resend in 27s"), only coming and going counts.
+  const rendered = Array.from(renderedByScreen.keys())
+    .map(screen => `${screen}>${Array.from(mergedTargets(screen))
+      .filter(([id]) => id.startsWith('rendered:'))
+      .map(([id, t]) => `${id}${t.disabled ? '!' : ''}`).sort().join(',')}`)
+    .sort()
+    .join('|');
+  return rendered + '#' + Array.from(targetsByScreen.entries())
     .map(([screen, m]) =>
       `${screen}:${Array.from(m.entries())
         .map(([id, t]) => `${id}${t.disabled ? '!' : ''}=${stateOf(t)}`)
@@ -321,10 +328,32 @@ export function registerTarget(screen: string, id: string, target: ActionTarget)
   };
 }
 
-/** Explicit registrations win over auto-discovered ones with the same id. */
+// Buttons drawn inside a screen's child components, which neither of the two sources above can see
+// (see renderedTargets.ts). Kept apart because they are only a fallback.
+const renderedByScreen = new Map<string, Map<string, ActionTarget>>();
+
+export function registerRenderedTarget(screen: string, id: string, target: ActionTarget): () => void {
+  let m = renderedByScreen.get(screen);
+  if (!m) renderedByScreen.set(screen, (m = new Map()));
+  m.set(id, target);
+  scheduleTargetSetCheck();
+  return () => {
+    if (renderedByScreen.get(screen)?.get(id) === target) renderedByScreen.get(screen)?.delete(id);
+    scheduleTargetSetCheck();
+  };
+}
+
+const normLabel = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Explicit registrations win over auto-discovered ones with the same id; a rendered button is added only when its name is not taken. */
 function mergedTargets(screen: string): Map<string, ActionTarget> {
   const merged = new Map<string, ActionTarget>(autoByScreen.get(screen) ?? []);
   for (const [id, t] of targetsByScreen.get(screen) ?? []) merged.set(id, t);
+  const rendered = renderedByScreen.get(screen);
+  if (rendered?.size) {
+    const taken = new Set(Array.from(merged.values(), t => normLabel(t.label)));
+    for (const [id, t] of rendered) if (!taken.has(normLabel(t.label))) merged.set(id, t);
+  }
   return merged;
 }
 
@@ -407,7 +436,28 @@ export function findTarget(screen: string, query: string, kind?: TargetKind, gro
       if (label.length >= 3 && v.length >= 3 && (label.includes(v) || v.includes(label))) return t;
     }
   }
-  return null;
+  // The app's own name for a field is not always its label: missing_required_fields says "company name" and "pincode",
+  // the boxes read "Company / employer name (optional)" and "Pin code (current address)". Accepted only when exactly ONE
+  // control fits, so a loose match can never pick between two.
+  const loose = candidates.filter(t => t.kind !== 'consent' && looselyNames(t.label, q));
+  return loose.length === 1 ? loose[0] : null;
+}
+
+const wordsOf = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+/** True when `query` names `label` ignoring spaces and punctuation, or every one of its (two or more) words is in the label. */
+export function looselyNames(label: string, query: string): boolean {
+  const q = wordsOf(query);
+  const l = wordsOf(label);
+  const joined = q.join('');
+  if (joined.length >= 4 && l.join('').includes(joined)) return true;
+  return q.length >= 2 && q.every(w => l.includes(w));
+}
+
+/** The groups an option name appears in ("Other" is under Loan purpose, Gender, Employment type…), when there are several. */
+export function groupsWithOption(screen: string, option: string): string[] {
+  const q = normLabel(option);
+  const groups = listTargets(screen).filter(t => t.kind === 'chips' && !!t.group && normLabel(t.label) === q).map(t => t.group!);
+  return Array.from(new Set(groups));
 }
 
 /**

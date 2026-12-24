@@ -323,6 +323,14 @@ export default function VoiceWidget() {
     }),
   ).current;
 
+  // The server refused the call after start() had already succeeded: say so, like any other failed start.
+  useEffect(
+    () => agent.on('error', e => {
+      if ((e as { code?: string })?.code === 'call_refused') showToast(t.voiceStartFailed, { kind: 'error' });
+    }),
+    [showToast, t],
+  );
+
   useEffect(() => agent.on('statusChange', (s) => {
     setStatus(s);
     const live = s !== 'idle' && s !== 'ended';

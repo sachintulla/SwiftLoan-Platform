@@ -143,6 +143,8 @@ describe('header cards: every applicant in exactly one group (owner, 2026-12-09:
     expect([c.total, c.applied, c.notApplied]).toEqual([4420, 3744, 676]);
     expect([c.offerReceived, c.inProgress, c.disbursed, c.rejected, c.readyToDisburse]).toEqual([264, 191, 1, 3288, 2]);
     expect(c.offerReceived + c.inProgress + c.disbursed + c.rejected).toBe(c.applied);
+    expect(c.gotOffer).toBe(456); // everyone who got an offer: waiting + in progress + disbursed
+    expect(c.gotOffer + c.rejected).toBe(c.applied);
     expect(c.applied + c.notApplied).toBe(c.total);
   });
 });

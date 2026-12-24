@@ -389,6 +389,7 @@ export default function Step2BasicsPage() {
       <BottomBar meta={t.meta}>
         <button
           onClick={submit}
+          data-voice-gate="save-details"
           disabled={!valid || loading}
           aria-busy={loading || undefined}
           className={`rounded-full px-6 py-3 text-sm font-bold transition-all ${

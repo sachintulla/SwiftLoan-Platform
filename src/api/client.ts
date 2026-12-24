@@ -1049,6 +1049,8 @@ export async function fetchUserContext(): Promise<UserContext | null> {
     return {
       hasHistory: d.hasHistory,
       profile: d.profile,
+      // Flags only (available / panAvailable). Left out, details_on_record never reached the voice agent.
+      prefill: d.prefill ?? null,
       applicantDraft: d.applicantDraft,
       applicationStatus: d.applicationStatus,
       applicationStatusLabel: d.applicationStatusLabel,

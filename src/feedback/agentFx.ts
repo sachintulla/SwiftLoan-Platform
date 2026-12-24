@@ -280,6 +280,7 @@ export async function typeText(opts: {
   }
 }
 
+const SLIDE_BUDGET_MS = 900;
 /** Walks a slider to its new value in a few steps, with a detent sound per step. */
 export async function slideTo(opts: {
   from: number;
@@ -294,7 +295,9 @@ export async function slideTo(opts: {
       return;
     }
     const steps = 8;
-    for (let i = 1; i <= steps; i++) {
+    // Every step re-renders the whole screen; on a busy phone eight of them took over 6 s. Past the budget, jump to the end.
+    const until = Date.now() + SLIDE_BUDGET_MS;
+    for (let i = 1; i <= steps && Date.now() < until; i++) {
       write(from + ((to - from) * i) / steps);
       playSound('slide');
       await sleep(55);

@@ -13,7 +13,7 @@ import MetaCampaigns from '@/components/costs/MetaCampaigns';
 import MetaBreakdowns from '@/components/costs/MetaBreakdowns';
 import MetaFlow, { type FlowStep } from '@/components/costs/MetaFlow';
 import {
-  DEFAULT_META_FILTERS, META_PERIODS, count, metaQuery, rate, rupees, syncText, times, windowText,
+  DEFAULT_META_FILTERS, META_PERIODS, count, metaQuery, rupees, syncText, windowText,
   type MetaFilters, type MetaOverview, type MetaPeriod,
 } from '@/lib/metaCosts';
 import '@/components/costs/metaCosts.css';
@@ -78,11 +78,10 @@ export default function MetaCostsPage() {
     { label: 'Views', n: t?.impressions, icon: 'eye', noCost: true },
     { label: 'People reached', n: t?.reachAvailable ? t.reach : null, icon: 'users', noCost: true },
     { label: 'Clicks', n: t?.clicks, icon: 'pointer' },
-    { label: 'Store visits', n: r?.storeVisits, icon: 'store' },
     { label: 'Installs', n: t?.installs, icon: 'download', key: true },
     { label: 'Sign-ups', n: r?.signUps ?? t?.registrations, icon: 'userCheck', key: true },
     { label: 'Offers viewed', n: r?.offersViewed, icon: 'tag' },
-    { label: 'Apply taps', n: r?.applyTaps, icon: 'send', key: true },
+    { label: 'Applied', n: r?.applyTaps, icon: 'send', key: true },
   ];
 
   return (
@@ -120,19 +119,12 @@ export default function MetaCostsPage() {
             <Tile label="Yesterday" value={o ? rupees(o.quick.yesterday.spend) : '—'} foot={o ? `${count(o.quick.yesterday.installs)} installs` : ''} />
             <Tile label="Average per day" value={t && days ? rupees(spend / days) : '—'} foot={t && days ? `${count(Math.round(t.installs / days))} installs a day · ${count(days)} days` : ''} />
             <Tile label="Average per install" value={t?.installs ? rupees(spend / t.installs) : '—'} foot={t ? `${count(t.installs)} installs` : ''} />
-            <Tile label="Average per Apply tap" value={r?.applyTaps ? rupees(spend / r.applyTaps) : '—'} foot={r ? `${count(r.applyTaps)} Apply taps` : ''} />
+            <Tile label="Average per applied" value={r?.applyTaps ? rupees(spend / r.applyTaps) : '—'} foot={r ? `${count(r.applyTaps)} applied` : ''} />
           </div>
         </Section>
 
         <Section title="From ad to Apply">
           {o ? <MetaFlow key={query} steps={steps} spend={spend} /> : <div className="adm-mc-empty">Loading…</div>}
-          {t && (
-            <div className="mt-chips">
-              <span>Click rate <b>{rate(t.ctr)}</b></span>
-              <span>Per 1,000 views <b>{rupees(t.cpm)}</b></span>
-              {t.reachAvailable && t.frequency != null && <span>Seen per person <b>{times(t.frequency)}</b></span>}
-            </div>
-          )}
         </Section>
 
         <Card title={oneDay ? 'Last 14 days' : o?.series.weekly ? 'Week by week' : 'Day by day'}>

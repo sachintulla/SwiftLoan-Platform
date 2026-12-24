@@ -8,6 +8,7 @@
  * subscription"), which cost real debugging time. Anything that reaches a user
  * must be unwrapped, never stringified blindly.
  */
+import { isSilenceMarker } from './silenceMarker';
 import { LAYERS } from '@/lib/layers';
 
 export function readProviderError(json: unknown, status: number): string {
@@ -275,6 +276,12 @@ export class ElloAgent {
       return;
     }
     const ctx: Record<string, any> = this.pageContextFn?.() ?? {};
+    // Every update is a turn she must answer. A page that is only a loader has nothing to answer, and asking anyway made
+    // her speak her own instruction aloud ("stop speech"). The page that follows it is sent as usual.
+    if (ctx.loading && !urgent) {
+      this.dbg('info', 'page context skipped', 'loading screen; the result page will be sent');
+      return;
+    }
     // The "speak first, introduce yourself" instruction belongs to call start only.
     // Left in a navigation update it makes the agent greet again on every page.
     if (ctx.interactionGuide && 'opening' in ctx.interactionGuide) {
@@ -512,6 +519,11 @@ export class ElloAgent {
         const role = src === 'user' || src === 'human' ? 'user' : 'agent';
         const text = String(d.text ?? msg.text ?? '');
         this.dbg('in', `transcript(${role})`, text);
+        // A turn she meant to stay silent, spoken as "no speech" / "stop speech": drop what is still queued, show nothing.
+        if (role === 'agent' && isSilenceMarker(text)) {
+          this.purgePlayback();
+          break;
+        }
         this.emit('transcript', { role, text });
         break;
       }

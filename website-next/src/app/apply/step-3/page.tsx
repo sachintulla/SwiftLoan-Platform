@@ -100,6 +100,7 @@ export default function Step3MoreDetailsPage() {
         </button>
         <button
           onClick={continueNext}
+          data-voice-gate="see-offers"
           disabled={loading}
           aria-busy={loading || undefined}
           className="bg-brand-gradient text-primary-foreground shadow-[var(--shadow-soft)] rounded-full px-6 py-3 text-sm font-bold transition-all"

@@ -28,9 +28,14 @@ const NO_PLAYER: PcmPlayer = { playChunk: () => {}, purge: () => {} };
 /** How often the agent's audio level is sampled to tell whether it is talking. */
 const SPEAKING_POLL_MS = 250;
 
+/** The server's words for "there is no call behind this connection". */
+const NO_CALL_ERROR = /session not found|no active call/i;
+
 export class WebRTCAgent extends ElloAgent {
   private pc: RTCPeerConnection | null = null;
   private localStream: MediaStream | null = null;
+  /** The server accepted the offer: there is a real call. */
+  private answered = false;
   private speakingPoll: ReturnType<typeof setInterval> | null = null;
   private speakingMeter = new SpeakingMeter();
   private remoteLevel = new RemoteAudioLevel();
@@ -60,6 +65,8 @@ export class WebRTCAgent extends ElloAgent {
     const token = ++this.startToken;
     const cancelled = () => token !== this.startToken;
     this.resetCallState();
+    this.callReady = false;
+    this.updateHeld = false;
     this.speakingMeter.reset();
     this.remoteLevel.reset();
 
@@ -129,6 +136,8 @@ export class WebRTCAgent extends ElloAgent {
       // they are embedded in the offer's SDP anyway, so only later ones are sent on their own. The field is
       // `session_id`, not `conversation_id`.
       let offerSent = false;
+      // The connection can also drop while the offer is being prepared; going on would show "Listening" on a dead call.
+      const dropped = () => { if (this.socket !== socket) throw new Error('call dropped while connecting'); };
       (pc as any).onicecandidate = (event: any) => {
         if (event.candidate && offerSent) {
           this.socket?.send({ type: 'ice-candidate', session_id: conversationId, candidate: event.candidate });
@@ -148,6 +157,7 @@ export class WebRTCAgent extends ElloAgent {
         this.teardown();
         return;
       }
+      dropped();
       const sdpToSend = pc.localDescription?.sdp || offer.sdp;
 
       const tools = this.registry.toWire();
@@ -193,6 +203,7 @@ export class WebRTCAgent extends ElloAgent {
     this.localStream = null;
     this.pc?.close();
     this.pc = null;
+    this.answered = false;
     super.teardown();
   }
 
@@ -205,6 +216,11 @@ export class WebRTCAgent extends ElloAgent {
         const sdp = msg.sdp ?? msg.data?.sdp;
         const pc = this.pc;
         if (sdp && pc) {
+          this.answered = true;
+          // Now there is a call for a screen update to belong to. Sent earlier, the server answered "No active call associated
+          // with this connection yet" and a quick redial died at once (2026-12-24).
+          this.callReady = true;
+          if (this.updateHeld) { this.updateHeld = false; this.updatePageContext(); }
           pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp } as any))
             .then(() => vlog('[webrtc] remote description set'))
             .catch(e => vlog('[webrtc] setRemoteDescription failed:', String(e)));
@@ -218,6 +234,20 @@ export class WebRTCAgent extends ElloAgent {
         if (candidate && pc) {
           pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(e => vlog('[webrtc] addIceCandidate failed:', String(e)));
         }
+        return;
+      }
+      case 'error-occurred': {
+        // The server could not place the call (seen live: "Failed to connect to any FreeSWITCH node … 488"), or says there
+        // is none. Nothing ever closed it, so the button stayed on "Listening…" with nobody at the other end.
+        const text = String(msg.error?.message ?? '');
+        if (this.pc && (!this.answered || NO_CALL_ERROR.test(text))) {
+          vlog('[webrtc] call refused or gone, ending it:', text);
+          this.teardown();
+          // `code` lets the widget tell the user; other server errors are not theirs to see.
+          this.emitter.emit('error', Object.assign(new Error(text || 'call refused'), { code: 'call_refused' }));
+          return;
+        }
+        super.handleMessage(msg);
         return;
       }
       case 'end-session':

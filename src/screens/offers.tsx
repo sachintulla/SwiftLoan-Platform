@@ -113,7 +113,7 @@ export function useOfferSelect(onApplied?: (offerId: string) => void) {
       // offers-found case, this is consequential enough to interrupt
       // whatever she's saying rather than queue behind it.
       // The hand-off link can carry the customer's lender token: it never goes into the voice agent's context.
-      if (res) { const forAgent = { ...res }; delete forAgent.redirectionUrl; mergeApiContext({ offerApplyResult: forAgent }); markUrgentContext(); }
+      if (res) { const forAgent = { ...res }; delete forAgent.redirectionUrl; mergeApiContext({ offerApplyResult: { ...forAgent, note: "Only the lender's page is opening. Nothing is submitted or approved until the customer finishes the steps there." } }); markUrgentContext(); }
       // A Revasure (AryseFin ONDC) journey has several steps (amount, KYC, bank details…), so applying
       // again means "continue": reopen the lender's page, which picks up where the customer left off.
       const resumeRevasure = !!res?.duplicate && offer.offerType === 'revasure_ondc' && !!lenderUrl;
