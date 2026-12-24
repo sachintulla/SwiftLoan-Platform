@@ -437,6 +437,11 @@ const BASE_TIMINGS: readonly TimingDef[] = [
     label: 'Stuck-stage SMS only for stalls newer than',
     help: 'Same rule as for WhatsApp.',
   },
+  {
+    key: 'limits.stallPushMaxAgeHours', group: 'limits', kind: 'number', unit: 'hours', def: 24, min: 1, max: 168,
+    label: 'Stuck-stage push only for stalls newer than',
+    help: 'Automatic Upshot pushes go only to people who got stuck within this many hours, and a queued push older than this is never sent.',
+  },
   /* WhatsApp pacing (lib/sendRate.ts). Vox allows 2,500 sends a minute; we stay well under it. */
   {
     key: 'limits.whatsappPerMinute', group: 'limits', kind: 'number', unit: 'count', def: 1000, min: 1, max: 2500,

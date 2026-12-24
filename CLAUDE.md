@@ -1974,3 +1974,13 @@ Every customer ticket email ("we got it", reply, resolved) links to **that ticke
   `website-next/src/lib/ticketLink.test.ts`. Tried on the Android emulator (link approved by hand with `pm set-app-links`, since the debug app's
   key is not in the website's file) with the app open, closed, and on another account's ticket; on the iPhone simulator only through
   `swiftloan://tickets?ticket=…` (same code path).
+
+## Automatic "stuck" pushes have an age limit (2026-12-24)
+
+Two jobs queue Upshot pushes for stuck people: `stage-stall` (`stageStallDetector`, every 2 hours per person) and the stall rules (`evaluateRule`,
+when a rule has no direct WhatsApp / SMS / call). Neither had an age limit, so everyone who ever stopped was nudged for ever, five rows a time, even
+with Upshot off: millions of rows, and the dev database became too slow to accept logins (deploys failed with P1001).
+- `limits.stallPushMaxAgeHours` (24, Admin → Timings → Per-person limits): only people who got stuck within it, for both jobs.
+- Upshot off or not fully configured (`upshotCanSend()`): these jobs write nothing at all. Direct WhatsApp, SMS and calls are unaffected.
+- `runDispatchQueue` never sends a row older than the same limit, so an old queue cannot reach customers when Upshot is switched on.
+- Test: `cd server && bash scripts/journey/run-stuck-nudge.sh`. The rows written before this are NOT deleted by the code.

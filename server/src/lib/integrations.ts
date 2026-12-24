@@ -558,6 +558,15 @@ function upshotReady(cfg: ProviderConfig, path: string): string | null {
   return null;
 }
 
+/**
+ * True when an Upshot event could really be sent (switched on and fully configured). The automatic nudge jobs check this BEFORE
+ * writing anything: while Upshot is off, a nudge nobody can receive must not add queue rows and timeline events.
+ */
+export async function upshotCanSend(): Promise<boolean> {
+  const cfg = await getProviderConfig('upshot');
+  return upshotReady(cfg, cfg.settings.eventPath) === null;
+}
+
 export interface UpshotUser {
   userId: string;
   phone?: string | null;
