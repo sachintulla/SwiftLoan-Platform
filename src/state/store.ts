@@ -10,7 +10,7 @@ import { Platform, AppState as RNAppState, Linking } from 'react-native';
 import {
   trackSessionStart, trackSessionEnd, getSessionId, trackEvent, trackOnboardingStep,
   trackLoanStep, claimInstall, resumeFromLink, fetchContext, setTokens, api,
-  isAuthed, upshotOfferViewed, knownOfferInfo,
+  isAuthed, upshotOfferViewed, knownOfferInfo, readCardFlags, CARD_FLAGS_OFF, type CardFlags,
   type ContextPayload, type PriorInquiry, type UserContext, type PanPrefill, fetchUserContext,
 } from '../api/client';
 import {
@@ -20,6 +20,7 @@ import {
   loadInstallClaimed, saveInstallClaimed,
 } from './session';
 import { readInstallSignals } from '../utils/installSignals';
+import { applyPendingReferralCode, savePendingReferralCode, fillText } from '../utils/cardReferral';
 import { isMaskedPan, parseResume, resumePatchFromClaim, agentResumeContext, type Resume, type ResumeStage } from '../utils/resume';
 import { BUILD } from '../config/build';
 import { PRIVACY_POLICY_VERSION } from '../content/privacyPolicy';
@@ -44,6 +45,8 @@ export const SCREEN_NAMES = [
   'apply', 'income', 'residence', 'consent', 'prequalify',
   'status', 'disbursed', 'repay', 'calculator', 'compare', 'notifications',
   'revasureamount', 'tickets',
+  // The partner credit card offer and its referral screens (Refer and earn, My referrals, My rewards).
+  'cardoffer', 'refer', 'referstatus', 'rewards',
 ] as const;
 
 // Friendly/spoken screen names → canonical screen id. The voice agent used to
@@ -63,6 +66,10 @@ const SCREEN_ALIASES: Record<string, Screen> = {
   help: 'help', support: 'help',
   tickets: 'tickets', supporttickets: 'tickets', mytickets: 'tickets', raiseticket: 'tickets', raiseaticket: 'tickets', ticket: 'tickets',
   notifications: 'notifications', notification: 'notifications', inbox: 'notifications', alerts: 'notifications',
+  cardoffer: 'cardoffer', creditcard: 'cardoffer', creditcardoffer: 'cardoffer', card: 'cardoffer', noviocard: 'cardoffer', noviocreditcard: 'cardoffer',
+  refer: 'refer', referandearn: 'refer', referafriend: 'refer', referfriends: 'refer', referral: 'refer', invitefriends: 'refer',
+  referstatus: 'referstatus', myreferrals: 'referstatus', referrals: 'referstatus', referralstatus: 'referstatus',
+  rewards: 'rewards', myrewards: 'rewards', referralrewards: 'rewards', reward: 'rewards',
   applyforaloan: 'basicpan', apply: 'basicpan', applyloan: 'basicpan', newloan: 'basicpan',
 };
 
@@ -163,6 +170,8 @@ export const SCREENS_WITH_FOOTER_CTA: ReadonlySet<Screen> = new Set<Screen>([
   // tap there started a call. basicpan / basic / moredetails moved their Continue into the header
   // and no longer pin a footer, so they are not listed (Ruby was floating 78 pt high for nothing).
   'mobile', 'otp', 'aboutyou', 'privacy',
+  // The card screen pins "Not now" + "Apply on novio" in one row.
+  'cardoffer',
 ]);
 
 // Spelled out in full for the voice agent's page context — more reliable for
@@ -194,6 +203,7 @@ const PREV: Partial<Record<Screen, Screen>> = {
   help: 'profile',
   tickets: 'profile',
   notifications: 'home',
+  cardoffer: 'home', refer: 'profile', referstatus: 'refer', rewards: 'refer',
 };
 
 /**
@@ -320,6 +330,9 @@ export interface AppState {
   // The support phone number, from the server's SUPPORT_PHONE setting (/config/features). No number
   // is written in the app: null until the server gives one, and the Help screen then hides the row.
   supportPhone: { display: string; tel: string } | null;
+  // The partner credit card switches (/config/features): the offer, its pop-up, how often the pop-up may
+  // show, and referrals. Everything off until the server says otherwise; kept across logout (device-level).
+  cardFlags: CardFlags;
   // The funnel details we already hold (PAN, dob, address, income…), passed to
   // the 'altweb' WebView to prefill YMPL's hosted journey so nothing is re-typed.
   // Data-only — never used to accept consent or submit. Empty when unknown.
@@ -416,7 +429,7 @@ export const initialState: AppState = {
   userContext: null,
   savedApplicantDraft: null,
   introPitchHeard: false,
-  webUrl: '', webTitle: '', webLogo: '', webOffer: null, webAutoNext: false, altOffersEnabled: true, supportPhone: null, altPrefill: {}, altResumeToOffers: false,
+  webUrl: '', webTitle: '', webLogo: '', webOffer: null, webAutoNext: false, altOffersEnabled: true, supportPhone: null, cardFlags: CARD_FLAGS_OFF, altPrefill: {}, altResumeToOffers: false,
   offersError: '',
   offersFallback: false,
   revasureSearching: false,
@@ -710,6 +723,8 @@ function reducer(state: AppState, action: Action): AppState {
         // UI language for the rest of the call even though storage still holds
         // the Hindi/Telugu choice.
         voiceLang: state.voiceLang,
+        // Server switches, not account data: without this the card banner vanished after a logout until the next launch.
+        cardFlags: state.cardFlags,
         screen: 'mobile',
       };
     default:
@@ -864,6 +879,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (p && typeof p.display === 'string' && typeof p.tel === 'string' && p.display && p.tel) {
             dispatch({ type: 'set', patch: { supportPhone: { display: p.display, tel: p.tel } } });
           }
+          const cardFlags = readCardFlags(r?.data);
+          if (cardFlags.cardOffer) dispatch({ type: 'set', patch: { cardFlags } });
         })
         .catch(() => {});
 
@@ -1225,6 +1242,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const claim = await claimInstall(Platform.OS, signals);
         if (!claim) return;
         await saveInstallClaimed();
+        // The install came from a friend's card-referral link: keep the code until this person signs in.
+        if (claim.card_referral_code) await savePendingReferralCode(claim.card_referral_code);
         // The install came from a website visitor's own link: offer to continue where they left off.
         // A same-network match (resume_hint) carries only the step reached, never a name or phone; no match = the normal introduction.
         const patch = resumePatchFromClaim(claim);
@@ -1298,6 +1317,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (ticketId) dispatch({ type: 'set', patch: { ticketsOpenId: ticketId, ticketsStart: 'list' } });
     dispatch({ type: 'go', screen });
   }, [state.screen, state.authUser?.id]);
+
+  // A friend's referral code that came with the install link is saved on the account as soon as someone is
+  // signed in: right after the OTP, and at app start for a restored session (utils/cardReferral.ts).
+  useEffect(() => {
+    if (!state.authUser?.id) return;
+    applyPendingReferralCode((code, via) => api.applyReferralCode(code, via))
+      .then((r) => {
+        if (r.outcome !== 'applied') return;
+        const t = strings(stateRef.current.lang ?? 'en');
+        showToast(r.referrerName ? fillText(t.rfCodeSavedFrom, { name: r.referrerName }) : t.rfCodeSaved, { kind: 'success', silentToAgent: true });
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.authUser?.id]);
 
   // Activity is only recorded for a signed-in user, so the session starts when one
   // appears (OTP verify, or a restored login on launch) — not at boot.

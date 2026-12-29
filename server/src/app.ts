@@ -26,6 +26,8 @@ import { adminRevasureMisRouter } from './modules/adminRevasureMis.routes.js';
 import { adminAuthRouter } from './modules/adminAuth.routes.js';
 import { contextRouter, contextLookupRouter, contextSaveRouter } from './modules/context.routes.js';
 import { configRouter } from './modules/config.routes.js';
+import { cardRouter } from './modules/card.routes.js';
+import { adminCardRouter } from './modules/adminCard.routes.js';
 import { downloadsRouter } from './modules/downloads.routes.js';
 import { prequalifyingRouter } from './modules/prequalifying.routes.js';
 import { customersRouter } from './modules/customers.routes.js';
@@ -225,6 +227,7 @@ export function createApp() {
   app.use('/api/admin/analytics', adminAnalyticsRouter); // Analytics: lead quality for the marketing team (bands and counts only)
   app.use('/api/admin/costs', adminCostsRouter); // Cost analysis (Meta ads today): read-only copy kept by the meta-ads-sync job
   app.use('/api/admin/wa-campaigns', adminCampaignsRouter); // WhatsApp campaigns: upload a list, pick a template, pace, schedule (job wa-campaign sends)
+  app.use('/api/admin/card', adminCardRouter); // Credit card offer + card referral programme (referrals, card status sheet, reward payouts)
   app.use('/api/admin/installs', adminInstallsRouter); // App Downloads: installs with the context that travelled with the link
   app.use('/api/admin/notification-center', adminNotificationCenterRouter); // Notifications page: filters, counts, scoped mark-as-read
   app.use('/api/admin/outreach', adminOutreachRouter); // Manual WhatsApp, SMS and push from the customer page
@@ -239,6 +242,8 @@ export function createApp() {
   app.use('/api/context/lookup', limiter(60_000, 120, 'Too many context lookup requests'), contextLookupRouter);
   app.use('/api/context/save', limiter(60_000, 120, 'Too many context save requests'), contextSaveRouter);
   app.use('/api/context', leadLimiter, contextRouter);
+  // Credit card offer + card referral programme (app and website). /click and /offer are public; the rest needs a login.
+  app.use('/api/card', limiter(60_000, 120, 'Too many requests, try again shortly'), cardRouter);
   app.use('/api/config', configRouter); // PUBLIC — app fetches admin-tuned config
 
   // Internal API-traffic viewer (last 24h of app↔API and API↔Aurix). Mounted

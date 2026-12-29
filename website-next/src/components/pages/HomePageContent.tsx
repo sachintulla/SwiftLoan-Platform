@@ -7,6 +7,7 @@ import { LspRole } from '@/components/home/LspRole';
 import { Testimonials } from '@/components/home/Testimonials';
 import { LeadForm } from '@/components/home/LeadForm';
 import { ClosingCta } from '@/components/home/ClosingCta';
+import { CardBanner } from '@/components/card/CardBanner';
 import { defineCopy } from '@/lib/copy';
 import type { Lang } from '@/lib/locale';
 
@@ -30,6 +31,8 @@ export function HomePageContent({ lang }: { lang: Lang }) {
     <main>
       <h1 className="sr-only">{headingCopy[lang]}</h1>
       <Hero />
+      {/* novio credit card advertisement: takes no room unless the offer is on and it was not closed. */}
+      <CardBanner />
       <StatsBar />
       <Offers />
       <Journey />

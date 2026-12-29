@@ -16,6 +16,7 @@ import { altOffersCopy } from '@/i18n/apply-altoffers';
 import { AltOfferConfirm } from '@/components/apply/AltOfferConfirm';
 import { useAltOffer } from '@/hooks/useAltOffer';
 import { altStatusTone, appliedReferrals, type AppliedReferral } from '@/lib/altOfferLogic';
+import { CardAccountCard } from '@/components/card/CardAccountCard';
 
 export default function ApplicationsPage() {
   const { loading: accountLoading, user } = useAccount();
@@ -97,6 +98,9 @@ export default function ApplicationsPage() {
           })
         )}
       </div>
+
+      {/* novio credit card: under the applications so it never pushes them down. */}
+      <CardAccountCard />
     </AccountShell>
   );
 }

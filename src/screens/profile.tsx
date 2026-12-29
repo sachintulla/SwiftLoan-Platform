@@ -537,6 +537,34 @@ export default function Profile() {
         </View>
       </SectionCard>
 
+      {/* Partner credit card offer and card referrals: shown only while the server's switches are on.
+          With referrals switched off, a person who already has friends or rewards can still open them. */}
+      {state.cardFlags.cardOffer ? (
+        <View style={[styles.card, { padding: 6, marginTop: 16 }]}>
+          {([
+            { key: 'card', icon: 'credit_card', title: t.cdProfileRow, sub: t.cdProfileRowSub, to: 'cardoffer' as const },
+            state.cardFlags.cardReferral
+              ? { key: 'refer', icon: 'group_add', title: t.rfTitle, sub: t.rfProfileRowSub, to: 'refer' as const }
+              : { key: 'rewards', icon: 'redeem', title: t.rfRewardsTitle, sub: t.rfProfileRewardsSub, to: 'rewards' as const },
+          ]).map((row, i) => (
+            <Pressable
+              key={row.key}
+              onPress={() => go(row.to)}
+              accessibilityRole="button"
+              accessibilityLabel={row.title}
+              style={[styles.cardRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.lineSoft }]}
+            >
+              <View style={styles.cardRowIcon}><Icon name={row.icon} size={20} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={[font(700), { fontSize: 14, color: colors.text }]}>{row.title}</Text>
+                <Text style={[font(400), { fontSize: 12, lineHeight: 17, color: colors.textSoft, marginTop: 1 }]}>{row.sub}</Text>
+              </View>
+              <Icon name="chevron_right" size={20} color={colors.muted} />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
       {/* Links */}
       <View style={[styles.card, { padding: 6, marginTop: 16 }]}>
         {LINKS.map((l, i) => (
@@ -673,6 +701,8 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 },
   langRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, backgroundColor: '#fff' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10, paddingHorizontal: 10 },
+  cardRowIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.chip, alignItems: 'center', justifyContent: 'center' },
   partnerBtn: { flex: 1, height: 44, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   supportPrimary: { flexDirection: 'row', gap: 6, backgroundColor: colors.primary, borderColor: colors.primary },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, paddingVertical: 15 },

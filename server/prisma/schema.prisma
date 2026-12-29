@@ -146,15 +146,21 @@ model User {
   mobilePrefill      MobilePrefill?
 
   // Rows in other tables that point at this account (real foreign keys since 2026-12-02).
-  customer         Customer?          @relation("customers")
-  convertedLeads   Lead[]             @relation("convertedLeads")
-  appDownloads     AppDownload[]      @relation("appDownloads")
-  trackingSessions Session[]          @relation("trackingSessions")
-  activityEvents   ActivityEvent[]    @relation("activityEvents")
-  onboardingSteps  OnboardingFunnel[] @relation("onboardingSteps")
-  partnerReferrals PartnerReferral[]  @relation("partnerReferrals")
-  revasureLeads    RevasureLead[]     @relation("revasureLeads")
-  panRecords       PanRecord[]        @relation("panRecords")
+  customer          Customer?            @relation("customers")
+  convertedLeads    Lead[]               @relation("convertedLeads")
+  appDownloads      AppDownload[]        @relation("appDownloads")
+  trackingSessions  Session[]            @relation("trackingSessions")
+  activityEvents    ActivityEvent[]      @relation("activityEvents")
+  onboardingSteps   OnboardingFunnel[]   @relation("onboardingSteps")
+  partnerReferrals  PartnerReferral[]    @relation("partnerReferrals")
+  revasureLeads     RevasureLead[]       @relation("revasureLeads")
+  panRecords        PanRecord[]          @relation("panRecords")
+  cardLead          CardLead?            @relation("cardLead")
+  cardReferralCode  CardReferralCode?    @relation("cardReferralCode")
+  cardReferralsMade CardReferral[]       @relation("cardReferralsMade")
+  cardReferralFrom  CardReferral?        @relation("cardReferralFrom")
+  cardPayouts       CardReferralPayout[] @relation("cardPayouts")
+  cardReferralBlock CardReferralBlock?   @relation("cardReferralBlock")
 
   @@index([createdAt])
 }
@@ -2084,4 +2090,98 @@ model DeletedAccount {
   @@index([phone])
   @@index([phoneLast4])
   @@index([statusKey])
+}
+
+/// Partner credit card offer (novio FD-backed card): one row per person who tapped "Apply". The card's real status
+/// (applied / issued / cancelled / declined) comes from the partner: an admin's status sheet or a manual change
+/// (lib/cardReferralDb.ts setCardStatus). `clicked` only means they opened the partner's page.
+model CardLead {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation("cardLead", fields: [userId], references: [id], onDelete: Cascade)
+  /// Sent to the partner with the link when CARD_OFFER_CLICK_PARAM is set, so their report can name the person.
+  clickId       String    @unique
+  surface       String    @default("app") // app | website
+  placement     String?
+  clicks        Int       @default(1)
+  status        String    @default("clicked") // clicked | applied | issued | cancelled | declined
+  statusSource  String? // click | sheet | admin
+  statusHistory Json?
+  issuedAt      DateTime?
+  cancelledAt   DateTime?
+  firstClickAt  DateTime  @default(now())
+  lastClickAt   DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, updatedAt])
+}
+
+/// A person's own code for the card referral programme. `linkOpens` counts taps on their /dl?ref=<code> link.
+model CardReferralCode {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation("cardReferralCode", fields: [userId], references: [id], onDelete: Cascade)
+  code      String   @unique
+  linkOpens Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+/// One friend brought in with a code. Approved ONLY when the friend's card is issued (CardLead.status = issued).
+/// The friend's account may be deleted later: the row stays for the referrer (friendName is a privacy-safe label).
+model CardReferral {
+  id           String              @id @default(cuid())
+  referrerId   String
+  referrer     User                @relation("cardReferralsMade", fields: [referrerId], references: [id], onDelete: Cascade)
+  refereeId    String?             @unique
+  referee      User?               @relation("cardReferralFrom", fields: [refereeId], references: [id], onDelete: SetNull)
+  code         String
+  friendName   String
+  status       String              @default("joined") // joined | applied | approved | expired | not_approved
+  reason       String?
+  via          String              @default("code") // code | link
+  rewardAmount Int                 @default(0) // whole rupees, set at approval
+  joinedAt     DateTime            @default(now())
+  appliedAt    DateTime?
+  approvedAt   DateTime?
+  closedAt     DateTime?
+  expiresAt    DateTime
+  payoutId     String?
+  payout       CardReferralPayout? @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  decidedBy    String?
+  updatedAt    DateTime            @updatedAt
+
+  @@index([referrerId, status])
+  @@index([status, expiresAt])
+  @@index([payoutId])
+}
+
+/// A reward payout the person asked for (whole rupees). A super admin checks it, pays it and saves the bank reference.
+model CardReferralPayout {
+  id          String         @id @default(cuid())
+  userId      String
+  user        User           @relation("cardPayouts", fields: [userId], references: [id], onDelete: Cascade)
+  amount      Int
+  friends     Int
+  upiId       String
+  status      String         @default("requested") // requested | checking | paid | rejected
+  reason      String?
+  reference   String?
+  decidedBy   String?
+  requestedAt DateTime       @default(now())
+  decidedAt   DateTime?
+  paidAt      DateTime?
+  referrals   CardReferral[]
+
+  @@index([status, requestedAt])
+  @@index([userId])
+}
+
+/// An admin switched the referral programme off for this one person (their code stops working, rewards are held).
+model CardReferralBlock {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation("cardReferralBlock", fields: [userId], references: [id], onDelete: Cascade)
+  reason    String
+  blockedBy String?
+  createdAt DateTime @default(now())
 }

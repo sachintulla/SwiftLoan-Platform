@@ -8,6 +8,7 @@ import { adCampaignFromReferrer, detectPlatform, formatClipboard, MAX_PLAY_REFER
 import { claimInstall, recordClick } from '../lib/referral.js';
 import { resumeForToken, resumeToWire } from '../lib/journeyResume.js';
 import { dlContentSecurityPolicy, newNonce, renderDlPage } from '../lib/dlPage.js';
+import { countLinkOpen, referralCodeForRef } from '../lib/cardReferralDb.js';
 
 // ── GET /dl?ref=CODE[&campaign=slug] — the shareable download link ───────────
 // Public. Logs the click (hashed IP/UA only), then sends the visitor to the
@@ -21,6 +22,8 @@ dlRouter.get('/dl', ah(async (req, res) => {
   const platform = detectPlatform(ua);
   res.set('Cache-Control', 'no-store');
 
+  // A card referral link (/dl?ref=<someone's code>): count the tap for that person's "link opened" number.
+  void countLinkOpen(typeof req.query.ref === 'string' ? req.query.ref : null);
   if (platform === 'web') return res.redirect(302, stores.web);
 
   const click = await recordClick({
@@ -82,6 +85,9 @@ attributionRouter.post(
     // journey is really theirs, come after OTP login (GET /journey/resume, keyed on the signed-in account).
     const networkJourney = result.method === 'ip_window' ? await resumeForToken(result.clickRef) : null;
     const resumeHint = !!networkJourney;
+    // The link belonged to a friend's card referral code: hand the code to the app, which saves it after login
+    // (POST /api/card/referrals/code). Only for a deterministic match, so a neighbour on the same Wi-Fi is never credited.
+    const cardReferralCode = result.method === 'play_referrer' || result.method === 'clipboard' ? await referralCodeForRef(result.clickRef) : null;
     return ok(res, {
       matched: result.matched,
       method: result.method,
@@ -91,6 +97,7 @@ attributionRouter.post(
       resume: resumeToWire(resume),
       resume_hint: resumeHint,
       hint_last_step: networkJourney ? networkJourney.lastStep : null,
+      card_referral_code: cardReferralCode,
     }, result.matched ? 'Install attributed' : 'Install recorded');
   }),
 );

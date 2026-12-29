@@ -2048,3 +2048,58 @@ with Upshot off: millions of rows, and the dev database became too slow to accep
 - Upshot off or not fully configured (`upshotCanSend()`): these jobs write nothing at all. Direct WhatsApp, SMS and calls are unaffected.
 - `runDispatchQueue` never sends a row older than the same limit, so an old queue cannot reach customers when Upshot is switched on.
 - Test: `cd server && bash scripts/journey/run-stuck-nudge.sh`. The rows written before this are NOT deleted by the code.
+
+---
+
+## Partner credit card offer + card referral programme (built 2026-12-28)
+
+SwiftLoan shows a partner's card (novio FD-backed RuPay credit card, issued by DCB Bank, offered by novio / Credilio) and sends the
+person to the PARTNER'S page; we never collect card data. Referral is APP ONLY: a person shares a code / link, the friend installs
+the app from it, and the referral is approved ONLY when the friend's card is issued. Owner's rules (2026-12-28): **₹100 per friend
+who gets the card, ₹500 paid each time 5 friends get it, it repeats, no yearly limit; switching the programme off stops new friends
+only (friends in progress still count, earned rewards are still paid); one person can be switched off by an admin.**
+This is NOT the friend-referral feature removed on 2026-11-23 (new tables, new paths); the owner asked for it.
+- **Off by default.** Shown only when `card.offerEnabled` is on AND env `CARD_OFFER_URL` (the partner link with our organisation
+  code; env-only, never in source) is set. Referral also needs `card.referralEnabled`. `GET /api/config/features` carries
+  `cardOffer`, `cardPopup`, `cardPopupEveryDays`, `cardReferral` (absent = off). `CARD_OFFER_CLICK_PARAM` (optional) = the query
+  parameter that carries our click ID to the partner; unset until Credilio names one.
+- **Settings (Admin → Timings → Tracking, also switched on the Card referrals page):** `card.offerEnabled`, `card.popupEnabled`,
+  `card.popupEveryDays` (7), `card.referralEnabled`, `card.payoutsPaused`, `card.rewardPerFriend` (100), `card.friendsPerPayout` (5),
+  `card.friendDays` (30: the friend must get the card within), `card.codeEntryDays` (30: how long a new account may enter a code).
+  A changed reward applies to friends approved after it; an approved friend keeps the amount they were approved at.
+- **Tables** (migration `20261228120000_card_offer_referrals`, additive + idempotent; **deploy with the code**): `CardLead` (one per
+  person who tapped Apply; `status` clicked | applied | issued | cancelled | declined), `CardReferralCode`, `CardReferral`
+  (joined | applied | approved | expired | not_approved; `refereeId` is SET NULL when the friend deletes their account so the
+  referrer keeps the reward), `CardReferralPayout` (requested | checking | paid | rejected), `CardReferralBlock`. All cascade with
+  the User and are in the deleted-account copy.
+- **Rules: `server/src/lib/cardReferral.ts`** (pure, tested). DB side `cardReferralDb.ts`. **The ONLY place a referral is approved is
+  `setCardStatus(userId, 'issued', …)`**, called by an admin's manual change or the partner's status sheet; nothing a customer does
+  approves one. A card cancelled later takes back an UNPAID reward (and closes the request it was waiting in, releasing the other
+  friends); a paid reward is never taken back. A code is refused for: own code, a second code, mutual referral, an account older than
+  `card.codeEntryDays`, someone who already applied / has the card, a switched-off referrer (told only "not valid").
+- **Customer API** (`modules/card.routes.ts`, `/api/card`): `GET /offer`, `POST /click` (public; signed in = recorded), `GET
+  /referrals/me`, `POST /referrals/code`, `POST /referrals/payouts {upiId}`. Refusals answer `{ success:false, data:{refusal},
+  message }`. The share link is `<PUBLIC_BASE_URL>/dl?ref=<code>`: the existing install link, so it goes to the Play Store / App
+  Store (**prod needs `ANDROID_STORE_URL` / `IOS_STORE_URL` set to the real listings; the built-in defaults are dummies**). The
+  install claim returns `card_referral_code` for a deterministic match only; the app saves it and applies it after login.
+- **Admin API** (`modules/adminCard.routes.ts`, `/api/admin/card`): summary, referrals (+ approve / not approve by hand, super admin),
+  applications (card status per person; change by hand; `POST /applications/sheet {text, apply}` = the partner's CSV, preview then
+  apply), payouts (checking / paid with a bank reference / rejected with a reason; super admin), blocks (switch one person off / on;
+  super admin), `people/:userId`. Page **Card referrals** (`admin/src/app/(dash)/card-referrals`, components `cardReferrals/`), and a
+  "Card & referrals" tab on the customer page. Payouts are paid BY HAND for now (no payout provider is wired).
+- **App:** Home banner (`components/card/CardOfferBanner`, X hides it 24 h) and pop-up (`CardOfferPopup`, once per
+  `cardPopupEveryDays`), screens `cardoffer`, `refer`, `referstatus`, `rewards`, Profile rows, strings `cd*` / `rf*` in en / hi / te,
+  colours in `src/theme/cardTheme.ts`. Apply opens the partner page in the phone's browser (`Linking.openURL`). **Backgrounds on
+  these screens are `react-native-linear-gradient`: a stretched `react-native-svg` gradient (viewBox + `preserveAspectRatio="none"`)
+  filled only part of its box on Android.**
+- **Website:** `/card` page, top strip + home banner (`components/card/`), account card, copy `src/i18n/card.ts`; Apply carries
+  `data-voice-gate="open-card-offer"`. NO referral screens on the website: it points to the app (`/dl?campaign=card_referral`).
+  The partner page cannot be framed (`X-Frame-Options: DENY`).
+- **Open before go-live:** Credilio must say how card status reaches us (the sheet upload is the only path today) and allow
+  referral rewards; their written OK for the card artwork, logos, brand tiles (`assets/card/`, `website-next/public/card/`: novio's
+  own low-resolution images) and claims ("750+", "Assured card"); CA / lawyer on tax on rewards (the payout list shows a "Tax check"
+  tag past ₹20,000 a year) and on rewards convertible to money; privacy policy + store declarations; Hindi / Telugu review.
+- Tests: `server/src/lib/cardReferral.test.ts`, `cd server && bash scripts/journey/run-card-referral.sh` (100 checks, throwaway DB),
+  app `__tests__/{cardOffer,refer,referStatus,rewards}.test.tsx` + `cardReferralUtils.test.ts`, website `src/lib/cardOffer*.test.ts`
+  + `src/i18n/card.test.ts`, admin `src/lib/cardReferrals.test.ts`. Local walk-through: launch configs `server-card-test` (throwaway
+  DB `swiftloan_card_ui`), `admin-card-test`, `website-card-test`.

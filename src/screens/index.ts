@@ -30,6 +30,10 @@ import Legal from './legal';
 import Notifications from './notifications';
 import RevasureAmount from './revasureamount';
 import Tickets from './tickets';
+import CardOffer from './cardoffer';
+import Refer from './refer';
+import ReferStatus from './referstatus';
+import Rewards from './rewards';
 
 // Screens are registered here as they are ported. Missing entries fall back to a
 // placeholder in the Router so the full navigation graph stays walkable end-to-end.
@@ -62,6 +66,10 @@ export const SCREENS: Partial<Record<ScreenName, React.ComponentType>> = {
   profile: Profile,
   help: Help,
   tickets: Tickets,
+  cardoffer: CardOffer,
+  refer: Refer,
+  referstatus: ReferStatus,
+  rewards: Rewards,
   notifications: Notifications,
   legal: Legal,
 };

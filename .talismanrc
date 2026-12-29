@@ -11,8 +11,6 @@ fileignoreconfig:
   checksum: ee6788f6c3c0016d680c0e49ff3004526e7aeac1c7290a797a3bcf7bc27e3cb4
 - filename: server/src/lib/deletedAccountsDb.ts
   checksum: 74b904e9bb64ffb1c0cfefff31b42f26a0776b60f9c98f37ad171ce8cb7e8c6c
-- filename: server/src/lib/deletedAccounts.ts
-  checksum: 889cb7d7225f7a1cd8aaca154bf3a5e1e115f2a91503a66613c7c8724cf500ac
 - filename: server/src/lib/deletedAccounts.test.ts
   checksum: d16fcff738b3cde3c46d7d5e8815e1a35f4a04e2d48e785c51e3b02eeaedeeaf
 - filename: server/src/lib/auditKinds.ts
@@ -157,8 +155,6 @@ fileignoreconfig:
   checksum: c92223d97d1cd6c8ee029355852e8f79cf744a1f5b165d862b2e54101d8f4bd5
 - filename: src/voice/tools.ts
   checksum: 240d6868990a0febc6c34aa1eda180220a8413dea754230d818d3123d38324a2
-- filename: src/api/client.ts
-  checksum: 443ff368ee745bbbbcaae4793299dbdb15780e4504034cc230f6864737624183
 - filename: src/voice/agent.ts
   checksum: 40a5101a8707b6a838f9709065aa24aedb078866aa14aa884e99ac8c9a1ac188
 - filename: src/voice/actionRegistry.ts
@@ -263,8 +259,6 @@ fileignoreconfig:
   checksum: 1c839138c451364694799d2bb02f3885da93d95631354e7d4dd661f0fc80100d
 - filename: server/src/lib/agentLink.ts
   checksum: fcf18115aa7c416894914f9aa0631a49a9f17e385987d5309b990bf1826924aa
-- filename: server/src/lib/timings.ts
-  checksum: c47d8248923cc942d86942014796421904ead821871a25ee66180f99857f9821
 - filename: server/src/lib/digitap.test.ts
   checksum: 53d22cdd56180aabff48048c08c00035ae4c222747199b343d908155f59fc030
 - filename: server/scripts/journey/mobile-prefill-check.mts
@@ -290,7 +284,7 @@ fileignoreconfig:
 - filename: server/src/lib/customerStatus.test.ts
   checksum: f31cbd7d68f0849ae91aec9800a92d6b52257592d77788610f852da17fb2c690
 - filename: admin/src/app/(dash)/customers/\[id\]/page.tsx
-  checksum: cbceddded204f065f7bdfdeb741dfcf30b5dedd1945701abbf46f297eafffaea
+  checksum: c032493f7cdbda2d7d417af2fdf17b66f24c15f54fbb9f504dcd745429ff2494
 - filename: admin/src/components/alerts/CustomerAlerts.tsx
   checksum: 9803915151c55a7cf70788fc501de841010e97fa0312079be65dc250d0e8e07c
 - filename: server/src/modules/customers.routes.ts
@@ -595,4 +589,82 @@ fileignoreconfig:
   checksum: 5da17f48847e7ad2cc4f3339c71a2a856f4ad04dd4504b67466843c26ab693c4
 - filename: server/scripts/journey/stuck-nudge-check.mts
   checksum: aecc836150d611a2ba89cb90e50ce8953f7a458bfdcadd78519fb405dbf2d03e
+- filename: server/prisma/migrations/20261228120000_card_offer_referrals/migration.sql
+  checksum: 263987ce519e06606bf8b8e98351d1b0939d8f245cff836646611d0b662a9253
+- filename: server/scripts/journey/run-card-referral.sh
+  checksum: 94f99c954e9b85b60870c4139feb1470960d5c293844fd10efc2a242249c06d9
+- filename: website-next/src/components/card/CardBanner.tsx
+  checksum: 2a1c6e34c59d813226ec92262e8f4cc40811826ffd6d5f87c44bf20cd5bf2406
+- filename: website-next/src/lib/features.test.ts
+  checksum: 1bf0df1ce2afe8347a6a14a618384a5cdeb355aed23a21c9ed3e33d2206e2ad5
+- filename: src/components/card/fx.tsx
+  checksum: a09e3325146a54ea113d9a55a27aa5eb027acb8c8f405ef353568031be37cee7
+- filename: admin/src/app/(dash)/card-referrals/page.tsx
+  checksum: 30bc4d9f8a49866f38dc8fff03fd72c589b35a4331a9d1ae3b8ed47b912128fa
+- filename: src/components/card/ui.tsx
+  checksum: a5c85834255c143fbaf9ad5678fd8b387ed57aac49116bca7e6c78434c25c2f6
+- filename: src/components/card/Marquee.tsx
+  checksum: e4863ec1888f6371529e4cb20ca7f5b3c7624c3469f611e5947ad0e519e0694d
+- filename: src/utils/cardReferral.ts
+  checksum: f8309e4f436bbaafdabf06de3e9649094232624f655a43a0104506add3d2d2c2
+- filename: admin/src/components/cardReferrals/list.tsx
+  checksum: b0eceeb6a2e545beeae001f3afd486d5cfbdd09484b6ae02bc43d8522ea0adc0
+- filename: admin/src/components/cardReferrals/BlocksTab.tsx
+  checksum: 9eeb60e85dc14af06cf6b1afa70dd657a5733d523419937747fa6c9e8f777619
+- filename: admin/src/components/cardReferrals/SheetUpload.tsx
+  checksum: 6d743311e012a0f174120cee24e6bd9188596fdbad04c53bf55756dc08e6e152
+- filename: server/scripts/journey/card-referral-check.mts
+  checksum: 1276c9972d201a0bfd1fad741134bcf31347b33b7354783e0383c3ef3885ab4f
+- filename: admin/src/app/(dash)/card-referrals/card-referrals.css
+  checksum: 2c364bd86408ab244fa5f0513d20c55a6d8be5525bd9ed5ed25f0b0ed9b194f1
+- filename: __tests__/cardOffer.test.tsx
+  checksum: 9be32810ef90d3ea583e54e667959b5abab9eaa0a9919d0351289702a25a64ef
+- filename: __tests__/cardReferralUtils.test.ts
+  checksum: c90a9837a20c5fbef8a9bbda502b75236edd3334cffec7bd4f857cafcf650199
+- filename: admin/src/lib/cardReferrals.test.ts
+  checksum: 01685a1aa028373b337d5d4c662eec1261d142eef5ba4d23e56a54653cfef035
+- filename: src/screens/profile.tsx
+  checksum: b874849f93f1c553bcd050098e653053956a83644f2f2e0ae0dd33bc92ecd732
+- filename: website-next/src/components/card/CardStrip.tsx
+  checksum: d1ae9e39699530d28caf83ae6f7477eae254e9a1aa56e423942fe352fa9a2b92
+- filename: admin/src/components/cardReferrals/CustomerCardReferrals.tsx
+  checksum: 85655f948eb383168caaada13db38f22050de7b9851d021b42e5d1f96d958605
+- filename: website-next/src/components/card/CardPage.tsx
+  checksum: 9f4b7ddbcf229e17a4c99214ad424d0e90bb657e88cf587df0f322852326ad23
+- filename: admin/src/components/cardReferrals/SwitchesPanel.tsx
+  checksum: 1aa9319456aad069a4d9f0de26abcc5de4e30d16d978f9b657d546102b584e0c
+- filename: src/screens/refer.tsx
+  checksum: 707c7cb1b1f8bd2e262f53245a02a99a979823fa33e4c0bbffeb80016ebf28f9
+- filename: website-next/src/components/card/useCardAd.ts
+  checksum: 524db66a99ef24f7afc066e3c26cc87947f8f79f19d05917d449a9ca3db62114
+- filename: src/screens/cardoffer.tsx
+  checksum: 84880bc069cf0f73217cc6bd0e954d19e980defb5693f6c28d1b90060708f4e3
+- filename: src/screens/rewards.tsx
+  checksum: 1e81e23394313ad4e5fe79cd58ca069264d5bb7a045f0912d81f4ec6f20c5aee
+- filename: website-next/src/i18n/card.test.ts
+  checksum: 4c30af7edef0fc855c6fa5356163a1db0377fcea0eeaf52449d447a421421832
+- filename: admin/src/components/cardReferrals/ReferralsTab.tsx
+  checksum: 53392e1ba5f0d7531126b2acfe3377fff6401788cc7ef7dd34e868d97987c4fa
+- filename: website-next/src/lib/cardOfferLogic.ts
+  checksum: c5203f70038ae892a96da3ab9ea7183a4c0045a8cfc09f48c71ff81ce921af37
+- filename: admin/src/components/cardReferrals/ApplicationsTab.tsx
+  checksum: a922f8d722388094555a00251e4b070009df2a1131180a5edd804aaacb21f400
+- filename: server/src/lib/timings.ts
+  checksum: c9cf58958f909cffcee0658ef81e7b374c0e15a530326674c4a3cb273a14e37b
+- filename: src/screens/referstatus.tsx
+  checksum: 3db01cc3556278a5a789e67443cba77bbb618b27757ca2d150e8558cf221c301
+- filename: website-next/src/components/card/CardAds.test.tsx
+  checksum: 0dfc44d4abff5bd700b963635306645a1f95471fc2072ea680b9c994647b1d1d
+- filename: admin/src/components/cardReferrals/PayoutsTab.tsx
+  checksum: 4f74edb3649dac0d2f2e9fb4b2a7341b8a48b2dbe5f6463f7608c62d81cd35cf
+- filename: admin/src/components/cardReferrals/parts.tsx
+  checksum: d18fed17339d59f59a4644dd602299cd4dcf2ca3db613c266d2a61611f0947ad
+- filename: __tests__/refer.test.tsx
+  checksum: b369bdabe4648de299e3cdce8b133ff95a6d790385cd46ca6b76d711ec7b9e88
+- filename: server/src/lib/deletedAccounts.ts
+  checksum: 898dad13d6363998e843eb5ad59e002167ef243790a7315cf9d56d0d6397e479
+- filename: src/api/client.ts
+  checksum: 58117cbc8f49c37dd954647e15c494485cb0ef4a4dd3c2d71caef9de154713c7
+- filename: admin/src/lib/cardReferrals.ts
+  checksum: 6cb9e6270a5c25b9951ca99c4d824f871cde7c77a19a75355781a13ef3129acd
 version: "1.0"

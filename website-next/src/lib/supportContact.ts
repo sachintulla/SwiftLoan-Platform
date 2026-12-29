@@ -5,7 +5,7 @@
 // gives one (or if it gives none), the phone line is simply not shown.
 
 import { useEffect, useState } from 'react';
-import { apiBase } from './leads';
+import { fetchFeatures, resetFeaturesCache } from './features';
 
 export interface SupportPhone {
   /** As shown: "+91 80654 81266". */
@@ -14,30 +14,14 @@ export interface SupportPhone {
   tel: string;
 }
 
-let cached: Promise<SupportPhone | null> | null = null;
-
-/** Fetched once per page load; any failure means "no phone line". */
+/** Fetched once per page load (lib/features.ts); any failure means "no phone line". */
 export function fetchSupportPhone(): Promise<SupportPhone | null> {
-  if (!cached) {
-    cached = (async () => {
-      try {
-        const base = apiBase();
-        if (!base) return null;
-        const res = await fetch(`${base}/api/config/features`);
-        if (!res.ok) return null;
-        const p = (await res.json().catch(() => ({})))?.data?.supportPhone;
-        return p && typeof p.display === 'string' && typeof p.tel === 'string' && p.display && p.tel ? { display: p.display, tel: p.tel } : null;
-      } catch {
-        return null;
-      }
-    })();
-  }
-  return cached;
+  return fetchFeatures().then((f) => f.supportPhone);
 }
 
 /** Test seam: forget the cached answer. */
 export function resetSupportPhoneCache() {
-  cached = null;
+  resetFeaturesCache();
 }
 
 export function useSupportPhone(): SupportPhone | null {

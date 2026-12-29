@@ -15,6 +15,7 @@ import { Card, Stat, StatusBadge, LoanStatusBadge, TableSkeleton, Empty, Callout
 import { yubiStatusTone } from '@/lib/lists';
 import { JourneyTracker, stageLabel, stalledLabel, StageProgress, LenderTrack, LenderRollup, LenderOffer } from '@/components/journey';
 import CustomerAlerts, { useCustomerAlertCounts } from '@/components/alerts/CustomerAlerts';
+import CustomerCardReferrals from '@/components/cardReferrals/CustomerCardReferrals';
 import { countsLine, totalCounts } from '@/lib/alerts';
 import { withoutInstallLinks, type OutreachOptions } from '@/lib/outreach';
 import { ApplicationOffers } from '@/components/ApplicationOffers';
@@ -304,6 +305,7 @@ export default function CustomerDetail() {
     { key: 'calls', label: 'Calls', count: calls.length },
     { key: 'enquiries', label: 'Website enquiries', count: leads.length },
     { key: 'attribution', label: 'Attribution' },
+    { key: 'card', label: 'Card & referrals' },
     ...(loans.length ? [{ key: 'loans', label: 'Loans', count: loans.length }] : []),
   ];
 
@@ -802,6 +804,9 @@ export default function CustomerDetail() {
           <CustomerAlerts customerId={c.id} customerName={c.name} stage={c.currentStage} onSent={() => { void mutate(); }} />
         </div>
       )}
+
+      {/* ── the credit card offer and this person's referrals (needs their account) ─ */}
+      {activeTab === 'card' && <CustomerCardReferrals userId={user?.id} name={fullName || c.name} />}
 
       {/* ── attribution ─────────────────────────────────────────────────── */}
       {activeTab === 'attribution' && (

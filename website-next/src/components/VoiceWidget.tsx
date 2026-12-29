@@ -320,6 +320,7 @@ const GATE_ACTIONS: Record<string, string> = {
   logout: 'logging the visitor out',
   'apply-offer': 'sending their application to a lender',
   'explore-lenders': "taking them to a partner lender's offers page",
+  'open-card-offer': "opening the novio credit card application on novio's own website (a partner, outside SwiftLoan)",
   'confirm-loan': 'confirming the loan with the lender',
   'verify-pan': 'a soft credit check using their PAN',
   'replace-pan': 'replacing the PAN already on their account, which clears the saved name, date of birth and address',

@@ -692,7 +692,25 @@ export const api = {
   // Client feature flags (public). Fetched on launch to decide whether the
   // "Alternative offers" tile is shown at all.
   // supportPhone comes from the server's SUPPORT_PHONE setting (null when none is set).
-  features: (): Promise<{ data: { altOffers: boolean; supportPhone?: { display: string; tel: string } | null } }> => request('GET', '/config/features'),
+  // The four card keys (cardOffer, cardPopup, cardPopupEveryDays, cardReferral) are read with readCardFlags():
+  // a server that does not send them yet means "off".
+  features: (): Promise<{ data: { altOffers: boolean; supportPhone?: { display: string; tel: string } | null } & Partial<CardFlags> }> => request('GET', '/config/features'),
+
+  // ── Partner credit card offer + card referrals (see src/screens/cardoffer.tsx, refer.tsx) ──
+  // Every failure is a CardApiError: `message` is the server's own sentence, `refusal` its code.
+  /** The switches and the reward numbers, readable before login. */
+  cardOffer: (): Promise<CardOfferInfo> =>
+    cardRequest<Record<string, unknown>>('GET', '/card/offer').then(readCardOffer),
+  /** Records the tap and returns the partner's page to open in the phone's browser. */
+  cardClick: (placement: CardPlacement): Promise<{ url: string }> => cardRequest('POST', '/card/click', { placement }),
+  /** The signed-in person's code, link, friends, rewards and payouts. */
+  cardReferrals: (): Promise<ReferralSummary> => cardRequest('GET', '/card/referrals/me'),
+  /** Save a friend's code on this account (`link` = it came with the install link). */
+  applyReferralCode: (code: string, via: 'code' | 'link' = 'code'): Promise<{ referrerName: string }> =>
+    cardRequest('POST', '/card/referrals/code', { code, via }),
+  /** Ask for the reward that is ready; `summary` is a fresh cardReferrals(). */
+  requestReferralPayout: (upiId: string): Promise<{ id: string; amount: number; summary: ReferralSummary }> =>
+    cardRequest('POST', '/card/referrals/payouts', { upiId }),
 
   // KYC / loans / misc
   submitKyc: (method: 'aadhaar' | 'pan' | 'bank' | 'selfie', payload: Record<string, unknown> = {}) =>
@@ -720,6 +738,116 @@ export const api = {
   addTicketMessage: (id: string, body: string): Promise<{ ticket: SupportTicket }> =>
     request('POST', `/support/tickets/${id}/messages`, { body }, false, TICKET_WRITE_TIMEOUT_MS),
 };
+
+// ── Partner credit card offer + card referrals: types and helpers ──────────────────────────────
+export interface CardFlags {
+  /** false = nothing about the card is shown anywhere. */
+  cardOffer: boolean;
+  cardPopup: boolean;
+  /** The pop-up is shown at most once in this many days per install. */
+  cardPopupEveryDays: number;
+  cardReferral: boolean;
+}
+export const CARD_FLAGS_OFF: CardFlags = { cardOffer: false, cardPopup: false, cardPopupEveryDays: 7, cardReferral: false };
+
+/** The card switches out of /config/features (or /card/offer). A key that is missing or malformed is off / 7 days. */
+export function readCardFlags(data: unknown): CardFlags {
+  const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const days = Number(d.cardPopupEveryDays);
+  return {
+    cardOffer: d.cardOffer === true,
+    cardPopup: d.cardOffer === true && d.cardPopup === true,
+    cardPopupEveryDays: Number.isFinite(days) && days >= 0 ? days : CARD_FLAGS_OFF.cardPopupEveryDays,
+    cardReferral: d.cardOffer === true && d.cardReferral === true,
+  };
+}
+
+export interface CardOfferInfo extends CardFlags {
+  /** Whole rupees for each friend who gets the card; 0 = the server sent none (show no number). */
+  rewardPerFriend: number;
+  friendsPerPayout: number;
+  payoutAmount: number;
+}
+const wholeNumber = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+function readCardOffer(data: Record<string, unknown>): CardOfferInfo {
+  return {
+    ...readCardFlags(data),
+    rewardPerFriend: wholeNumber(data?.rewardPerFriend),
+    friendsPerPayout: wholeNumber(data?.friendsPerPayout),
+    payoutAmount: wholeNumber(data?.payoutAmount),
+  };
+}
+
+export type CardPlacement = 'home_banner' | 'popup' | 'card_screen' | 'profile';
+export type ReferralFriendStatus = 'joined' | 'applied' | 'approved' | 'expired' | 'not_approved';
+export type ReferralFriendReason = 'card_cancelled' | 'card_declined' | 'had_card_before' | 'rule_broken' | 'admin';
+export interface ReferralFriend {
+  id: string;
+  /** Already privacy-safe ("Ravi K."). */
+  name: string;
+  status: ReferralFriendStatus;
+  reason: ReferralFriendReason | null;
+  joinedAt: string | null;
+  appliedAt: string | null;
+  approvedAt: string | null;
+  closedAt: string | null;
+  expiresAt: string | null;
+  daysLeft: number | null;
+  /** Whole rupees. */
+  reward: number;
+  paid: boolean;
+}
+export type ReferralPayoutStatus = 'requested' | 'checking' | 'paid' | 'rejected';
+export interface ReferralPayout {
+  id: string;
+  amount: number;
+  friends: number;
+  status: ReferralPayoutStatus;
+  /** For `rejected`: a sentence for the customer. */
+  reason: string | null;
+  upi: string | null;
+  requestedAt: string | null;
+  paidAt: string | null;
+}
+export interface ReferralSummary {
+  programmeOn: boolean;
+  blocked: boolean;
+  payoutsPaused: boolean;
+  code: string | null;
+  link: string | null;
+  linkOpens: number;
+  rules: { rewardPerFriend: number; friendsPerPayout: number; friendDays: number; payoutAmount: number };
+  progress: { approvedUnpaid: number; friendsPerPayout: number; towardNext: number; friendsToGo: number; earned: number; nextPayout: number; ready: boolean };
+  totals: { friends: number; approved: number; paid: number; inRequest: number };
+  friends: ReferralFriend[];
+  payouts: ReferralPayout[];
+  canRequest: boolean;
+  cannotReason: null | 'blocked' | 'paused' | 'not_enough_friends' | 'open_request';
+  referredBy: { name: string } | null;
+  canEnterCode: boolean;
+}
+
+/** A refused card / referral call: `message` is the server's sentence for the customer, `refusal` its code (or null). */
+export class CardApiError extends ApiError {
+  constructor(status: number, message: string, public refusal: string | null, payload?: unknown) {
+    super(status, message, payload);
+  }
+}
+
+/** The card endpoints answer `{ success, data, message }`: hand back `data`, and turn a refusal into a CardApiError. */
+async function cardRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  try {
+    const r = await request<{ data?: T }>(method, path, body);
+    return (r?.data ?? {}) as T;
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const p = (e.payload && typeof e.payload === 'object' ? e.payload : {}) as { message?: unknown; data?: { refusal?: unknown } };
+      const refusal = typeof p.data?.refusal === 'string' ? p.data.refusal : null;
+      throw new CardApiError(e.status, typeof p.message === 'string' && p.message ? p.message : e.message, refusal, e.payload);
+    }
+    throw e;
+  }
+}
 
 // A ticket write can be slow when the database is (seen on dev, 22 Dec: the ticket was saved after 16 s while the
 // app had given up at 12 s and showed an error, inviting a duplicate). Wait longer for these two writes.
@@ -837,6 +965,8 @@ export interface InstallClaim {
   resume_hint?: boolean;
   /** With `resume_hint`: the step that journey reached (otp_only | pan_done | application_started). */
   hint_last_step?: string | null;
+  /** The install came from a friend's card-referral link: their code, kept until the person signs in (utils/cardReferral.ts). */
+  card_referral_code?: string | null;
 }
 
 /**

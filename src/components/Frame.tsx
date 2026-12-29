@@ -124,9 +124,13 @@ export function Screen({
   footer,
   footerReserve,
   statusBar,
+  ground,
   children,
 }: {
   variant?: 'app' | 'hero' | 'plain';
+  /** A screen that draws its own dark ground (the card offer and referral screens) names its colour here, so the
+   *  area behind the page, the status-bar mask and the pinned footer match it instead of the light paper. */
+  ground?: string;
   scroll?: boolean;
   bottomNav?: boolean;
   padded?: boolean;
@@ -373,7 +377,7 @@ export function Screen({
   return (
     // Buttons drawn anywhere inside this screen, however deeply, are reachable by the voice agent.
     <VoiceReachable.Provider value>
-    <View ref={rootRef} collapsable={false} style={{ flex: 1, backgroundColor: variant === 'hero' ? colors.inkDeep : colors.paper }}>
+    <View ref={rootRef} collapsable={false} style={{ flex: 1, backgroundColor: ground ?? (variant === 'hero' ? colors.inkDeep : colors.paper) }}>
       <StatusBar barStyle={barStyle} translucent backgroundColor="transparent" />
       {/* @ts-ignore Fragment accepts no props */}
       <Bg>
@@ -398,8 +402,8 @@ export function Screen({
               paddingTop: 10,
               paddingBottom: 10 + insets.bottom,
               borderTopWidth: StyleSheet.hairlineWidth,
-              borderTopColor: 'rgba(10,63,65,0.12)',
-              backgroundColor: colors.paper,
+              borderTopColor: ground ? 'rgba(255,255,255,0.12)' : 'rgba(10,63,65,0.12)',
+              backgroundColor: ground ?? colors.paper,
               // Rides up with the keyboard (and back down on dismiss). kbLift is the
               // keyboard height minus the home-indicator inset, so the bar lands flush
               // on the keyboard's top edge rather than floating above it.
@@ -422,7 +426,7 @@ export function Screen({
             left: 0,
             right: 0,
             height: insets.top,
-            backgroundColor: variant === 'hero' ? colors.inkDeep : colors.paper,
+            backgroundColor: ground ?? (variant === 'hero' ? colors.inkDeep : colors.paper),
             opacity: topScrim,
           }}
         />
