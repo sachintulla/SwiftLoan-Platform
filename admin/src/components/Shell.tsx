@@ -23,6 +23,8 @@ const NAV: { section?: string; items: NavDef[] }[] = [
       { href: '/loans', label: 'Applications', icon: 'file' },
       { href: '/downloads', label: 'App Downloads', icon: 'download' },
       { href: '/prequalifying', label: 'Pre-Qualifying Offers', icon: 'sparkle' },
+      // The novio credit card offer and its refer-and-earn programme (switches, referrals, card status, payouts).
+      { href: '/card-referrals', label: 'Card referrals', icon: 'cardPlus' },
     ],
   },
   {

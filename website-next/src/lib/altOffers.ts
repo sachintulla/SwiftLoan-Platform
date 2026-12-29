@@ -6,7 +6,7 @@
  * its Create-Lead inside POST /applications/:id/prequalify, which the website's
  * /apply/finding page already calls.
  */
-import { apiBase } from './leads';
+import { fetchFeatures, resetFeaturesCache } from './features';
 import { authFetch } from './session';
 
 export interface AltOfferResult {
@@ -18,30 +18,14 @@ export interface AltOfferResult {
   journeyStatus?: string | null;
 }
 
-let featuresPromise: Promise<boolean> | null = null;
-
-/** GET /api/config/features → altOffers. Public + cached per page load; any failure means "off". */
+/** GET /api/config/features → altOffers. Public + cached per page load (lib/features.ts); any failure means "off". */
 export function fetchAltOffersEnabled(): Promise<boolean> {
-  if (!featuresPromise) {
-    featuresPromise = (async () => {
-      try {
-        const base = apiBase();
-        if (!base) return false;
-        const res = await fetch(`${base}/api/config/features`);
-        if (!res.ok) return false;
-        const body = await res.json().catch(() => ({}));
-        return body?.data?.altOffers === true;
-      } catch {
-        return false;
-      }
-    })();
-  }
-  return featuresPromise;
+  return fetchFeatures().then((f) => f.altOffers);
 }
 
 /** Test seam: forget the cached flag. */
 export function resetAltOffersFeatureCache() {
-  featuresPromise = null;
+  resetFeaturesCache();
 }
 
 /** Mint a fresh partner redirect URL (tokens last ~90s). Always resolves with `available`; throws only on network/auth errors. */

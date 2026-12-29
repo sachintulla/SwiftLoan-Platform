@@ -4,6 +4,7 @@ import { ok } from '../lib/http.js';
 import { getNudgeConfig } from '../lib/appConfig.js';
 import { yubiEnabled } from '../lib/yubiReferral.js';
 import { supportPhone } from '../lib/supportContact.js';
+import { cardFeatures } from '../lib/cardReferralDb.js';
 
 // Public app configuration. The mobile app fetches this on launch / foreground
 // to pick up admin-tuned nudge timers. Read-only; no auth.
@@ -20,7 +21,8 @@ configRouter.get('/nudges', ah(async (_req, res) => {
 configRouter.get('/features', ah(async (_req, res) => {
   // supportPhone: { display, tel } from the SUPPORT_PHONE env, or null. The website and the app show
   // the phone line only when it is given, so no number is written in any client.
-  return ok(res, { altOffers: yubiEnabled(), supportPhone: supportPhone() }, 'Feature flags');
+  // cardOffer / cardPopup / cardReferral: the partner credit card and its referral programme (Admin switches, lib/cardReferralDb.ts).
+  return ok(res, { altOffers: yubiEnabled(), supportPhone: supportPhone(), ...cardFeatures() }, 'Feature flags');
 }));
 
 export default configRouter;

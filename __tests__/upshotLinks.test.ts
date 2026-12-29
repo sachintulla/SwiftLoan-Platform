@@ -88,6 +88,14 @@ describe('resolveLinkTarget', () => {
     // A ticket id means nothing on another screen.
     expect(resolveLinkTarget({ url: 'swiftloan://loans?ticket=cmabc123', kv: {} }, resolve)?.ticketId).toBeUndefined();
   });
+  it('opens the card offer and the referral screens from a link, after login', () => {
+    expect(resolveLinkTarget({ url: 'swiftloan://cardoffer', kv: {} }, resolve)).toEqual({ screen: 'cardoffer', requiresAuth: true });
+    expect(resolveLinkTarget({ url: 'swiftloan://refer', kv: {} }, resolve)).toEqual({ screen: 'refer', requiresAuth: true });
+    expect(resolveLinkTarget({ screen: 'my rewards', kv: {} }, resolve)).toEqual({ screen: 'rewards', requiresAuth: true });
+    expect(resolveLinkTarget({ screen: 'my referrals', kv: {} }, resolve)).toEqual({ screen: 'referstatus', requiresAuth: true });
+    for (const spoken of ['credit card', 'card offer']) expect(resolve(spoken)).toBe('cardoffer');
+    for (const spoken of ['refer and earn', 'refer a friend']) expect(resolve(spoken)).toBe('refer');
+  });
 });
 
 describe('webLinkToAppLink (the link in our ticket emails)', () => {

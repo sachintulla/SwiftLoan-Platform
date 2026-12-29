@@ -42,6 +42,8 @@ const PATHS = {
   calendar: <><rect x="3" y="4.5" width="18" height="16.5" rx="2" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4" /></>,
   database: <><ellipse cx="12" cy="5.5" rx="8" ry="3" /><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /></>,
   inbox: <><path d="M3 13h5l1.5 3h5L16 13h5" /><path d="M5.5 5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z" /></>,
+  // A card with a small plus: the credit card offer and its referrals.
+  cardPlus: <><path d="M21 12.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8" /><path d="M3 9.5h18" /><path d="M6.5 14.5h3" /><path d="M18.5 15.5v6M15.5 18.5h6" /></>,
   userX: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5 1.4 0 2.6.4 3.7 1" /><path d="m16 15 5 5M21 15l-5 5" /></>,
 } as const;
 

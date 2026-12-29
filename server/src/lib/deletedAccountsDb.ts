@@ -64,6 +64,13 @@ export async function prepareDeletionBackup(
           onboardingSteps: true,
           trackingSessions: { orderBy: { startedAt: 'desc' }, take: SESSION_LIMIT },
           activityEvents: { orderBy: { ts: 'desc' }, take: ACTIVITY_LIMIT },
+          // Credit card offer + card referral programme (the rows are removed with the account).
+          cardLead: true,
+          cardReferralCode: true,
+          cardReferralsMade: true,
+          cardReferralFrom: true,
+          cardPayouts: true,
+          cardReferralBlock: true,
         },
       })
     : null;
@@ -94,7 +101,8 @@ export async function prepareDeletionBackup(
   const {
     applications = [], loans = [], kyc = [], consents = [], tickets = [], journeyReminders = [], lenderNudges = [],
     appDropoffs = [], partnerReferrals = [], revasureLeads = [], onboardingSteps = [], trackingSessions = [],
-    activityEvents = [], ...profile
+    activityEvents = [], cardLead = null, cardReferralCode = null, cardReferralsMade = [], cardReferralFrom = null, cardPayouts = [],
+    cardReferralBlock = null, ...profile
   } = (user ?? {}) as Record<string, unknown[]> & Record<string, unknown>;
 
   // Reminders reachable through the account AND through the CRM row: keep each once.
@@ -112,6 +120,14 @@ export async function prepareDeletionBackup(
     calls, conversations, messages, outboundRequests, leads,
     journeyReminders: [...reminderById.values()],
     appDropoffs, lenderNudges, onboardingSteps, trackingSessions, activityEvents,
+    cardApplications: cardLead ? [cardLead] : [],
+    cardReferrals: [
+      ...(cardReferralCode ? [{ kind: 'own_code', ...(cardReferralCode as object) }] : []),
+      ...(cardReferralFrom ? [{ kind: 'joined_with_a_friends_code', ...(cardReferralFrom as object) }] : []),
+      ...(cardReferralBlock ? [{ kind: 'switched_off_by_admin', ...(cardReferralBlock as object) }] : []),
+      ...(cardReferralsMade as object[]).map((r) => ({ kind: 'friend_referred', ...r })),
+    ],
+    cardPayouts,
     limits: { activityEvents: ACTIVITY_LIMIT, trackingSessions: SESSION_LIMIT },
   }) as Record<string, unknown>;
 

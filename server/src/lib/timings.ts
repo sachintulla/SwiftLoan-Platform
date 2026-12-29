@@ -592,6 +592,51 @@ const BASE_TIMINGS: readonly TimingDef[] = [
     help: 'Meta reports spend without GST; the invoice adds it. Used only for the "with GST" amounts on Cost analysis.',
   },
   {
+    key: 'card.offerEnabled', group: 'tracking', kind: 'boolean', unit: 'none', def: false, env: 'CARD_OFFER_ENABLED',
+    label: 'Show the credit card offer (app and website)',
+    help: 'The novio FD-backed credit card banner, pop-up and card page. Also needs the partner link (CARD_OFFER_URL) in the server environment. Off = nothing about the card is shown anywhere.',
+  },
+  {
+    key: 'card.popupEnabled', group: 'tracking', kind: 'boolean', unit: 'none', def: true,
+    label: 'Credit card offer: show the pop-up in the app',
+    help: 'The pop-up advertisement shown once on Home. Off = only the Home banner is shown.',
+  },
+  {
+    key: 'card.popupEveryDays', group: 'tracking', kind: 'number', unit: 'days', def: 7, min: 1, max: 90,
+    label: 'Credit card offer: show the pop-up again after',
+    help: 'How long the app waits before showing the pop-up again to someone who closed it.',
+  },
+  {
+    key: 'card.referralEnabled', group: 'tracking', kind: 'boolean', unit: 'none', def: false, env: 'CARD_REFERRAL_ENABLED',
+    label: 'Card referral programme',
+    help: 'Refer and earn for the credit card. Off = no new friends are accepted and the Refer screens are hidden. Friends already in progress still count and rewards already earned are still paid.',
+  },
+  {
+    key: 'card.payoutsPaused', group: 'tracking', kind: 'boolean', unit: 'none', def: false,
+    label: 'Card referral: pause reward payouts',
+    help: 'On = nobody can ask for a reward payout until this is switched off. Rewards keep adding up meanwhile.',
+  },
+  {
+    key: 'card.rewardPerFriend', group: 'tracking', kind: 'number', unit: 'count', def: 100, min: 1, max: 10000,
+    label: 'Card referral: reward for each friend who gets the card (rupees)',
+    help: 'Added when the friend\'s card is issued. A change applies to friends approved after it.',
+  },
+  {
+    key: 'card.friendsPerPayout', group: 'tracking', kind: 'number', unit: 'count', def: 5, min: 1, max: 50,
+    label: 'Card referral: friends needed for one payout',
+    help: 'The reward is paid each time this many friends have got the card.',
+  },
+  {
+    key: 'card.friendDays', group: 'tracking', kind: 'number', unit: 'days', def: 30, min: 1, max: 365,
+    label: 'Card referral: a friend must get the card within',
+    help: 'Counted from the day the friend joined with the code. After it the referral expires and earns nothing.',
+  },
+  {
+    key: 'card.codeEntryDays', group: 'tracking', kind: 'number', unit: 'days', def: 30, min: 1, max: 365,
+    label: 'Card referral: a new user can enter a code for',
+    help: 'Counted from the day their SwiftLoan account was created. Older accounts cannot be referred.',
+  },
+  {
     key: 'tracking.clickTtlHours', group: 'tracking', kind: 'number', unit: 'hours', def: 48, min: 1, max: 168, env: 'ATTRIBUTION_CLICK_TTL_HOURS',
     label: 'An install link click can be claimed for',
     help: 'After this long a tapped link can no longer be matched to an install.',

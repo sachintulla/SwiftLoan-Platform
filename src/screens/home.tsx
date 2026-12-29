@@ -7,6 +7,8 @@ import Icon from '../components/Icon';
 import { LogoMark } from '../components/Logo';
 import { VoiceHidden } from '../voice/screenGraph';
 import { PrequalifiedOffers } from '../components/PrequalifiedOffers';
+import { CardOfferBanner } from '../components/card/CardOfferBanner';
+import { CardOfferPopup } from '../components/card/CardOfferPopup';
 import { colors, font, rupee } from '../theme/tokens';
 import { useStore, useT } from '../state/store';
 import { isWelcomeReady } from '../config/welcome';
@@ -104,6 +106,7 @@ export default function Home() {
   };
 
   return (
+    <>
     <Screen scroll bottomNav padded statusBar="light-content">
       {/* Dark welcome header band — bleeds full-width and up under the status bar
           so the dashboard shares the login screens' deep-teal theme. The content
@@ -213,6 +216,9 @@ export default function Home() {
         </View>
       </View>
 
+      {/* ── Partner credit card advertisement (only while the server's cardOffer switch is on) ── */}
+      <CardOfferBanner />
+
       {/* ── Featured offers — sponsored lender ads, shown on login ──────── */}
       <PrequalifiedOffers onCheckEligibility={checkEligibility} />
 
@@ -221,6 +227,9 @@ export default function Home() {
         <Text style={[font(400), { fontSize: 10.5, lineHeight: 16, color: colors.muted, marginTop: 24 }]}>{t.disclaimer}</Text>
       </VoiceHidden>
     </Screen>
+    {/* The card pop-up advertisement: a Modal of its own, drawn outside the screen (it decides by itself when to show). */}
+    <CardOfferPopup />
+    </>
   );
 }
 

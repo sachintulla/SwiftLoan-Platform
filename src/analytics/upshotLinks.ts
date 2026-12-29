@@ -38,6 +38,9 @@ export interface InboxItem {
 export const LINKABLE_SCREENS: ReadonlySet<string> = new Set([
   'home', 'loans', 'fare', 'compare', 'calculator', 'help', 'profile',
   'basicpan', 'status', 'disbursed', 'repay', 'mobile', 'notifications', 'tickets',
+  // swiftloan://cardoffer and swiftloan://refer | referstatus | rewards. All four wait for login, like tickets:
+  // the store sends a signed-out person to the login for every screen past it, and opens the link after.
+  'cardoffer', 'refer', 'referstatus', 'rewards',
 ]);
 
 /** Linkable screens a signed-out visitor may open directly; every other target waits for login. */

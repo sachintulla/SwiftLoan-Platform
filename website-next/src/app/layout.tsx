@@ -10,6 +10,7 @@ import { SiteFooter } from '@/components/site/SiteFooter';
 import { Toaster } from '@/components/ui/sonner';
 import { QuickCheckModal } from '@/components/home/QuickCheckModal';
 import { HideOnAppRoutes } from '@/components/site/HideOnAppRoutes';
+import { CardStrip } from '@/components/card/CardStrip';
 import { layerCssVars } from '@/lib/layers';
 import { SITE_NAME, SITE_URL, SHARE_IMAGE, jsonLdString, organizationJsonLd, websiteJsonLd } from '@/lib/seo';
 import './globals.css';
@@ -91,6 +92,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <LanguageProvider>
           <HideOnAppRoutes>
             <Backdrop />
+          </HideOnAppRoutes>
+          {/* novio credit card announcement: only when the server says the offer is on (lib/cardOffer.ts). */}
+          <HideOnAppRoutes>
+            <CardStrip />
           </HideOnAppRoutes>
           <HideOnAppRoutes>
             <SiteHeader />
