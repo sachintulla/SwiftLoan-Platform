@@ -212,11 +212,17 @@ export function tenDigits(raw: string): string | null {
 
 export interface SheetRow { line: number; phone: string | null; statusText: string; status: CardStatus | null; clickId: string | null }
 
-function splitCsvLine(line: string): string[] {
+/** The longest line and sheet we read: anything past these is cut, so a huge upload cannot keep the server busy. */
+const MAX_LINE_CHARS = 20_000;
+const MAX_SHEET_CHARS = 2_000_000;
+
+function splitCsvLine(raw: string): string[] {
+  const line = typeof raw === 'string' ? raw.slice(0, MAX_LINE_CHARS) : '';
+  const end = Math.min(line.length, MAX_LINE_CHARS);
   const out: string[] = [];
   let cur = '';
   let q = false;
-  for (let i = 0; i < line.length; i++) {
+  for (let i = 0; i < end; i++) {
     const ch = line[i];
     if (q) {
       if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch;
@@ -231,7 +237,9 @@ function splitCsvLine(line: string): string[] {
  * Reads the partner's sheet pasted or uploaded as text (comma, tab or semicolon separated, heading row required).
  * It needs a status column and a mobile column (or our click ID column).
  */
-export function parseStatusSheet(text: string): { rows: SheetRow[]; error: string | null } {
+export function parseStatusSheet(input: string): { rows: SheetRow[]; error: string | null } {
+  if (typeof input !== 'string') return { rows: [], error: 'The sheet needs a heading row and at least one row.' };
+  const text = input.slice(0, MAX_SHEET_CHARS);
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return { rows: [], error: 'The sheet needs a heading row and at least one row.' };
   const head = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
